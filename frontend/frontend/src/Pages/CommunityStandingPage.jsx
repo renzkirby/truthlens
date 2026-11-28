@@ -182,7 +182,7 @@ function CommunityStandingPage() {
                      <span>Warnings and restrictions</span>
                      <h2 id="community-standing-history-title">Recent history</h2>
                      <p>{historyCount > history.length
-                        ? `Showing the ${history.length} most recent of ${historyCount} recorded actions. Earlier decisions remain accessible from their notifications.`
+                        ? `Showing the ${history.length} most recent of ${historyCount} recorded actions. For earlier decisions, open their notifications if available.`
                         : "Warnings and Community restrictions recorded for your account."}</p>
                   </div>
                   <Link to="/community-guidelines">Read Community Guidelines</Link>
