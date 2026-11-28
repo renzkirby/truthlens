@@ -1064,3 +1064,38 @@ class CommunityAccountEnforcementTests(APITestCase):
             request_event.authority_scope,
             AccountabilityEvent.AuthorityScope.PERSONAL,
         )
+
+        url = reverse("platform_safety_accountability")
+        filters = {
+            "domain": "SAFETY",
+            "resource_type": "USER_ACCOUNT",
+            "resource_id": str(self.author.pk),
+        }
+        for user in (self.author, self.reporter, self.unrelated):
+            with self.subTest(user=user.username):
+                self.assertEqual(
+                    self._client(user).get(url, filters).status_code,
+                    status.HTTP_403_FORBIDDEN,
+                )
+
+        response = self._client(self.moderator).get(url, filters)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 2)
+        events = {item["id"]: item for item in response.data["results"]}
+        self.assertEqual(set(events), {str(issue_event.pk), str(request_event.pk)})
+        self.assertEqual(
+            events[str(issue_event.pk)]["authority"]["scope"],
+            "PLATFORM",
+        )
+        self.assertEqual(
+            events[str(issue_event.pk)]["authority"]["capability"],
+            PartnerCapability.REVIEW_SAFETY,
+        )
+        self.assertEqual(
+            events[str(request_event.pk)]["authority"]["scope"],
+            "PERSONAL",
+        )
+        self.assertEqual(events[str(request_event.pk)]["authority"]["capability"], "")
+        for item in events.values():
+            self.assertEqual(item["domain"], "SAFETY")
+            self.assertEqual(item["resource"]["type"], "USER_ACCOUNT")
