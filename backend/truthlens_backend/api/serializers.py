@@ -5421,7 +5421,11 @@ class PlatformAccountabilityQuerySerializer(_StrictAccountabilityQuerySerializer
         allow_blank=True,
     )
     resource_type = serializers.ChoiceField(
-        choices=[AccountabilityEvent.ResourceType.MODERATION_CASE],
+        choices=[
+            (value, label)
+            for value, label in AccountabilityEvent.ResourceType.choices
+            if value in ACCOUNTABILITY_DOMAIN_RESOURCES[AccountabilityDomain.SAFETY]
+        ],
         required=False,
         allow_blank=True,
     )
