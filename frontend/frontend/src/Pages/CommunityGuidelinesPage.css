@@ -44,7 +44,9 @@
 
 .community-guidelines-toc {
    position: sticky;
-   top: 24px;
+   top: 96px;
+   max-height: calc(100dvh - 112px);
+   overflow-y: auto;
    padding: 18px;
    border: 1px solid var(--border-default);
    border-radius: 12px;
@@ -121,6 +123,8 @@
 
    .community-guidelines-toc {
       position: static;
+      max-height: none;
+      overflow-y: visible;
    }
 }
 
@@ -327,4 +331,26 @@
    .community-guidelines-review-grid {
       grid-template-columns: 1fr;
    }
+}
+
+.community-guidelines-retry {
+   justify-self: center;
+   margin-top: 12px;
+   padding: 9px 18px;
+   border: 1px solid var(--border-default);
+   border-radius: 8px;
+   background: var(--bg-surface);
+   color: var(--brand-primary);
+   font: inherit;
+   font-weight: 650;
+   cursor: pointer;
+}
+
+.community-guidelines-retry:focus-visible {
+   outline: 2px solid var(--brand-primary);
+   outline-offset: 3px;
+}
+
+#scope-limitations p + p {
+   margin-top: 10px;
 }
