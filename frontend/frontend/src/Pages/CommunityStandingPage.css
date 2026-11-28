@@ -1,8 +1,8 @@
 .community-standing-page {
    min-height: 100%;
    padding: 32px 24px 56px;
-   background: var(--background, #f7f8fa);
-   color: var(--text-primary, #172033);
+   background: var(--tl-color-bg-app);
+   color: var(--text-main);
 }
 
 .community-standing-content {
@@ -15,7 +15,7 @@
 .community-standing-history-heading > a,
 .community-standing-access a,
 .community-standing-state a {
-   color: var(--primary-color, #3157d5);
+   color: var(--brand-primary);
    font-weight: 650;
    text-decoration: none;
 }
@@ -41,7 +41,7 @@
    font-weight: 750;
    letter-spacing: 0.08em;
    text-transform: uppercase;
-   color: var(--text-muted, #667085);
+   color: var(--text-muted);
 }
 
 .community-standing-header h1,
@@ -53,7 +53,7 @@
 .community-standing-header p,
 .community-standing-section-heading p,
 .community-standing-access p {
-   color: var(--text-secondary, #526079);
+   color: var(--text-body);
    line-height: 1.6;
 }
 
@@ -61,10 +61,10 @@
 .community-standing-capabilities,
 .community-standing-history,
 .community-standing-state {
-   border: 1px solid var(--border-default, #dfe3ea);
+   border: 1px solid var(--border-default);
    border-radius: 16px;
-   background: var(--surface, #fff);
-   box-shadow: 0 8px 28px rgb(15 23 42 / 0.05);
+   background: var(--bg-surface);
+   box-shadow: var(--tl-shadow-sm);
 }
 
 .community-standing-access {
@@ -80,7 +80,7 @@
    flex: 0 0 42px;
    height: 42px;
    border-radius: 12px;
-   background: var(--bg-subtle, #eef2ff);
+   background: var(--bg-subtle);
 }
 
 .community-standing-capabilities,
@@ -98,9 +98,9 @@
 
 .community-standing-capability-grid > div {
    padding: 18px;
-   border: 1px solid var(--border-default, #e2e6ed);
+   border: 1px solid var(--border-default);
    border-radius: 12px;
-   background: var(--bg-subtle, #fafbfc);
+   background: var(--bg-subtle);
 }
 
 .community-standing-capability-grid h3 {
@@ -120,7 +120,7 @@
    display: flex;
    gap: 9px;
    align-items: flex-start;
-   color: var(--text-secondary, #46536a);
+   color: var(--text-body);
 }
 
 .community-standing-history-heading {
@@ -136,12 +136,12 @@
    margin-top: 20px;
    padding: 18px;
    border-radius: 12px;
-   background: var(--bg-subtle, #f7f8fa);
+   background: var(--bg-subtle);
 }
 
 .community-standing-empty p {
    margin: 4px 0 0;
-   color: var(--text-secondary, #596579);
+   color: var(--text-body);
 }
 
 .community-standing-action-list {
@@ -152,7 +152,7 @@
 
 .community-standing-action {
    padding: 20px;
-   border: 1px solid var(--border-default, #e0e4eb);
+   border: 1px solid var(--border-default);
    border-radius: 14px;
 }
 
@@ -168,7 +168,7 @@
 
 .community-standing-action-heading span,
 .community-standing-action-heading time {
-   color: var(--text-muted, #667085);
+   color: var(--text-muted);
    font-size: 0.86rem;
 }
 
@@ -185,7 +185,7 @@
 
 .community-standing-action-details dt {
    margin-bottom: 3px;
-   color: var(--text-muted, #667085);
+   color: var(--text-muted);
    font-size: 0.78rem;
    font-weight: 700;
 }
@@ -210,14 +210,14 @@
 .community-standing-note {
    margin-bottom: 0;
    line-height: 1.6;
-   color: var(--text-secondary, #526079);
+   color: var(--text-body);
 }
 
 .community-standing-note,
 .community-standing-update {
    padding: 14px 16px;
    border-radius: 10px;
-   background: var(--bg-subtle, #f7f8fa);
+   background: var(--bg-subtle);
 }
 
 .community-standing-action-links {
