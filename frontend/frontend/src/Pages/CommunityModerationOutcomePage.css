@@ -287,3 +287,12 @@
 .community-account-action-links {
    margin-top: 12px;
 }
+
+.community-account-action-card {
+   scroll-margin-top: 96px;
+}
+
+.community-account-action-card:focus {
+   outline: 2px solid var(--brand-primary);
+   outline-offset: 4px;
+}
