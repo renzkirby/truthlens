@@ -252,7 +252,9 @@ function CommunityModerationOutcomePage() {
                   <p>{outcome.rationale}</p>
                </div>
 
-               <Link to={policyHref(outcome.policy)}>Read the rule used for this decision</Link>
+               <Link to={policyHref(outcome.policy)}>
+                  {outcome.policy?.violation_code ? "Read the rule used for this decision" : "Read the Community Guidelines used for this decision"}
+               </Link>
             </section>
 
             {isAuthor && accountEnforcement ? (
@@ -281,13 +283,13 @@ function CommunityModerationOutcomePage() {
                      </div>
                      {accountEnforcement.restriction_ends_at ? (
                         <div>
-                           <dt>Restriction ends</dt>
+                           <dt>{accountEnforcement.state === "EXPIRED" ? "Restriction ended" : accountEnforcement.state === "REVOKED" ? "Original end date" : "Restriction ends"}</dt>
                            <dd>{formatDate(accountEnforcement.restriction_ends_at)}</dd>
                         </div>
                      ) : null}
                      {accountEnforcement.state_reason_label ? (
                         <div>
-                           <dt>Why this action ended</dt>
+                           <dt>Reason for update</dt>
                            <dd>{accountEnforcement.state_reason_label}</dd>
                         </div>
                      ) : null}
