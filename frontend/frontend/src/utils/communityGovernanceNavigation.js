@@ -1,0 +1,37 @@
+// Keep policy links and the review destination consistent across Community pages.
+export const ACCOUNT_ACTION_ANCHOR = "account-action";
+
+export function ruleAnchorId(code) {
+   const value = String(code ?? "").trim().toLowerCase();
+   return /^[a-z0-9]+(?:[_-][a-z0-9]+)*$/.test(value)
+      ? `rule-${value.replaceAll("_", "-")}`
+      : "";
+}
+
+export function normalizePolicyHash(hash) {
+   if (!hash || !hash.startsWith("#")) return "";
+   try {
+      const id = decodeURIComponent(hash.slice(1));
+      return id.toLowerCase().startsWith("rule-")
+         ? ruleAnchorId(id.slice(5))
+         : id;
+   } catch {
+      return "";
+   }
+}
+
+export function policyHref(version, violationCode) {
+   const selected = String(version ?? "").trim();
+   const query = selected ? `?version=${encodeURIComponent(selected)}` : "";
+   const anchor = ruleAnchorId(violationCode);
+   return `/community-guidelines${query}${anchor ? `#${anchor}` : ""}`;
+}
+
+export function accountDecisionHref(decisionId, { review = false } = {}) {
+   if (!decisionId) return "/community-standing";
+   return `/community/moderation/outcomes/${encodeURIComponent(decisionId)}${review ? `#${ACCOUNT_ACTION_ANCHOR}` : ""}`;
+}
+
+export function policyLoadErrorKind(status, requestedVersion) {
+   return status === 404 && requestedVersion ? "version_unavailable" : "load_failed";
+}
