@@ -27,6 +27,7 @@ from api.models import (
 )
 from api.community_access_permissions import CanContributeToCommunity
 from api.moderation_service import create_moderation_case
+from api.organization_service import PartnerCapability
 from api.throttles import (
     CommunityReportBurstRateThrottle,
     CommunityReportHourlyRateThrottle,
