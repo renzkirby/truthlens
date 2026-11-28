@@ -5,6 +5,7 @@ import Icons from "../components/Icons.jsx";
 import { useAuth } from "../hooks/useAuth";
 import { resolveApiEndpoint } from "../utils/api";
 import { userFacingErrorMessage } from "../utils/userFacingError";
+import { accountDecisionHref, policyHref } from "../utils/communityGovernanceNavigation";
 import "./CommunityStandingPage.css";
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
@@ -36,16 +37,6 @@ function reviewSummary(review) {
    if (!review) return null;
    if (review.outcome_label) return review.outcome_label;
    return review.status_label || "Review requested";
-}
-
-function policyRuleHref(item) {
-   const version = String(item?.policy?.version || "").trim();
-   const code = String(item?.violation?.code || "").trim();
-   const query = version ? `?version=${encodeURIComponent(version)}` : "";
-   const anchor = code
-      ? `#rule-${code.toLowerCase().replaceAll("_", "-")}`
-      : "";
-   return `/community-guidelines${query}${anchor}`;
 }
 
 function CommunityStandingPage() {
@@ -134,9 +125,14 @@ function CommunityStandingPage() {
                      <p>{activeAction.user_rationale}</p>
                   ) : null}
                   {activeAction?.safety_decision_id ? (
-                     <Link to={`/community/moderation/outcomes/${activeAction.safety_decision_id}`}>
+                     <Link to={accountDecisionHref(activeAction.safety_decision_id)}>
                         View related decision
                      </Link>
+                  ) : null}
+                  {activeOutsideHistory && activeAction.can_request_review && activeAction.safety_decision_id ? (
+                     <div className="community-standing-action-links">
+                        <Link to={accountDecisionHref(activeAction.safety_decision_id, { review: true })}>Ask for a review</Link>
+                     </div>
                   ) : null}
                </div>
             </section>
@@ -261,11 +257,16 @@ function CommunityStandingPage() {
 
                               <div className="community-standing-action-links">
                                  {item.safety_decision_id ? (
-                                    <Link to={`/community/moderation/outcomes/${item.safety_decision_id}`}>
+                                    <Link to={accountDecisionHref(item.safety_decision_id)}>
                                        View decision
                                     </Link>
                                  ) : null}
-                                 <Link to={policyRuleHref(item)}>
+                                 {item.can_request_review && item.safety_decision_id ? (
+                                    <Link to={accountDecisionHref(item.safety_decision_id, { review: true })}>
+                                       Ask for a review
+                                    </Link>
+                                 ) : null}
+                                 <Link to={policyHref(item.policy?.version, item.violation?.code)}>
                                     View policy rule
                                  </Link>
                               </div>
