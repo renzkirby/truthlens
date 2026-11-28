@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 
 import { useAuth } from "../hooks/useAuth";
 import { resolveApiEndpoint } from "../utils/api";
 import { userFacingErrorMessage } from "../utils/userFacingError";
+import { ACCOUNT_ACTION_ANCHOR, policyHref } from "../utils/communityGovernanceNavigation";
 import "./CommunityModerationOutcomePage.css";
 
 const formatter = new Intl.DateTimeFormat(undefined, {
@@ -21,20 +22,8 @@ function formatDate(value) {
    return Number.isNaN(date.getTime()) ? "Not recorded" : formatter.format(date);
 }
 
-function ruleAnchor(code) {
-   if (!code) return "";
-   return `#rule-${String(code).toLowerCase().replaceAll("_", "-")}`;
-}
-
-function policyHref(policy) {
-   const version = String(policy?.version || "").trim();
-   const anchor = ruleAnchor(policy?.violation_code);
-   const query = version ? `?version=${encodeURIComponent(version)}` : "";
-   return `/community-guidelines${query}${anchor}`;
-}
-
-function CommunityModerationOutcomePage() {
-   const { decisionId } = useParams();
+function CommunityModerationOutcomeContent({ decisionId }) {
+   const { hash } = useLocation();
    const { authFetch } = useAuth();
    const [outcome, setOutcome] = useState(null);
    const [error, setError] = useState(null);
@@ -65,6 +54,18 @@ function CommunityModerationOutcomePage() {
          active = false;
       };
    }, [authFetch, decisionId]);
+
+   const accountActionId = outcome?.account_enforcement?.id;
+   useEffect(() => {
+      if (!accountActionId || hash !== `#${ACCOUNT_ACTION_ANCHOR}`) return undefined;
+      const frame = window.requestAnimationFrame(() => {
+         const target = document.getElementById(ACCOUNT_ACTION_ANCHOR);
+         if (!target) return;
+         target.scrollIntoView({ block: "start", behavior: "auto" });
+         target.focus({ preventScroll: true });
+      });
+      return () => window.cancelAnimationFrame(frame);
+   }, [accountActionId, hash]);
 
    const handleRequestSubmit = async (event) => {
       event.preventDefault();
@@ -252,13 +253,13 @@ function CommunityModerationOutcomePage() {
                   <p>{outcome.rationale}</p>
                </div>
 
-               <Link to={policyHref(outcome.policy)}>
+               <Link to={policyHref(outcome.policy?.version, outcome.policy?.violation_code)}>
                   {outcome.policy?.violation_code ? "Read the rule used for this decision" : "Read the Community Guidelines used for this decision"}
                </Link>
             </section>
 
             {isAuthor && accountEnforcement ? (
-               <section className="community-outcome-card community-account-action-card">
+               <section id={ACCOUNT_ACTION_ANCHOR} tabIndex={-1} className="community-outcome-card community-account-action-card">
                   <span className="community-outcome-eyebrow">Community access action</span>
                   <div className="community-outcome-heading">
                      <div>
@@ -403,11 +404,10 @@ function CommunityModerationOutcomePage() {
                   <div className="community-account-action-links">
                      <Link to="/community-standing">View Community Standing</Link>
                      <Link
-                        to={policyHref({
-                           version: accountEnforcement.policy?.version || outcome.policy?.version,
-                           violation_code:
-                              accountEnforcement.violation?.code || outcome.policy?.violation_code,
-                        })}
+                        to={policyHref(
+                           accountEnforcement.policy?.version || outcome.policy?.version,
+                           accountEnforcement.violation?.code || outcome.policy?.violation_code,
+                        )}
                      >
                         Read the rule used for this action
                      </Link>
@@ -582,6 +582,11 @@ function CommunityModerationOutcomePage() {
          </div>
       </main>
    );
+}
+
+function CommunityModerationOutcomePage() {
+   const { decisionId } = useParams();
+   return <CommunityModerationOutcomeContent key={decisionId} decisionId={decisionId} />;
 }
 
 export default CommunityModerationOutcomePage;
