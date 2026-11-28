@@ -336,5 +336,12 @@ class AccountabilityApiTests(TestCase):
         )
         self.assertEqual(
             response.data["filter_options"]["resources"],
-            [{"value": "MODERATION_CASE", "label": "Moderation Case"}],
+            [
+                {"value": "MODERATION_CASE", "label": "Moderation Case"},
+                {"value": "USER_ACCOUNT", "label": "User Account"},
+            ],
+        )
+        self.assertNotIn(
+            str(organization_event.id),
+            [item["id"] for item in admin_response.data["results"]],
         )
