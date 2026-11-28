@@ -98,7 +98,7 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
             </p>
             <small>
                Version {policy.version}
-               {policy.published_on ? ` · Published ${policy.published_on}` : ""}
+               {policy.published_on ? ` · Published ${policy.published_on}` : " · Release date pending"}
             </small>
          </header>
 
@@ -107,12 +107,13 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
                <strong>On this page</strong>
                <nav>
                   <a href="#how-reporting-works">How reporting works</a>
-                  <a href="#verification-boundary">Safety report or Verify?</a>
+                  <a href="#verification-boundary">{explanation ? "Safety report or Verify?" : "Safety and fact-checking"}</a>
                   {explanation && <a href="#how-safety-works">How Safety decisions work</a>}
                   <a href="#community-rules">Community safety rules</a>
                   {enforcement && <a href="#account-enforcement">Account actions</a>}
                   {restrictionCapabilities && <a href="#restriction-access">During a restriction</a>}
-                  {explanation && <a href="#reviews">Reviews and corrections</a>}
+                  {enforcement && <a href="#reviews">{explanation ? "Reviews and corrections" : "Review and continued access"}</a>}
+                  {explanation && <a href="#scope-limitations">Scope and limitations</a>}
                   {policy.rules.map((rule) => (
                      <a key={rule.code} href={`#${ruleAnchorId(rule.code)}`}>
                         {rule.title}
@@ -133,9 +134,9 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
                </section>
 
                <section id="verification-boundary" className="community-guidelines-callout" tabIndex="-1">
-                  <h2>Safety report or Verify?</h2>
+                  <h2>{explanation ? "Safety report or Verify?" : "Safety and fact-checking are different"}</h2>
                   <p>{policy.verification_boundary}</p>
-                  <div className="community-guidelines-choice-grid">
+                  {explanation && <div className="community-guidelines-choice-grid">
                      <div>
                         <strong>Report</strong>
                         <span>Use this when Community content may break a safety rule.</span>
@@ -144,13 +145,13 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
                         <strong>Verify</strong>
                         <span>Use this when you think a factual claim may be wrong or misleading.</span>
                      </div>
-                  </div>
+                  </div>}
                </section>
 
                {explanation ? (
                   <section id="how-safety-works" tabIndex="-1">
                      <h2>How Safety decisions work</h2>
-                     <p>Reports start a review. They do not decide the result.</p>
+                     <p>Reports and Staff flags bring content to Platform Safety for review. They do not decide the result.</p>
                      <ol className="community-guidelines-process">
                         {explanation.process_steps.map((step) => (
                            <li key={step.title}>
@@ -165,7 +166,8 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
                <section id="community-rules" tabIndex="-1">
                   <h2>Community safety rules</h2>
                   <p>
-                     Platform Safety reviews the content and its context before deciding whether one of these rules was broken.
+                     Platform Safety reviews the content and context before deciding whether
+                     one of the rules below was violated.
                   </p>
                </section>
 
@@ -194,7 +196,7 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
 
                {enforcement ? (
                   <section id="account-enforcement" className="community-guidelines-enforcement" tabIndex="-1">
-                     <h2>Community account actions</h2>
+                     <h2>{explanation ? "Community account actions" : "Community account enforcement"}</h2>
                      <p>{enforcement.overview}</p>
 
                      <div className="community-guidelines-action-list">
@@ -244,22 +246,19 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
                      <h2>Reviews and corrections</h2>
                      <div className="community-guidelines-review-grid">
                         <div>
-                           <h3>Content reconsideration</h3>
+                           <h3>Content decision review</h3>
                            <p>{explanation.content_reconsideration}</p>
                         </div>
                         <div>
                            <h3>Account-action review</h3>
                            <p>{explanation.account_action_review}</p>
+                           <p>{enforcement.review_right}</p>
                         </div>
                      </div>
                      <p>
                         If Platform Safety reverses the content decision, any account action that depended on that decision
                         is also corrected.
                      </p>
-                     <div className="community-guidelines-safety-note" role="note">
-                        <strong>Immediate safety concern?</strong>
-                        <p>{explanation.immediate_safety_note}</p>
-                     </div>
                   </section>
                ) : enforcement ? (
                   <section id="reviews" tabIndex="-1">
@@ -271,10 +270,24 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
                   </section>
                ) : null}
 
+               {explanation && enforcement ? (
+                  <section id="scope-limitations" tabIndex="-1">
+                     <h2>Scope and limitations</h2>
+                     <p>{enforcement.reporting_while_restricted}</p>
+                     <p>{enforcement.ban_evasion}</p>
+                     <p>{enforcement.profile_reporting_limitation}</p>
+                     <div className="community-guidelines-safety-note" role="note">
+                        <strong>Immediate safety concern?</strong>
+                        <p>{explanation.immediate_safety_note}</p>
+                     </div>
+                  </section>
+               ) : null}
+
                <section id="version-history" tabIndex="-1">
                   <h2>Version history</h2>
                   <p className="community-guidelines-version-note">
-                     Older versions stay available so past Safety decisions can be read against the policy version used at the time.
+                     Older versions remain available so past Safety decisions can be read
+                     against the policy version that applied when they were made.
                   </p>
                   <div className="community-guidelines-version-list">
                      {policy.versions.map((version) => (
@@ -289,7 +302,7 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
                         >
                            <span>
                               <strong>Version {version.version}</strong>
-                              <small>{version.published_on}</small>
+                              <small>{version.published_on || "Release date pending"}</small>
                            </span>
                            <p>{version.summary}</p>
                            {version.version === policy.version && <em>Viewing</em>}
