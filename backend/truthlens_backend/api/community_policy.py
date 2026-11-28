@@ -2,9 +2,6 @@
 
 from copy import deepcopy
 
-from .community_governance_contract import restriction_capabilities_payload
-
-
 COMMUNITY_POLICY_TITLE = "TruthLens Community Guidelines"
 
 _RULES_V1_0_AND_V1_1 = (
@@ -70,8 +67,8 @@ _RULES_V1_2 = (
     {
         **_RULES_V1_0_AND_V1_1[0],
         "description": (
-            "Repeated spam, scams, fake promotions, phishing, or other deceptive "
-            "behavior meant to disrupt or manipulate participation on TruthLens."
+            "Repeated or disruptive spam, scams, deceptive promotions, phishing, "
+            "or behavior intended to manipulate participation on TruthLens."
         ),
         "examples": [
             "Repeated irrelevant promotion or disruptive repeated messages.",
@@ -98,8 +95,9 @@ _RULES_V1_2 = (
     {
         **_RULES_V1_0_AND_V1_1[2],
         "description": (
-            "Degrading or abusive attacks against people because of personal "
-            "characteristics such as race, religion, nationality, sex, or disability."
+            "Dehumanizing, degrading, or abusive attacks against people because of "
+            "protected or intrinsic characteristics, such as race, religion, "
+            "nationality, sex, or disability."
         ),
         "examples": [
             "Dehumanizing attacks aimed at people because of a protected or personal characteristic.",
@@ -112,8 +110,8 @@ _RULES_V1_2 = (
     {
         **_RULES_V1_0_AND_V1_1[3],
         "description": (
-            "Credible threats, calls for serious violence, or encouragement of "
-            "dangerous acts that could cause serious physical harm."
+            "Credible threats, incitement, or encouragement of serious physical harm "
+            "or dangerous conduct."
         ),
         "examples": [
             "A credible threat of serious physical harm.",
@@ -148,8 +146,8 @@ _RULES_V1_2 = (
     {
         **_RULES_V1_0_AND_V1_1[6],
         "description": (
-            "Pretending to be another person or organization, scams, or other "
-            "deceptive behavior meant to mislead or harm people."
+            "Malicious impersonation, identity deception, scams, or other fraudulent "
+            "conduct intended to mislead or harm people."
         ),
         "examples": [
             "Pretending to be another person or organization to deceive people.",
@@ -175,13 +173,15 @@ _VERIFICATION_BOUNDARY_V1_0_AND_V1_1 = (
 
 _REPORTING_NOTE_V1_2 = (
     "The report reason tells Platform Safety what the reporter is concerned about. "
-    "It is not proof that a Community rule was broken."
+    "Platform Staff can also flag discussions directly for Safety review. "
+    "Neither a report nor a Staff flag proves that a Community rule was broken."
 )
 
 _VERIFICATION_BOUNDARY_V1_2 = (
     "If you think a factual claim is wrong, use Verify or submit evidence. "
     "A disagreement about whether a claim is Fact, Fake, Misleading, Satire, "
-    "or Unverified is not by itself a Community Safety violation."
+    "or Unverified is not by itself a Community Safety violation. "
+    "Professional fact-checking decisions remain separate from Safety decisions."
 )
 
 _ACCOUNT_ENFORCEMENT_V1_1 = {
@@ -259,9 +259,9 @@ _ACCOUNT_ENFORCEMENT_V1_2["actions"] = [
         "code": "WARNING",
         "title": "Warning",
         "description": (
-            "A warning does not restrict Community access. It stays in Safety history "
-            "and may be considered by a human reviewer if a later confirmed violation "
-            "needs an account-level decision."
+            "A warning does not restrict Community access. An upheld warning stays "
+            "in Safety history and may be considered by a human reviewer if a later "
+            "confirmed violation needs an account-level decision."
         ),
     },
     {
@@ -293,7 +293,7 @@ _ACCOUNT_ENFORCEMENT_V1_2.update(
         "decision_factors": (
             "Platform Safety may consider how serious the confirmed violation was, "
             "its context, and relevant past Safety decisions that were upheld. "
-            "TruthLens does not use a fixed strike count."
+            "TruthLens does not use a fixed strike count or automatic escalation ladder."
         ),
         "automation_boundary": (
             "Report counts, Trust Score, Community votes, AI verdicts, and AI "
@@ -302,7 +302,18 @@ _ACCOUNT_ENFORCEMENT_V1_2.update(
         "review_right": (
             "The affected user can ask for one review of an eligible account action. "
             "An active restriction stays in place while the review is pending. "
-            "Warnings and expired temporary restrictions can also be reviewed."
+            "Eligible warnings and expired temporary restrictions can also be reviewed."
+        ),
+        "reporting_while_restricted": (
+            "You can still report unsafe Community content while restricted."
+        ),
+        "ban_evasion": (
+            "Do not deliberately use another account to avoid an active Community "
+            "restriction. TruthLens does not automatically detect this across accounts."
+        ),
+        "profile_reporting_limitation": (
+            "Community members can report discussions, comments, and evidence. "
+            "Reporting a user profile directly is not supported in this version."
         ),
     }
 )
@@ -311,8 +322,11 @@ _ACCOUNT_ENFORCEMENT_V1_2.update(
 _PUBLIC_EXPLANATION_V1_2 = {
     "process_steps": [
         {
-            "title": "Report",
-            "description": "A Community member sends content to Platform Safety for review.",
+            "title": "Report or Staff flag",
+            "description": (
+                "A Community member reports content, or Platform Staff flags a discussion "
+                "directly for Safety review."
+            ),
         },
         {
             "title": "Human review",
@@ -331,16 +345,39 @@ _PUBLIC_EXPLANATION_V1_2 = {
         },
     ],
     "content_reconsideration": (
-        "The content owner can ask Platform Safety to review an eligible content-removal decision again."
+        "The content owner can ask Platform Safety to review an eligible removal once. "
+        "The content stays removed while the review is pending."
     ),
     "account_action_review": (
-        "The affected user can ask for one review of an eligible Community account action."
+        "The affected user can ask for one review of an eligible Community account action. "
+        "This is separate from asking for a review of the content removal."
     ),
     "immediate_safety_note": (
         "If someone is in immediate danger, contact local emergency services or appropriate authorities. "
         "TruthLens is not an emergency service."
     ),
-    "restriction_capabilities": restriction_capabilities_payload(),
+    # Versioned policy text must not change when the live Standing contract changes.
+    "restriction_capabilities": {
+        "available": [
+            {"code": "READ_COMMUNITY", "label": "Read Community discussions"},
+            {"code": "USE_VERIFY", "label": "Use Verify"},
+            {"code": "REPORT_SAFETY", "label": "Report unsafe Community content"},
+            {"code": "VIEW_STANDING", "label": "View Community Standing"},
+            {"code": "REQUEST_ELIGIBLE_REVIEW", "label": "Ask for a review when available"},
+            {"code": "DELETE_ELIGIBLE_OWN_CONTENT", "label": "Delete your own content when allowed"},
+            {"code": "WITHDRAW_EXISTING_PARTICIPATION", "label": "Remove an existing like or vote"},
+            {"code": "UNFOLLOW", "label": "Unfollow users or Partners"},
+        ],
+        "unavailable": [
+            {"code": "CREATE_DISCUSSION", "label": "Create a discussion"},
+            {"code": "COMMENT_REPLY", "label": "Comment or reply"},
+            {"code": "SUBMIT_EVIDENCE", "label": "Submit evidence"},
+            {"code": "EDIT_CONTRIBUTION", "label": "Edit Community contributions"},
+            {"code": "ADD_OR_CHANGE_VOTE", "label": "Add or change a vote"},
+            {"code": "LIKE", "label": "Add a like"},
+            {"code": "FOLLOW", "label": "Follow users or Partners"},
+        ],
+    },
 }
 
 COMMUNITY_POLICY_VERSIONS = {
@@ -366,7 +403,8 @@ COMMUNITY_POLICY_VERSIONS = {
         "public_explanation": None,
     },
     "1.2": {
-        "published_on": "2026-11-20",
+        # Set the actual effective date before the release PR is merged.
+        "published_on": None,
         "summary": (
             "Clarified how reporting, human review, account actions, restrictions, "
             "and review options work, with simple examples and safety guidance."
