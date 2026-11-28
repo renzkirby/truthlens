@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from .accountability_service import record_accountability_event
 from .community_policy import community_policy_supports_account_enforcement
+from .community_governance_contract import restriction_capabilities_payload
 from .models import (
     AccountabilityEvent,
     CommunityAccountEnforcement,
@@ -32,6 +33,38 @@ TEMPORARY_DURATION_MAP = {
     "24_HOURS": timedelta(hours=24),
     "7_DAYS": timedelta(days=7),
     "30_DAYS": timedelta(days=30),
+}
+
+ACTION_LABELS = {
+    CommunityAccountEnforcement.Action.WARNING: "Warning",
+    CommunityAccountEnforcement.Action.TEMPORARY_RESTRICTION: "Temporary Community restriction",
+    CommunityAccountEnforcement.Action.INDEFINITE_RESTRICTION: "Indefinite Community restriction",
+}
+
+STATE_LABELS = {
+    "ACTIVE": "Active",
+    "WARNING": "Recorded",
+    "EXPIRED": "Expired",
+    "REVOKED": "No longer active",
+}
+
+REVOCATION_REASON_LABELS = {
+    CommunityAccountEnforcement.RevocationReason.REVIEW_REVERSED: "Removed after account-action review",
+    CommunityAccountEnforcement.RevocationReason.BASIS_REVERSED: "Underlying content decision reversed",
+    CommunityAccountEnforcement.RevocationReason.LIFTED_EARLY: "Restriction lifted early",
+    CommunityAccountEnforcement.RevocationReason.SUPERSEDED: "Replaced by a later restriction",
+}
+
+REVIEW_STATUS_LABELS = {
+    CommunityAccountEnforcementReview.Status.SUBMITTED: "Review requested",
+    CommunityAccountEnforcementReview.Status.UNDER_REVIEW: "Under review",
+    CommunityAccountEnforcementReview.Status.RESOLVED: "Review completed",
+    CommunityAccountEnforcementReview.Status.MOOT: "Review closed",
+}
+
+REVIEW_OUTCOME_LABELS = {
+    CommunityAccountEnforcementReview.Outcome.UPHELD: "Account action upheld",
+    CommunityAccountEnforcementReview.Outcome.REVERSED: "Account action reversed",
 }
 
 
@@ -147,7 +180,21 @@ def serialize_enforcement(enforcement, *, actor=None, now=None, include_internal
         "id": str(enforcement.pk),
         "safety_decision_id": str(enforcement.safety_decision_id),
         "action": enforcement.action,
+        "action_label": ACTION_LABELS.get(
+            enforcement.action,
+            enforcement.get_action_display(),
+        ),
         "state": state,
+        "state_label": STATE_LABELS.get(state, state.title()),
+        "state_reason": enforcement.revocation_reason or None,
+        "state_reason_label": (
+            REVOCATION_REASON_LABELS.get(
+                enforcement.revocation_reason,
+                enforcement.get_revocation_reason_display(),
+            )
+            if enforcement.revocation_reason
+            else None
+        ),
         "user_rationale": enforcement.user_rationale,
         "policy": {
             "title": enforcement.policy_title_snapshot,
@@ -170,10 +217,22 @@ def serialize_enforcement(enforcement, *, actor=None, now=None, include_internal
             {
                 "id": str(review.pk),
                 "status": review.status,
+                "status_label": REVIEW_STATUS_LABELS.get(
+                    review.status,
+                    review.get_status_display(),
+                ),
                 "request_statement": review.request_statement,
                 "submitted_at": review.submitted_at,
                 "review_started_at": review.review_started_at,
                 "outcome": review.outcome or None,
+                "outcome_label": (
+                    REVIEW_OUTCOME_LABELS.get(
+                        review.outcome,
+                        review.get_outcome_display(),
+                    )
+                    if review.outcome
+                    else None
+                ),
                 "resolution_rationale": review.resolution_rationale,
                 "resolved_at": review.resolved_at,
             }
@@ -311,8 +370,19 @@ def get_community_standing(user, *, history_limit=20):
         )
         .order_by("-issued_at", "-id")[:history_limit]
     )
+    access = get_user_community_access(user, now=now)
+    access_label = {
+        "FULL_ACCESS": "Full access",
+        "TEMPORARILY_RESTRICTED": "Temporarily restricted",
+        "INDEFINITELY_RESTRICTED": "Indefinitely restricted",
+    }.get(access["status"], "Full access")
+
     return {
-        "access": get_user_community_access(user, now=now),
+        "access": {
+            **access,
+            "label": access_label,
+        },
+        "restriction_capabilities": restriction_capabilities_payload(),
         "history": [
             serialize_enforcement(item, actor=user, now=now)
             for item in history

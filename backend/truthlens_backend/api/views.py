@@ -1324,6 +1324,19 @@ def community_guidelines(request):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+def community_standing(request):
+    if not can_participate_in_community(request.user):
+        raise PermissionDenied(
+            "Community Standing is available to Community participants."
+        )
+    return Response(
+        get_community_standing(request.user),
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
 def community_moderation_outcome(request, decision_id):
     try:
         payload = get_community_moderation_outcome(
@@ -5441,7 +5454,7 @@ def toggle_public_partner_follow_view(request, slug):
                 "code": "COMMUNITY_CONTRIBUTION_RESTRICTED",
                 "detail": str(error),
                 "restriction_ends_at": None,
-                "standing_url": "/dashboard#community-standing",
+                "standing_url": "/community-standing",
             }
         ) from error
 

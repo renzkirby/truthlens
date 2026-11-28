@@ -7,14 +7,30 @@ import { userFacingErrorMessage } from "../utils/userFacingError";
 import "./CommunityModerationOutcomePage.css";
 
 const formatter = new Intl.DateTimeFormat(undefined, {
-   dateStyle: "medium",
-   timeStyle: "short",
+   year: "numeric",
+   month: "short",
+   day: "numeric",
+   hour: "numeric",
+   minute: "2-digit",
+   timeZoneName: "short",
 });
 
 function formatDate(value) {
    if (!value) return "Not recorded";
    const date = new Date(value);
    return Number.isNaN(date.getTime()) ? "Not recorded" : formatter.format(date);
+}
+
+function ruleAnchor(code) {
+   if (!code) return "";
+   return `#rule-${String(code).toLowerCase().replaceAll("_", "-")}`;
+}
+
+function policyHref(policy) {
+   const version = String(policy?.version || "").trim();
+   const anchor = ruleAnchor(policy?.violation_code);
+   const query = version ? `?version=${encodeURIComponent(version)}` : "";
+   return `/community-guidelines${query}${anchor}`;
 }
 
 function CommunityModerationOutcomePage() {
@@ -76,10 +92,10 @@ function CommunityModerationOutcomePage() {
       } catch (requestErrorValue) {
          setRequestError(
             userFacingErrorMessage(requestErrorValue, {
-               fallback: "We couldn't submit this reconsideration request. Try again.",
-               conflictMessage: "This removal can no longer accept a reconsideration request.",
-               permissionMessage: "This moderation outcome cannot be reconsidered by this account.",
-               serviceMessage: "Reconsideration is temporarily unavailable. Try again shortly.",
+               fallback: "We couldn't submit this content decision review request. Try again.",
+               conflictMessage: "This removal can no longer accept a content decision review request.",
+               permissionMessage: "This content decision cannot be reviewed again by this account.",
+               serviceMessage: "Content decision review is temporarily unavailable. Try again shortly.",
             }),
          );
       } finally {
@@ -221,7 +237,7 @@ function CommunityModerationOutcomePage() {
                {removed && outcome.policy?.violation_title ? (
                   <dl className="community-outcome-details">
                      <div>
-                        <dt>Community Guidelines finding</dt>
+                        <dt>Community rule</dt>
                         <dd>{outcome.policy.violation_title}</dd>
                      </div>
                      <div>
@@ -236,7 +252,7 @@ function CommunityModerationOutcomePage() {
                   <p>{outcome.rationale}</p>
                </div>
 
-               <Link to="/community-guidelines">Read the Community Guidelines</Link>
+               <Link to={policyHref(outcome.policy)}>Read the rule used for this decision</Link>
             </section>
 
             {isAuthor && accountEnforcement ? (
@@ -246,23 +262,15 @@ function CommunityModerationOutcomePage() {
                      <div>
                         <h2>{accountActionLabel}</h2>
                         <p>
-                           This account-level action is separate from the content-removal decision above.
+                           This Community account action is separate from the content-removal decision above.
                         </p>
                      </div>
-                     <strong>
-                        {accountEnforcement.state === "ACTIVE"
-                           ? "Active"
-                           : accountEnforcement.state === "EXPIRED"
-                             ? "Expired"
-                             : accountEnforcement.state === "REVOKED"
-                               ? "No longer active"
-                               : "Recorded"}
-                     </strong>
+                     <strong>{accountEnforcement.state_label || "Recorded"}</strong>
                   </div>
 
                   <dl className="community-outcome-details">
                      <div>
-                        <dt>Community Guidelines finding</dt>
+                        <dt>Community rule</dt>
                         <dd>{accountEnforcement.violation?.title || "Community Guidelines"}</dd>
                      </div>
                      <div>
@@ -275,6 +283,12 @@ function CommunityModerationOutcomePage() {
                         <div>
                            <dt>Restriction ends</dt>
                            <dd>{formatDate(accountEnforcement.restriction_ends_at)}</dd>
+                        </div>
+                     ) : null}
+                     {accountEnforcement.state_reason_label ? (
+                        <div>
+                           <dt>Why this action ended</dt>
+                           <dd>{accountEnforcement.state_reason_label}</dd>
                         </div>
                      ) : null}
                   </dl>
@@ -296,11 +310,9 @@ function CommunityModerationOutcomePage() {
                      <div className="community-account-review-summary">
                         <h3>Account-action review</h3>
                         <p>
-                           {accountReview.outcome
-                              ? accountReview.outcome === "REVERSED"
-                                 ? "Platform Safety reversed the account action."
-                                 : "Platform Safety upheld the account action."
-                              : "Your account-action review is pending Platform Safety review."}
+                           {accountReview.outcome_label ||
+                              accountReview.status_label ||
+                              "Your account-action review is pending Platform Safety review."}
                         </p>
                         {accountReview.resolution_rationale ? (
                            <div className="community-outcome-rationale">
@@ -319,7 +331,7 @@ function CommunityModerationOutcomePage() {
                   {accountEnforcement.can_request_review ? (
                      <>
                         <p className="community-outcome-helper">
-                           You can request one review of this account action. This is separate
+                           You can ask for one review of this account action. This is separate
                            from asking Platform Safety to reconsider the content removal.
                         </p>
                         {!accountReviewOpen ? (
@@ -331,7 +343,7 @@ function CommunityModerationOutcomePage() {
                                  setAccountReviewError("");
                               }}
                            >
-                              Request account-action review
+                              Ask for a review of this account action
                            </button>
                         ) : (
                            <form
@@ -387,12 +399,15 @@ function CommunityModerationOutcomePage() {
                   ) : null}
 
                   <div className="community-account-action-links">
+                     <Link to="/community-standing">View Community Standing</Link>
                      <Link
-                        to={`/community-guidelines?version=${encodeURIComponent(
-                           accountEnforcement.policy?.version || outcome.policy?.version || "",
-                        )}`}
+                        to={policyHref({
+                           version: accountEnforcement.policy?.version || outcome.policy?.version,
+                           violation_code:
+                              accountEnforcement.violation?.code || outcome.policy?.violation_code,
+                        })}
                      >
-                        Read the policy version used for this action
+                        Read the rule used for this action
                      </Link>
                   </div>
                </section>
@@ -400,12 +415,12 @@ function CommunityModerationOutcomePage() {
 
             {reconsideration ? (
                <section className="community-outcome-card community-reconsideration-card">
-                  <span className="community-outcome-eyebrow">Reconsideration</span>
+                  <span className="community-outcome-eyebrow">Content decision review</span>
                   <div className="community-outcome-heading">
                      <div>
                         <h2>
                            {reconsiderationPending
-                              ? "Reconsideration requested"
+                              ? "Content decision review requested"
                               : reconsideration.outcome === "REVERSED"
                                 ? "Removal reversed"
                                 : "Removal upheld"}
@@ -423,7 +438,7 @@ function CommunityModerationOutcomePage() {
                   {reconsiderationPending ? (
                      <p>
                         Platform Safety will review the original removal again. The {targetLabel} remains removed
-                        while the reconsideration is pending.
+                        while the review is pending.
                      </p>
                   ) : (
                      <>
@@ -433,7 +448,7 @@ function CommunityModerationOutcomePage() {
                               : "Platform Safety reviewed the request and kept the original removal in place."}
                         </p>
                         <div className="community-outcome-rationale">
-                           <h3>Reconsideration explanation</h3>
+                           <h3>Content decision review explanation</h3>
                            <p>{reconsideration.resolution_rationale}</p>
                         </div>
                      </>
@@ -451,10 +466,10 @@ function CommunityModerationOutcomePage() {
 
             {isAuthor && outcome.can_request_reconsideration ? (
                <section className="community-outcome-card">
-                  <span className="community-outcome-eyebrow">Reconsideration</span>
+                  <span className="community-outcome-eyebrow">Content decision review</span>
                   <h2>Think this removal was a mistake?</h2>
                   <p>
-                     You can request one reconsideration of this removal. Explain what Platform Safety
+                     You can request one review of this removal. Explain what Platform Safety
                      should review again. The content stays removed while the request is reviewed.
                   </p>
 
@@ -467,15 +482,15 @@ function CommunityModerationOutcomePage() {
                            setRequestError("");
                         }}
                      >
-                        Request reconsideration
+                        Ask for another review of this content decision
                      </button>
                   ) : (
                      <form className="community-reconsideration-form" onSubmit={handleRequestSubmit}>
-                        <label htmlFor="community-reconsideration-statement">
-                           Why should this decision be reconsidered?
+                        <label htmlFor="community-review-statement">
+                           Why should Platform Safety review this decision again?
                         </label>
                         <textarea
-                           id="community-reconsideration-statement"
+                           id="community-review-statement"
                            value={requestStatement}
                            minLength={20}
                            maxLength={2000}
@@ -525,7 +540,7 @@ function CommunityModerationOutcomePage() {
                   {reversed ? (
                      <div className="community-outcome-restored">
                         <p className="community-outcome-helper">
-                           The {targetLabel} was restored after reconsideration.
+                           The {targetLabel} was restored after review.
                         </p>
                         <Link to={restoredTargetUrl}>
                            View restored {targetLabel}
