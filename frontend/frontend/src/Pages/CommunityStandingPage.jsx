@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import Icons from "../components/Icons.jsx";
@@ -70,10 +70,7 @@ function CommunityStandingPage() {
       };
    }, [authFetch]);
 
-   const activeAction = useMemo(
-      () => standing?.history?.find((item) => item.state === "ACTIVE") || null,
-      [standing],
-   );
+   const activeAction = standing?.active_enforcement || null;
 
    if (error) {
       return (
@@ -104,6 +101,8 @@ function CommunityStandingPage() {
 
    const access = standing.access || {};
    const history = standing.history || [];
+   const historyCount = standing.history_count ?? history.length;
+   const activeOutsideHistory = activeAction && !history.some((item) => item.id === activeAction.id);
    const capabilities = standing.restriction_capabilities || {
       available: [],
       unavailable: [],
@@ -131,6 +130,9 @@ function CommunityStandingPage() {
                   <span>Current access</span>
                   <h2 id="community-standing-access-title">{access.label || "Full access"}</h2>
                   <p>{accessDescription(access)}</p>
+                  {activeOutsideHistory ? (
+                     <p>{activeAction.user_rationale}</p>
+                  ) : null}
                   {activeAction?.safety_decision_id ? (
                      <Link to={`/community/moderation/outcomes/${activeAction.safety_decision_id}`}>
                         View related decision
@@ -178,8 +180,10 @@ function CommunityStandingPage() {
                <div className="community-standing-section-heading community-standing-history-heading">
                   <div>
                      <span>Warnings and restrictions</span>
-                     <h2 id="community-standing-history-title">History</h2>
-                     <p>Warnings and Community restrictions recorded for your account.</p>
+                     <h2 id="community-standing-history-title">Recent history</h2>
+                     <p>{historyCount > history.length
+                        ? `Showing the ${history.length} most recent of ${historyCount} recorded actions. Earlier decisions remain accessible from their notifications.`
+                        : "Warnings and Community restrictions recorded for your account."}</p>
                   </div>
                   <Link to="/community-guidelines">Read Community Guidelines</Link>
                </div>
@@ -217,13 +221,13 @@ function CommunityStandingPage() {
                                  </div>
                                  {item.restriction_ends_at ? (
                                     <div>
-                                       <dt>Restriction ends</dt>
+                                       <dt>{item.state === "EXPIRED" ? "Restriction ended" : item.state === "REVOKED" ? "Original end date" : "Restriction ends"}</dt>
                                        <dd>{formatDateTime(item.restriction_ends_at)}</dd>
                                     </div>
                                  ) : null}
                                  {item.state_reason_label ? (
                                     <div>
-                                       <dt>Why it ended</dt>
+                                       <dt>Reason for update</dt>
                                        <dd>{item.state_reason_label}</dd>
                                     </div>
                                  ) : null}
@@ -242,7 +246,9 @@ function CommunityStandingPage() {
 
                               {item.action === "WARNING" ? (
                                  <p className="community-standing-note">
-                                    A warning does not restrict your access now. It stays in your Safety history and may be considered by a human reviewer if a later confirmed violation needs an account-level decision.
+                                    {item.state === "REVOKED"
+                                       ? "This warning is no longer active. It remains in your history as a record of the correction."
+                                       : "A warning does not restrict your access. It may be considered by a human reviewer if a later confirmed violation needs an account-level decision."}
                                  </p>
                               ) : null}
 
