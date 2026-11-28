@@ -59,7 +59,7 @@ REVIEW_STATUS_LABELS = {
     CommunityAccountEnforcementReview.Status.SUBMITTED: "Review requested",
     CommunityAccountEnforcementReview.Status.UNDER_REVIEW: "Under review",
     CommunityAccountEnforcementReview.Status.RESOLVED: "Review completed",
-    CommunityAccountEnforcementReview.Status.MOOT: "Review closed",
+    CommunityAccountEnforcementReview.Status.MOOT: "Review closed because the original content removal was reversed",
 }
 
 REVIEW_OUTCOME_LABELS = {
@@ -185,7 +185,15 @@ def serialize_enforcement(enforcement, *, actor=None, now=None, include_internal
             enforcement.get_action_display(),
         ),
         "state": state,
-        "state_label": STATE_LABELS.get(state, state.title()),
+        "state_label": (
+            "Reversed"
+            if state == "REVOKED"
+            and enforcement.revocation_reason in {
+                CommunityAccountEnforcement.RevocationReason.BASIS_REVERSED,
+                CommunityAccountEnforcement.RevocationReason.REVIEW_REVERSED,
+            }
+            else STATE_LABELS.get(state, state.title())
+        ),
         "state_reason": enforcement.revocation_reason or None,
         "state_reason_label": (
             REVOCATION_REASON_LABELS.get(
@@ -360,17 +368,30 @@ def get_user_community_access(user, *, now=None):
 
 def get_community_standing(user, *, history_limit=20):
     now = timezone.now()
-    history = (
+    records = (
         CommunityAccountEnforcement.objects.filter(user=user)
-        .select_related(
-            "issued_by",
-            "safety_decision",
-            "review",
-            "review__reviewer",
-        )
-        .order_by("-issued_at", "-id")[:history_limit]
+        .select_related("review")
+        .order_by("-issued_at", "-id")
     )
+    history = list(records[:history_limit])
     access = get_user_community_access(user, now=now)
+
+    # Recent history is bounded for the Dashboard and Standing. The effective
+    # restriction and durable unread notice must not depend on that window.
+    active_enforcement = None
+    active_id = access["active_enforcement_id"]
+    if active_id:
+        active_enforcement = next(
+            (item for item in history if str(item.pk) == active_id), None
+        )
+        if active_enforcement is None:
+            active_enforcement = records.filter(pk=active_id).first()
+
+    latest_unseen = next(
+        (item for item in history if item.user_seen_at is None), None
+    )
+    if latest_unseen is None and access["has_unseen_action"]:
+        latest_unseen = records.filter(user_seen_at__isnull=True).first()
     access_label = {
         "FULL_ACCESS": "Full access",
         "TEMPORARILY_RESTRICTED": "Temporarily restricted",
@@ -383,6 +404,15 @@ def get_community_standing(user, *, history_limit=20):
             "label": access_label,
         },
         "restriction_capabilities": restriction_capabilities_payload(),
+        "active_enforcement": (
+            serialize_enforcement(active_enforcement, actor=user, now=now)
+            if active_enforcement is not None else None
+        ),
+        "latest_unseen_action": (
+            serialize_enforcement(latest_unseen, actor=user, now=now)
+            if latest_unseen is not None else None
+        ),
+        "history_count": records.count(),
         "history": [
             serialize_enforcement(item, actor=user, now=now)
             for item in history
