@@ -640,6 +640,15 @@ class CommunityAccountEnforcementTests(APITestCase):
         )
         self.assertTrue(get_user_community_access(self.author)["can_contribute"])
         self.assertEqual(thread.status, Thread.Status.OPEN)
+        standing = self._client(self.author).get(reverse("community_standing")).data
+        item = standing["history"][0]
+        self.assertEqual(item["state_label"], "Reversed")
+        self.assertEqual(
+            item["review"]["status_label"],
+            "Review closed because the original content removal was reversed",
+        )
+        self.assertFalse(item["can_request_review"])
+        self.assertIsNone(standing["active_enforcement"])
 
     def test_account_action_privacy_keeps_internal_note_and_owner_action_from_reporter(self):
         _, case, _, decision = self._remove("privacy")
@@ -716,6 +725,7 @@ class CommunityAccountEnforcementTests(APITestCase):
         self.assertTrue(
             hub_after.data["community_standing"]["history"][0]["seen"]
         )
+        self.assertIsNone(hub_after.data["community_standing"]["latest_unseen_action"])
 
     def test_community_standing_endpoint_is_participant_only_and_plain_language(self):
         response = self._client(self.author).get(reverse("community_standing"))
@@ -723,6 +733,11 @@ class CommunityAccountEnforcementTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["access"]["status"], "FULL_ACCESS")
         self.assertEqual(response.data["access"]["label"], "Full access")
+        self.assertEqual(response.data["history_count"], 0)
+        self.assertIsNone(response.data["active_enforcement"])
+        self.assertIsNone(response.data["latest_unseen_action"])
+        anonymous = APIClient().get(reverse("community_standing"))
+        self.assertEqual(anonymous.status_code, status.HTTP_401_UNAUTHORIZED)
         self.assertTrue(response.data["restriction_capabilities"]["available"])
         self.assertTrue(response.data["restriction_capabilities"]["unavailable"])
 
@@ -748,6 +763,100 @@ class CommunityAccountEnforcementTests(APITestCase):
         self.assertEqual(item["state_label"], "Recorded")
         self.assertTrue(item["can_request_review"])
         self.assertNotIn("internal_note", item)
+
+    def test_standing_retains_effective_restriction_and_unseen_notice_beyond_history(self):
+        _, case, _, decision = self._remove("older-indefinite")
+        self.assertEqual(
+            self._issue(case, action="INDEFINITE_RESTRICTION").status_code,
+            status.HTTP_201_CREATED,
+        )
+        active = CommunityAccountEnforcement.objects.get(safety_decision=decision)
+
+        # Warnings do not replace the effective restriction. Issue enough
+        # newer records to move the original action outside the default window.
+        for index in range(20):
+            _, warning_case, _, warning_decision = self._remove(f"newer-warning-{index}")
+            self.assertEqual(
+                self._issue(warning_case, action="WARNING").status_code,
+                status.HTTP_201_CREATED,
+            )
+            CommunityAccountEnforcement.objects.filter(
+                safety_decision=warning_decision
+            ).update(user_seen_at=timezone.now())
+
+        client = self._client(self.author)
+        response = client.get(reverse("community_standing"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        standing = response.data
+        self.assertEqual(standing["history_count"], 21)
+        self.assertEqual(len(standing["history"]), 20)
+        self.assertNotIn(str(active.pk), [item["id"] for item in standing["history"]])
+        self.assertEqual(standing["access"]["status"], "INDEFINITELY_RESTRICTED")
+        self.assertEqual(standing["access"]["active_enforcement_id"], str(active.pk))
+        self.assertEqual(standing["active_enforcement"]["id"], str(active.pk))
+        self.assertEqual(standing["active_enforcement"]["safety_decision_id"], str(decision.pk))
+        self.assertIsNone(standing["active_enforcement"]["restriction_ends_at"])
+        self.assertEqual(standing["latest_unseen_action"]["id"], str(active.pk))
+        self.assertTrue(standing["access"]["has_unseen_action"])
+        for key in ("active_enforcement", "latest_unseen_action"):
+            self.assertNotIn("internal_note", standing[key])
+            self.assertNotIn("review_internal", standing[key])
+            self.assertNotIn("issued_by", standing[key])
+
+        hub = client.get(reverse("user_hub"))
+        self.assertEqual(hub.status_code, status.HTTP_200_OK)
+        self.assertEqual(hub.data["community_standing"]["latest_unseen_action"]["id"], str(active.pk))
+        self.assertEqual(hub.data["community_standing"]["history_count"], 21)
+
+        other = self._client(self.unrelated).get(reverse("community_standing"))
+        self.assertEqual(other.status_code, status.HTTP_200_OK)
+        self.assertEqual(other.data["history_count"], 0)
+        self.assertIsNone(other.data["active_enforcement"])
+        self.assertIsNone(other.data["latest_unseen_action"])
+
+        seen = client.post(
+            reverse("community_account_enforcement_seen", kwargs={"enforcement_id": active.pk}),
+            {},
+            format="json",
+        )
+        self.assertEqual(seen.status_code, status.HTTP_200_OK)
+        updated = client.get(reverse("community_standing")).data
+        self.assertFalse(updated["access"]["has_unseen_action"])
+        self.assertIsNone(updated["latest_unseen_action"])
+        self.assertEqual(updated["active_enforcement"]["id"], str(active.pk))
+
+    def test_reversed_warning_remains_in_history_but_is_not_reviewable(self):
+        _, case, _, decision = self._remove("reversed-warning")
+        self.assertEqual(self._issue(case, action="WARNING").status_code, status.HTTP_201_CREATED)
+        enforcement = CommunityAccountEnforcement.objects.get(safety_decision=decision)
+        self.assertEqual(self._request_account_review(enforcement).status_code, status.HTTP_201_CREATED)
+        review = CommunityAccountEnforcementReview.objects.get(enforcement=enforcement)
+        moderator = self._client(self.other_moderator)
+        start = moderator.post(
+            reverse("safety_account_enforcement_review_start", kwargs={"review_id": review.pk}),
+            {},
+            format="json",
+        )
+        self.assertEqual(start.status_code, status.HTTP_200_OK)
+        with self.captureOnCommitCallbacks(execute=True):
+            resolved = moderator.post(
+                reverse("safety_account_enforcement_review_resolve", kwargs={"review_id": review.pk}),
+                {
+                    "outcome": "REVERSED",
+                    "resolution_rationale": "The warning was not appropriate after reviewing the context.",
+                },
+                format="json",
+            )
+        self.assertEqual(resolved.status_code, status.HTTP_200_OK)
+        standing = self._client(self.author).get(reverse("community_standing")).data
+        item = standing["history"][0]
+        self.assertEqual(standing["access"]["status"], "FULL_ACCESS")
+        self.assertEqual(item["action"], "WARNING")
+        self.assertEqual(item["state"], "REVOKED")
+        self.assertEqual(item["state_label"], "Reversed")
+        self.assertEqual(item["review"]["outcome_label"], "Account action reversed")
+        self.assertFalse(item["can_request_review"])
+        self.assertIsNone(standing["active_enforcement"])
 
     def test_restricted_errors_point_to_canonical_standing_route(self):
         _, case, _, _ = self._remove("standing-url")
