@@ -259,8 +259,8 @@ _ACCOUNT_ENFORCEMENT_V1_2["actions"] = [
         "code": "WARNING",
         "title": "Warning",
         "description": (
-            "A warning does not restrict Community access. An upheld warning stays "
-            "in Safety history and may be considered by a human reviewer if a later "
+            "A warning does not restrict Community access. A warning that has not "
+            "been reversed may be considered by a human reviewer if a later "
             "confirmed violation needs an account-level decision."
         ),
     },
@@ -349,8 +349,8 @@ _PUBLIC_EXPLANATION_V1_2 = {
         "The content stays removed while the review is pending."
     ),
     "account_action_review": (
-        "The affected user can ask for one review of an eligible Community account action. "
-        "This is separate from asking for a review of the content removal."
+        "This review is separate from the content decision: it checks the warning "
+        "or restriction itself, not whether the content should be restored."
     ),
     "immediate_safety_note": (
         "If someone is in immediate danger, contact local emergency services or appropriate authorities. "
