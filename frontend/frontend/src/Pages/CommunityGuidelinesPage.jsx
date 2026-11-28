@@ -2,73 +2,84 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 import { resolveApiEndpoint } from "../utils/api";
+import { normalizePolicyHash, policyLoadErrorKind, ruleAnchorId } from "../utils/communityGovernanceNavigation";
 import "./CommunityGuidelinesPage.css";
-
-function ruleAnchorId(code) {
-   return `rule-${String(code || "").toLowerCase().replaceAll("_", "-")}`;
-}
 
 function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
    const [policy, setPolicy] = useState(null);
-   const [error, setError] = useState(false);
+   const [error, setError] = useState(null);
+   const [attempt, setAttempt] = useState(0);
 
    useEffect(() => {
       let active = true;
+      const controller = new AbortController();
       const endpoint = resolveApiEndpoint("COMMUNITY_GUIDELINES");
       const url = requestedVersion
          ? `${endpoint}?${new URLSearchParams({ version: requestedVersion }).toString()}`
          : endpoint;
 
-      fetch(url)
+      fetch(url, { signal: controller.signal })
          .then(async (response) => {
-            if (!response.ok) throw new Error("Policy unavailable");
+            if (!response.ok) {
+               const error = new Error("Policy request failed");
+               error.status = response.status;
+               throw error;
+            }
             return response.json();
          })
          .then((payload) => {
             if (!active) return;
             setPolicy(payload);
-            setError(false);
+            setError(null);
          })
-         .catch(() => {
-            if (active) setError(true);
+         .catch((requestError) => {
+            if (active) setError(policyLoadErrorKind(requestError.status, requestedVersion));
          });
 
       return () => {
          active = false;
+         controller.abort();
       };
-   }, [requestedVersion]);
+   }, [requestedVersion, attempt]);
 
    useEffect(() => {
-      if (!policy) return undefined;
+      if (!policy && !error) return undefined;
 
       const frame = window.requestAnimationFrame(() => {
-         if (!locationHash) {
+         if (error || !locationHash) {
             window.scrollTo({ top: 0, left: 0, behavior: "auto" });
             return;
          }
 
-         const targetId = decodeURIComponent(locationHash.slice(1));
-         const target = document.getElementById(targetId);
-         if (!target) return;
+         const targetId = normalizePolicyHash(locationHash);
+         const target = targetId ? document.getElementById(targetId) : null;
+         if (!target || !target.closest(".community-guidelines-content")) return;
 
          target.scrollIntoView({ block: "start", behavior: "auto" });
          target.focus({ preventScroll: true });
       });
 
       return () => window.cancelAnimationFrame(frame);
-   }, [locationHash, policy]);
+   }, [locationHash, policy, error]);
 
    if (error) {
       return (
          <div className="community-guidelines-page">
-            <section className="community-guidelines-state">
-               <h1>Community Guidelines version unavailable</h1>
+            <section className="community-guidelines-state" role="alert">
+               <h1>{error === "version_unavailable" ? "Community Guidelines version unavailable" : "Community Guidelines unavailable"}</h1>
                <p>
-                  {requestedVersion
+                  {error === "version_unavailable"
                      ? `TruthLens does not have Community Guidelines version ${requestedVersion}.`
-                     : "TruthLens could not load the current Community Guidelines."}
+                     : "We couldn’t load the Community Guidelines. Please try again."}
                </p>
-               <Link to="/community-guidelines">View current Guidelines</Link>
+               {error === "version_unavailable" ? (
+                  <Link to="/community-guidelines">View current Guidelines</Link>
+               ) : (
+                  <button className="community-guidelines-retry" type="button" onClick={() => {
+                     setError(null);
+                     setAttempt((value) => value + 1);
+                  }}>Try again</button>
+               )}
             </section>
          </div>
       );
@@ -87,6 +98,7 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
    const enforcement = policy.account_enforcement;
    const explanation = policy.public_explanation;
    const restrictionCapabilities = explanation?.restriction_capabilities;
+   const versionQuery = requestedVersion ? `?version=${encodeURIComponent(requestedVersion)}` : "";
 
    return (
       <div className="community-guidelines-page">
@@ -106,20 +118,20 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
             <aside className="community-guidelines-toc" aria-label="On this page">
                <strong>On this page</strong>
                <nav>
-                  <a href="#how-reporting-works">How reporting works</a>
-                  <a href="#verification-boundary">{explanation ? "Safety report or Verify?" : "Safety and fact-checking"}</a>
-                  {explanation && <a href="#how-safety-works">How Safety decisions work</a>}
-                  <a href="#community-rules">Community safety rules</a>
-                  {enforcement && <a href="#account-enforcement">Account actions</a>}
-                  {restrictionCapabilities && <a href="#restriction-access">During a restriction</a>}
-                  {enforcement && <a href="#reviews">{explanation ? "Reviews and corrections" : "Review and continued access"}</a>}
-                  {explanation && <a href="#scope-limitations">Scope and limitations</a>}
+                  <Link to={`${versionQuery}#how-reporting-works`}>How reporting works</Link>
+                  <Link to={`${versionQuery}#verification-boundary`}>{explanation ? "Safety report or Verify?" : "Safety and fact-checking"}</Link>
+                  {explanation && <Link to={`${versionQuery}#how-safety-works`}>How Safety decisions work</Link>}
+                  <Link to={`${versionQuery}#community-rules`}>Community safety rules</Link>
+                  {enforcement && <Link to={`${versionQuery}#account-enforcement`}>Account actions</Link>}
+                  {restrictionCapabilities && <Link to={`${versionQuery}#restriction-access`}>During a restriction</Link>}
+                  {enforcement && <Link to={`${versionQuery}#reviews`}>{explanation ? "Reviews and corrections" : "Review and continued access"}</Link>}
+                  {explanation && <Link to={`${versionQuery}#scope-limitations`}>Scope and limitations</Link>}
                   {policy.rules.map((rule) => (
-                     <a key={rule.code} href={`#${ruleAnchorId(rule.code)}`}>
+                     <Link key={rule.code} to={`${versionQuery}#${ruleAnchorId(rule.code)}`}>
                         {rule.title}
-                     </a>
+                     </Link>
                   ))}
-                  <a href="#version-history">Version history</a>
+                  <Link to={`${versionQuery}#version-history`}>Version history</Link>
                </nav>
             </aside>
 
