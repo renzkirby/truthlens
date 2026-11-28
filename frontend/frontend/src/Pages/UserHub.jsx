@@ -1236,13 +1236,14 @@ export default function UserHub() {
    const standingHistory = Array.isArray(communityStanding?.history)
       ? communityStanding.history
       : [];
-   const unseenEnforcement = standingHistory.find((item) => item?.seen === false) || null;
+   const historyCount = communityStanding?.history_count ?? standingHistory.length;
+   const unseenEnforcement = communityStanding?.latest_unseen_action ?? standingHistory.find((item) => item?.seen === false) ?? null;
 
-   const standingLabel = {
+   const standingLabel = standingAccess.label || ({
       FULL_ACCESS: "Full access",
       TEMPORARILY_RESTRICTED: "Temporarily restricted",
       INDEFINITELY_RESTRICTED: "Indefinitely restricted",
-   }[standingAccess.status] || "Full access";
+   }[standingAccess.status] || "Full access");
 
    const standingDescription =
       standingAccess.status === "TEMPORARILY_RESTRICTED"
@@ -1815,18 +1816,24 @@ export default function UserHub() {
                      </div>
                      <div className="hub-standing-alert-copy">
                         <strong>
-                           {unseenEnforcement.action === "WARNING"
-                              ? "You received a Community warning"
-                              : "Your Community access changed"}
+                           {unseenEnforcement.state === "REVOKED" || unseenEnforcement.state === "EXPIRED"
+                              ? "Your Community action was updated"
+                              : unseenEnforcement.action === "WARNING"
+                                ? "You received a Community warning"
+                                : "Your Community access changed"}
                         </strong>
                         <p>
-                           {unseenEnforcement.action === "WARNING"
-                              ? "Your access is unchanged. Review the reason and policy in Community Standing."
-                              : "Platform Safety issued a Community contribution restriction. Your reason and review options are available below."}
+                           {unseenEnforcement.state === "REVOKED" || unseenEnforcement.state === "EXPIRED"
+                              ? "Review the updated status and reason for this action."
+                              : unseenEnforcement.action === "WARNING"
+                                ? "This warning does not change your access. Review the reason and policy in Community Standing."
+                                : "Platform Safety issued a Community contribution restriction. Review the reason and available review options in Community Standing."}
                         </p>
                      </div>
                      <div className="hub-standing-alert-actions">
-                        <Link to="/community-standing">View details</Link>
+                        <Link to={unseenEnforcement.safety_decision_id
+                           ? `/community/moderation/outcomes/${unseenEnforcement.safety_decision_id}`
+                           : "/community-standing"}>View details</Link>
                         <button
                            type="button"
                            onClick={() => handleAcknowledgeEnforcement(unseenEnforcement)}
@@ -1857,12 +1864,12 @@ export default function UserHub() {
                      />
                      <div>
                         <strong>
-                           {standingHistory.length === 0
+                           {historyCount === 0
                               ? "No Community warnings or restrictions"
-                              : `${standingHistory.length} ${standingHistory.length === 1 ? "warning or restriction" : "warnings or restrictions"} in your history`}
+                              : `${historyCount} ${historyCount === 1 ? "warning or restriction" : "warnings or restrictions"} in your history`}
                         </strong>
                         <p>
-                           {standingHistory.length === 0
+                           {historyCount === 0
                               ? "You have no warning or Community restriction history."
                               : "Open Community Standing to see reasons, dates, review status, and related decisions."}
                         </p>
