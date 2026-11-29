@@ -7309,3 +7309,76 @@ class LegalPolicyPreviewAcceptance(models.Model):
                 name="unique_legal_preview_acceptance",
             ),
         ]
+
+
+class OrganizationPost(models.Model):
+    """Institutional informational content, independent of claim verification.
+
+    No public API is enabled by this foundation. Draft/publish transitions are
+    performed through the organization post service, not client-controlled fields.
+    """
+
+    class ContentType(models.TextChoices):
+        POST = "POST", "Post"
+        ARTICLE = "ARTICLE", "Article"
+
+    class Category(models.TextChoices):
+        GENERAL = "GENERAL", "General"
+        MEDIA_LITERACY = "MEDIA_LITERACY", "Media literacy"
+        ANNOUNCEMENT = "ANNOUNCEMENT", "Announcement"
+        ADVISORY = "ADVISORY", "Advisory"
+        WARNING = "WARNING", "Warning"
+        EVENT = "EVENT", "Event"
+
+    class ArticleOrigin(models.TextChoices):
+        ORIGINAL = "ORIGINAL", "Original"
+        REPUBLISHED = "REPUBLISHED", "Previously published"
+
+    class RepublicationMode(models.TextChoices):
+        FULL = "FULL", "Full article"
+        EXCERPT = "EXCERPT", "Excerpt or summary"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey("Organization", on_delete=models.PROTECT, related_name="community_posts")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    published_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    withdrawn_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    safety_removed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    rights_confirmed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    content_type = models.CharField(max_length=16, choices=ContentType.choices)
+    category = models.CharField(max_length=24, choices=Category.choices, blank=True, default="")
+    title = models.CharField(max_length=255, blank=True, default="")
+    body = models.TextField(blank=True, default="", editable=False)
+    body_rich = models.JSONField(null=True, blank=True)
+    byline = models.CharField(max_length=255, blank=True, default="")
+    article_origin = models.CharField(max_length=16, choices=ArticleOrigin.choices, blank=True, default="")
+    republication_mode = models.CharField(max_length=16, choices=RepublicationMode.choices, blank=True, default="")
+    original_source_url = models.URLField(max_length=2000, blank=True, default="", validators=[URLValidator(schemes=["http", "https"])])
+    original_published_at = models.DateField(null=True, blank=True)
+    rights_confirmed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+    safety_removed_at = models.DateTimeField(null=True, blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(content_type__in=["POST", "ARTICLE"]), name="org_post_content_type_ck"),
+            models.CheckConstraint(condition=Q(published_at__isnull=False) | Q(withdrawn_at__isnull=True, safety_removed_at__isnull=True), name="org_post_draft_state_ck"),
+            models.CheckConstraint(condition=Q(published_at__isnull=True) | (Q(content_type="POST") & ~Q(body="")) | (Q(content_type="ARTICLE") & ~Q(body="") & ~Q(title="") & Q(article_origin__in=["ORIGINAL", "REPUBLISHED"])), name="org_post_published_shape_ck"),
+            models.CheckConstraint(condition=Q(content_type="ARTICLE") | Q(article_origin="", republication_mode="", original_source_url="", original_published_at__isnull=True, rights_confirmed_at__isnull=True, rights_confirmed_by__isnull=True, byline="", title=""), name="org_post_article_fields_ck"),
+            models.CheckConstraint(condition=~Q(article_origin="REPUBLISHED") | Q(published_at__isnull=True) | (~Q(original_source_url="") & Q(republication_mode__in=["FULL", "EXCERPT"], rights_confirmed_at__isnull=False)), name="org_post_republication_ck"),
+            models.CheckConstraint(condition=Q(article_origin="REPUBLISHED") | Q(republication_mode="", original_source_url="", original_published_at__isnull=True, rights_confirmed_at__isnull=True, rights_confirmed_by__isnull=True), name="org_post_source_fields_ck"),
+            models.CheckConstraint(condition=Q(revision__gte=1), name="org_post_revision_ck"),
+        ]
+        indexes = [
+            models.Index(fields=["organization", "-published_at", "-id"], name="org_post_org_published_idx"),
+            models.Index(fields=["-published_at", "-id"], condition=Q(published_at__isnull=False, withdrawn_at__isnull=True, safety_removed_at__isnull=True), name="org_post_public_order_idx"),
+            models.Index(fields=["organization", "-updated_at", "-id"], condition=Q(published_at__isnull=True), name="org_post_org_drafts_idx"),
+        ]
+
+    def __str__(self):
+        return self.title or f"{self.organization_id} {self.content_type} {self.pk}"
