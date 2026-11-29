@@ -412,12 +412,17 @@ class FileCacheKnowledgeReuseTests(KnowledgeReuseMetricsFixture):
             response = self.submit()
         self.assertEqual(response.status_code, 200)
         payload = response.json()
-        self.assertEqual(set(payload), {"claim_id", "cached"})
+        self.assertEqual(set(payload), {"claim_id", "cached", "cancel_token"})
         self.assertFalse(payload["cached"])
+        self.assertTrue(payload["cancel_token"])
         claim = Claim.objects.get(pk=payload["claim_id"])
         self.assertEqual(claim.claim_type, Claim.ClaimType.FILE)
+        run = claim.verification_runs.get()
         task.assert_called_once_with(
-            "Published source proposition", claim.pk, triggered_by_id=self.actor.pk,
+            "Published source proposition",
+            claim.pk,
+            triggered_by_id=self.actor.pk,
+            verification_run_id=str(run.pk),
         )
         match.assert_not_called()
         self.assertFalse(KnowledgeReuseEvent.objects.exists())

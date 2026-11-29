@@ -3,6 +3,7 @@ from unittest.mock import patch
 from django.contrib.auth.models import User
 from django.test import TestCase
 
+from api import tasks
 from api.models import Claim, VerificationRun
 from api.verification.runs import (
     CURRENT_VERIFICATION_PIPELINE_VERSION,
@@ -12,7 +13,10 @@ from api.verification.runs import (
     complete_verification_run,
     create_verification_run,
     fail_verification_run,
+    request_verification_cancellation,
     start_verification_run,
+    update_verification_progress,
+    verification_cancellation_requested,
 )
 
 
@@ -62,6 +66,139 @@ class VerificationRunLifecycleTests(TestCase):
             run.pipeline_version,
             CURRENT_VERIFICATION_PIPELINE_VERSION,
         )
+
+    def test_create_verification_run_starts_with_reader_progress_queued(self):
+        run = create_verification_run(self.claim)
+
+        self.assertEqual(
+            run.progress_stage,
+            VerificationRun.ProgressStage.QUEUED,
+        )
+        self.assertIsNone(run.cancel_requested_at)
+
+    def test_progress_stage_can_advance_while_run_is_active(self):
+        run = start_verification_run(create_verification_run(self.claim))
+
+        run = update_verification_progress(
+            run,
+            VerificationRun.ProgressStage.REVIEWING_EVIDENCE,
+        )
+
+        self.assertEqual(
+            run.progress_stage,
+            VerificationRun.ProgressStage.REVIEWING_EVIDENCE,
+        )
+
+    def test_progress_does_not_advance_after_cancellation_requested(self):
+        run = start_verification_run(create_verification_run(self.claim))
+        run = request_verification_cancellation(run)
+
+        unchanged = update_verification_progress(
+            run,
+            VerificationRun.ProgressStage.FINALIZING_RESULT,
+        )
+
+        self.assertEqual(
+            unchanged.progress_stage,
+            VerificationRun.ProgressStage.QUEUED,
+        )
+        self.assertIsNotNone(unchanged.cancel_requested_at)
+
+    def test_pending_cancellation_request_cancels_immediately(self):
+        run = create_verification_run(self.claim)
+
+        run = request_verification_cancellation(run)
+
+        self.assertEqual(run.status, VerificationRun.Status.CANCELLED)
+        self.assertIsNotNone(run.cancel_requested_at)
+        self.assertTrue(verification_cancellation_requested(run))
+
+    def test_running_cancellation_request_is_cooperative(self):
+        run = start_verification_run(create_verification_run(self.claim))
+
+        run = request_verification_cancellation(run)
+
+        self.assertEqual(run.status, VerificationRun.Status.RUNNING)
+        self.assertIsNotNone(run.cancel_requested_at)
+        self.assertTrue(verification_cancellation_requested(run))
+
+    def test_worker_checkpoint_finalizes_running_cancellation(self):
+        run = start_verification_run(create_verification_run(self.claim))
+        run = request_verification_cancellation(run)
+
+        should_continue = tasks._verification_checkpoint(
+            run,
+            VerificationRun.ProgressStage.FINALIZING_RESULT,
+        )
+
+        self.assertFalse(should_continue)
+        run.refresh_from_db()
+        self.assertEqual(run.status, VerificationRun.Status.CANCELLED)
+        self.assertIsNotNone(run.completed_at)
+
+    def test_late_evaluator_cannot_persist_after_cancellation_request(self):
+        run = start_verification_run(create_verification_run(self.claim))
+        request_verification_cancellation(run)
+
+        result = tasks._save_claim(
+            self.claim.pk,
+            {
+                "verdict": "FACT",
+                "summary": "A late evaluator result.",
+                "confidence_score": 90,
+            },
+            "Live Web Search",
+            "Example claim.",
+            [],
+        )
+
+        self.assertIsNone(result)
+        self.claim.refresh_from_db()
+        self.assertIsNone(self.claim.ai_verdict)
+        self.assertIsNone(self.claim.ai_summary)
+
+    def test_requested_cancellation_wins_terminal_transition_race(self):
+        transitions = (
+            ("complete", lambda run: complete_verification_run(run)),
+            (
+                "abstain",
+                lambda run: abstain_verification_run(
+                    run,
+                    abstention_reason=VerificationRun.AbstentionReason.OUT_OF_SCOPE,
+                ),
+            ),
+            (
+                "fail",
+                lambda run: fail_verification_run(
+                    run,
+                    failure_stage="runtime",
+                    failure_code="TEST_FAILURE",
+                ),
+            ),
+        )
+
+        for name, transition in transitions:
+            with self.subTest(transition=name):
+                run = start_verification_run(create_verification_run(self.claim))
+                run = request_verification_cancellation(run)
+
+                run = transition(run)
+
+                self.assertEqual(run.status, VerificationRun.Status.CANCELLED)
+                self.assertIsNotNone(run.cancel_requested_at)
+                self.assertIsNotNone(run.completed_at)
+                self.assertIsNone(run.failure_code)
+                self.assertIsNone(run.abstention_reason)
+
+    def test_cancel_request_is_idempotent_after_pending_run_cancelled(self):
+        run = request_verification_cancellation(
+            create_verification_run(self.claim)
+        )
+
+        repeated = request_verification_cancellation(run)
+
+        self.assertEqual(repeated.status, VerificationRun.Status.CANCELLED)
+        self.assertEqual(repeated.cancel_requested_at, run.cancel_requested_at)
 
     def test_start_transitions_pending_to_running(
         self,

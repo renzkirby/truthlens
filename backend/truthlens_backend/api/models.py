@@ -1526,6 +1526,14 @@ class VerificationRun(models.Model):
         FAILED = "FAILED", "Failed"
         CANCELLED = "CANCELLED", "Cancelled"
 
+    class ProgressStage(models.TextChoices):
+        QUEUED = "QUEUED", "Queued"
+        UNDERSTANDING_CLAIM = "UNDERSTANDING_CLAIM", "Understanding claim"
+        CHECKING_FACT_CHECKS = "CHECKING_FACT_CHECKS", "Checking fact-checks"
+        SEARCHING_SOURCES = "SEARCHING_SOURCES", "Searching sources"
+        REVIEWING_EVIDENCE = "REVIEWING_EVIDENCE", "Reviewing evidence"
+        FINALIZING_RESULT = "FINALIZING_RESULT", "Finalizing result"
+
     class AbstentionReason(models.TextChoices):
         OUT_OF_SCOPE = "OUT_OF_SCOPE", "Out of scope"
         INSUFFICIENT_CONTEXT = (
@@ -1564,6 +1572,17 @@ class VerificationRun(models.Model):
         max_length=32,
         default="1.0.0",
         help_text=("Version of the verification pipeline used for this run."),
+    )
+
+    progress_stage = models.CharField(
+        max_length=32,
+        choices=ProgressStage.choices,
+        default=ProgressStage.QUEUED,
+    )
+
+    cancel_requested_at = models.DateTimeField(
+        null=True,
+        blank=True,
     )
 
     started_at = models.DateTimeField(
