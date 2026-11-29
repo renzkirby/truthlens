@@ -63,12 +63,13 @@ export default function PartnerPublicationComposer({organization,initialPost,end
    const article = fields.content_type === "ARTICLE";
    const republished = article && fields.article_origin === "REPUBLISHED";
    const published = !!saved?.published_at;
-   const editable = saved ? saved.can_edit === true : canCreate;
+   const editable = canCreate && (!saved || saved.can_edit === true);
    const canPublish = !published && editable && publicAvailable && (!saved || saved.can_publish);
    const contentChanged = JSON.stringify(publicationContentPayload(fields)) !== JSON.stringify(baseline);
    const dirty = contentChanged || !!imageFile || imageRemove || (!saved && article);
    const kind = publicationLabel(fields);
-   const source = saved?.has_image && !imageRemove && !imageFile
+   const imageHidden = published && (!publicAvailable || saved.state !== "PUBLISHED");
+   const source = saved?.has_image && !imageRemove && !imageFile && !imageHidden
       ? published ? buildApiUrl(`partner-posts/${saved.id}/image/?revision=${saved.revision}`) : endpoint + `${saved.id}/image/?revision=${saved.revision}`
       : null;
 
@@ -92,8 +93,8 @@ export default function PartnerPublicationComposer({organization,initialPost,end
    }
    function chooseType(value) {
       if(saved || value===fields.content_type) return;
-      if(value==="POST" && fields.content_type==="ARTICLE" && fields.body_rich) {
-         if(!window.confirm("Switch to a post? Article headings and formatting will be converted to plain text."))return;
+      if(value==="POST" && fields.content_type==="ARTICLE" && (fields.body_rich || fields.title || fields.byline || fields.article_origin==="REPUBLISHED")) {
+         if(!window.confirm("Switch to a post? Article-only fields will be cleared and the article body converted to plain text."))return;
          setFields(previous=>({...publicationEditorFields({content_type:"POST",category:previous.category}),body_rich:plainTextToRichText(richTextToPlain(previous.body_rich))}));
       } else {
          setFields(previous=>({...publicationEditorFields({content_type:value,category:previous.category}),body_rich:previous.body_rich}));
@@ -163,6 +164,7 @@ export default function PartnerPublicationComposer({organization,initialPost,end
             }
             current={...current,...result};
             setSaved(current);setImageFile(null);setImageRemove(false);setImageRights(false);
+            setImageAlt(current.image_alt || "");setImageCredit(current.image_credit || "");
             if(fileRef.current)fileRef.current.value="";
             textSaved=true;
          }
@@ -211,6 +213,7 @@ export default function PartnerPublicationComposer({organization,initialPost,end
          <div className="partner-composer-subsection">
             <p className="partner-field-label">{article?"Cover image":"Image"} (optional)</p>
             <ImagePreview source={source} privateImage={!published} file={imageFile} alt={imageAlt}/>
+            {imageHidden && saved?.has_image && !imageFile && <p className="partner-post-meta">Image is not publicly available.</p>}
             {saved?.has_image && imageRemove && <p>Image will be removed when you save.</p>}
             {editable && <>
                <label>{saved?.has_image && !imageRemove ? "Replace image" : "Choose image"}<input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={chooseImage}/></label>

@@ -84,7 +84,7 @@ function PublishingContent({ organizationId }) {
          await authFetch(endpoint + `${row.id}/`,{method:"DELETE",body:{expected_revision:row.revision}});
          addToast({type:"success",message:draft?"Draft discarded.":"Publication withdrawn."});
          refresh();
-      } catch (err) { addToast({type:"error",message:userFacingErrorMessage(err)}); }
+      } catch (err) { addToast({type:"error",message:userFacingErrorMessage(err)}); if(err?.status===409 && mounted.current) refresh(); }
       finally { actionRef.current = false; if (mounted.current) setBusy(false); }
    }
 
