@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 
 from api.models import Claim, CommunityReport, Organization, OrganizationMembership, OrganizationPost, Thread
 from api.rich_text_schema import plain_text_to_rich_text
+from api.organization_partnership_policy import organization_has_prior_partner_work, get_organization_admin_onboarding_policy
 
 
 class PartnerPublishingApiTests(TestCase):
@@ -55,9 +56,13 @@ class PartnerPublishingApiTests(TestCase):
         draft = self.draft("Private draft")
         detail = reverse("partner_post_detail", args=[draft["id"]])
         management = reverse("manage_partner_post", args=[self.org.pk,draft["id"]])
-        self.assertEqual(self.client.get(detail).status_code, 404)
+        hidden = self.client.get(detail)
+        self.assertEqual(hidden.status_code, 404)
+        self.assertIn("no-store", hidden["Cache-Control"])
         self.client.force_authenticate(self.reader)
-        self.assertEqual(self.client.get(management).status_code, 403)
+        denied = self.client.get(management)
+        self.assertEqual(denied.status_code, 403)
+        self.assertIn("no-store", denied["Cache-Control"])
         self.client.force_authenticate(self.member)
         self.publish(draft)
         self.client.force_authenticate(None)
@@ -129,3 +134,41 @@ class PartnerPublishingApiTests(TestCase):
         discussions = self.client.get(url, {"claim_type":"TEXT"})
         self.assertTrue(all(row["item_type"] == "THREAD" for row in discussions.data["results"]))
         self.assertEqual(self.client.get(url, {"content_type":"partner_posts","claim_type":"TEXT"}).status_code,400)
+
+
+    def test_non_object_input_is_a_validation_error(self):
+        for payload in ([{"content_type": "POST"}], ["POST"], 7):
+            with self.subTest(payload=payload):
+                response = self.client.post(self.collection, payload, format="json")
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("no-store", response["Cache-Control"])
+        self.assertFalse(OrganizationPost.objects.filter(organization=self.org).exists())
+
+    def test_public_comment_count_excludes_withdrawn_and_staff_comments(self):
+        post = self.publish(self.draft())
+        self.client.force_authenticate(self.reader)
+        url = reverse("partner_post_comments", args=[post["id"]])
+        for message in ("Visible comment", "Withdrawn comment", "Future staff comment"):
+            result = self.client.post(url, {"comment_rich": plain_text_to_rich_text(message)}, format="json")
+            self.assertEqual(result.status_code, 201, result.data)
+        from api.models import OrganizationPostComment
+        OrganizationPostComment.objects.filter(post_id=post["id"], comment_text="Withdrawn comment").update(withdrawn_at=timezone.now())
+        staff = User.objects.create_superuser(username="former-reader", email="staff@example.com", password="test")
+        OrganizationPostComment.objects.filter(post_id=post["id"], comment_text="Future staff comment").update(commenter=staff)
+        detail = self.client.get(reverse("partner_post_detail", args=[post["id"]]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.data["comment_count"], 1)
+        feed = self.client.get(reverse("mixed_community_feed"), {"content_type": "partner_posts"})
+        self.assertEqual(feed.status_code, 200)
+        self.assertEqual(feed.data["results"][0]["content"]["comment_count"], 1)
+
+    def test_published_partner_work_requires_governed_retirement(self):
+        draft = self.draft()
+        self.assertFalse(organization_has_prior_partner_work(self.org))
+        post = self.publish(draft)
+        self.assertTrue(organization_has_prior_partner_work(self.org))
+        self.org.partner_status = Organization.PartnerStatus.NONE
+        self.org.save(update_fields=["partner_status"])
+        self.assertEqual(get_organization_admin_onboarding_policy(self.org)["code"], "RETIREMENT_REQUIRED")
+        OrganizationPost.objects.filter(pk=post["id"]).update(withdrawn_at=timezone.now())
+        self.assertTrue(organization_has_prior_partner_work(self.org))

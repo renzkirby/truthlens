@@ -1,9 +1,11 @@
 """Partner publishing HTTP boundary with shared error and cache handling."""
+from collections.abc import Mapping
 from functools import wraps
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, IntegerField, OuterRef, Subquery
+from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
@@ -35,6 +37,17 @@ from .platform_identity_service import platform_staff_identity_q, can_participat
 from .throttles import PublicPartnerRateThrottle, TruthLensUserRateThrottle, CommunityReportBurstRateThrottle, CommunityReportHourlyRateThrottle
 
 
+def no_store_response(view):
+    """Apply privacy headers to successful and DRF-generated error responses."""
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        response = view(request, *args, **kwargs)
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+    return wrapped
+
+
 def publishing_api(view):
     @wraps(view)
     def wrapped(request, *args, **kwargs):
@@ -58,6 +71,8 @@ def publishing_api(view):
 
 class StrictSerializer(serializers.Serializer):
     def to_internal_value(self, data):
+        if not isinstance(data, Mapping):
+            return super().to_internal_value(data)
         unknown = set(data) - set(self.fields)
         if unknown:
             raise ValidationError({field: "This field is not supported." for field in sorted(unknown)})
@@ -121,11 +136,18 @@ def validated(cls, request):
 
 
 def public_posts_with_counts():
+    # Correlated count on the post FK avoids grouping the entire joined
+    # publication/comment stream before the ordered page can be selected.
+    counts = (
+        OrganizationPostComment.objects.filter(
+            post_id=OuterRef("pk"), commenter__isnull=False,
+            withdrawn_at__isnull=True, safety_removed_at__isnull=True,
+        )
+        .exclude(platform_staff_identity_q("commenter"))
+        .order_by().values("post_id").annotate(total=Count("pk")).values("total")
+    )
     return public_organization_posts().select_related("organization").annotate(
-        comment_count=Count("comments", filter=(
-            Q(comments__commenter__isnull=False, comments__withdrawn_at__isnull=True, comments__safety_removed_at__isnull=True)
-            & ~platform_staff_identity_q("comments__commenter")
-        ), distinct=True),
+        comment_count=Coalesce(Subquery(counts, output_field=IntegerField()), 0),
     )
 
 
@@ -189,6 +211,7 @@ def _page(request, queryset, project, *, max_limit=50, default=20):
     return Response({"results": [project(row) for row in rows[:limit]], "next_offset": offset + limit if len(rows) > limit else None})
 
 
+@no_store_response
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 @publishing_api
@@ -218,6 +241,7 @@ def manage_posts(request, organization_id):
         return response
 
 
+@no_store_response
 @api_view(["GET", "PATCH", "DELETE"])
 @permission_classes([IsAuthenticated])
 @publishing_api
@@ -244,6 +268,7 @@ def manage_post(request, organization_id, post_id):
         return Response(project_post(post, management=True, actor=actor, capabilities=capabilities))
 
 
+@no_store_response
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 @publishing_api
@@ -253,6 +278,7 @@ def publish_post(request, organization_id, post_id):
     return Response(project_post(post, detail=True))
 
 
+@no_store_response
 @api_view(["GET"])
 @permission_classes([AllowAny])
 @throttle_classes([PublicPartnerRateThrottle])
@@ -270,6 +296,7 @@ def partner_posts(request, slug):
     return _page(request, qs.order_by("-published_at", "-id"), project_post)
 
 
+@no_store_response
 @api_view(["GET"])
 @permission_classes([AllowAny])
 @throttle_classes([PublicPartnerRateThrottle])
@@ -283,6 +310,7 @@ def _image_response(data):
     return HttpResponse(data, content_type="image/png")
 
 
+@no_store_response
 @api_view(["GET"])
 @permission_classes([AllowAny])
 @throttle_classes([PublicPartnerRateThrottle])
@@ -295,6 +323,7 @@ def public_image(request, post_id):
         raise NotFound() from error
 
 
+@no_store_response
 @api_view(["GET", "PUT", "DELETE"])
 @permission_classes([IsAuthenticated])
 @parser_classes([MultiPartParser, FormParser, JSONParser])
@@ -313,6 +342,7 @@ def manage_image(request, organization_id, post_id):
     return Response({"id": str(post.pk), "revision": post.revision, "has_image": bool(post.image_object_key), "image_alt": post.image_alt, "image_credit": post.image_credit})
 
 
+@no_store_response
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 @publishing_api
@@ -334,6 +364,7 @@ def comment_payload(comment, actor):
     return data
 
 
+@no_store_response
 @api_view(["GET", "POST"])
 @permission_classes([AllowAny])
 @throttle_classes([PublicPartnerRateThrottle])
@@ -348,6 +379,7 @@ def post_comments(request, post_id):
     return Response(comment_payload(comment, request.user), status=201)
 
 
+@no_store_response
 @api_view(["PATCH", "DELETE"])
 @permission_classes([IsAuthenticated])
 @publishing_api
@@ -366,6 +398,7 @@ def post_comment(request, post_id, comment_id):
     return Response(comment_payload(comment, request.user))
 
 
+@no_store_response
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 @throttle_classes([TruthLensUserRateThrottle, CommunityReportBurstRateThrottle, CommunityReportHourlyRateThrottle])

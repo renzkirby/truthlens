@@ -9,7 +9,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .organization_post_views import publishing_api, public_posts_with_counts, project_post
+from .organization_post_views import no_store_response, publishing_api, public_posts_with_counts, project_post
 from .serializers import CommunityFeedThreadSerializer
 from .views import ThreadViewSet
 
@@ -49,6 +49,7 @@ def _stream(qs, field, kind, cursor, descending):
     return [(getattr(row, field), kind, row.pk, row) for row in qs.order_by(prefix + field, prefix + "pk")[:PAGE_SIZE + 1]]
 
 
+@no_store_response
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 @publishing_api

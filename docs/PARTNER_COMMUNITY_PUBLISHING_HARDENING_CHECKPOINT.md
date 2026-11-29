@@ -1,0 +1,5 @@
+# Phase 5A — Backend boundary hardening
+
+Checkpoint 4C passed 382 discovered backend tests (one skipped), 36 frontend tests and the normal production build. This batch includes published institutional activity (even withdrawn/removed posts) in prior partner work, rejects malformed non-object JSON with normal validation, applies private no-store and nosniff headers to DRF error responses as well as successful responses, and changes public comment counts to a correlated query instead of grouping the publication stream. Drafts alone are not counted as published institutional activity. No new migrations, dependencies or activation settings. The correlated query still requires real PostgreSQL plan inspection; the code change is not a measured speed improvement.
+
+Pending local test execution, migration state check using normal settings, actual PostgreSQL migration test on an isolated database, private bucket provisioning/ACL verification, full browser walkthrough, frontend navigation/partial-save review and final security/performance audit. Do not deploy or merge yet.
