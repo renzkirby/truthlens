@@ -107,7 +107,8 @@ def get_community_moderation_outcome(*, actor, decision_id):
         visible = public_organization_posts().filter(pk=decision.post_id_snapshot).exists()
         if decision.target_type == "PARTNER_COMMENT" and visible:
             from .models import OrganizationPostComment
-            visible = OrganizationPostComment.objects.filter(pk=decision.target_id_snapshot, withdrawn_at__isnull=True, safety_removed_at__isnull=True, commenter__isnull=False).exists()
+            from .platform_identity_service import platform_staff_identity_q
+            visible = OrganizationPostComment.objects.filter(pk=decision.target_id_snapshot, withdrawn_at__isnull=True, safety_removed_at__isnull=True, commenter__isnull=False).exclude(platform_staff_identity_q("commenter")).exists()
         payload["reconsideration"]["removal_reversed"] = reconsideration_reversed
         payload["reconsideration"]["content_restored"] = bool(reconsideration_reversed and visible)
     if role == "AUTHOR":

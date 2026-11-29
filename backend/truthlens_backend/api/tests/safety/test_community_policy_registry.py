@@ -116,6 +116,17 @@ class CommunityPolicyRegistryTests(SimpleTestCase):
             )
 
 
+    def test_v13_institutional_boundary_and_live_capabilities(self):
+        policy = community_policy_payload("1.3")
+        self.assertEqual(COMMUNITY_POLICY_VERSION, "1.3")
+        self.assertEqual(policy["public_explanation"]["restriction_capabilities"], restriction_capabilities_payload())
+        self.assertTrue(community_policy_supports_account_enforcement("1.3"))
+        self.assertIn("do not earn personal", policy["public_explanation"]["partner_publishing"])
+        self.assertNotIn("partner_publishing", community_policy_payload("1.2")["public_explanation"])
+        self.assertEqual(policy["rules"], community_policy_payload("1.2")["rules"])
+        self.assertIn("partner posts", policy["reporting_note"].lower())
+
+
 class CommunityPolicyVersionApiTests(APITestCase):
     def test_explicit_current_policy_version_matches_default(self):
         client = APIClient()

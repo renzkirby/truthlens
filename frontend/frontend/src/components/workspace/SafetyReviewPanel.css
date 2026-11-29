@@ -1289,3 +1289,10 @@
 @media (min-width: 1081px) {
    .safety-filter-grid { grid-template-columns: repeat(3, minmax(115px, 1fr)) auto; }
 }
+
+.safety-partner-context { display:grid; gap:10px; margin:12px 0; padding:14px; border:1px solid var(--tl-color-border-default); border-radius:10px; background:var(--tl-color-bg-surface); }
+.safety-partner-context h5,.safety-partner-context p { margin:0; overflow-wrap:anywhere; }
+.safety-partner-body { white-space:pre-wrap; max-height:26rem; overflow:auto; }
+.safety-partner-comment { border-left:3px solid var(--tl-color-border-default); padding:8px 12px; }
+.safety-partner-image { display:block; max-width:100%; max-height:420px; object-fit:contain; margin-top:10px; }
+.safety-partner-context small { color:var(--tl-color-text-muted); }

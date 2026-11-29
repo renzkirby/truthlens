@@ -7,7 +7,7 @@ single public description used by Standing and the Community Guidelines.
 
 COMMUNITY_RESTRICTION_CAPABILITIES = {
     "available": (
-        ("READ_COMMUNITY", "Read Community discussions"),
+        ("READ_COMMUNITY", "Read Community discussions and partner publications"),
         ("USE_VERIFY", "Use Verify"),
         ("REPORT_SAFETY", "Report unsafe Community content"),
         ("VIEW_STANDING", "View Community Standing"),
@@ -24,6 +24,7 @@ COMMUNITY_RESTRICTION_CAPABILITIES = {
         ("ADD_OR_CHANGE_VOTE", "Add or change a vote"),
         ("LIKE", "Add a like"),
         ("FOLLOW", "Follow users or Partners"),
+        ("PUBLISH_PARTNER_CONTENT", "Create, edit or publish partner posts and articles"),
     ),
 }
 

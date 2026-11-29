@@ -163,6 +163,7 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
                <section id="how-reporting-works" tabIndex="-1">
                   <h2>How reporting works</h2>
                   <p>{policy.reporting_note}</p>
+                  {explanation?.partner_publishing && <p>{explanation.partner_publishing}</p>}
                   <p>
                      Reporting sends content to Platform Safety for review. A report does not automatically remove content
                      and does not automatically prove that the selected concern occurred.

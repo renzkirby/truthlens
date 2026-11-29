@@ -384,6 +384,55 @@ _PUBLIC_EXPLANATION_V1_2 = {
     },
 }
 
+# Keep this version independent of future live capability changes.
+_PUBLIC_EXPLANATION_V1_3 = deepcopy(_PUBLIC_EXPLANATION_V1_2)
+_PUBLIC_EXPLANATION_V1_3["process_steps"][0]["description"] = (
+    "A Community member reports a discussion, comment, evidence, partner post "
+    "or article, or Platform Staff flags a discussion directly for Safety review."
+)
+_PUBLIC_EXPLANATION_V1_3["process_steps"][3]["description"] = (
+    "For personally owned content, a human reviewer may separately decide "
+    "whether a warning or Community restriction is needed. Institutional "
+    "publication removals do not automatically penalize individual publishers."
+)
+_PUBLIC_EXPLANATION_V1_3["content_reconsideration"] = (
+    "An eligible content owner may request one review of a removal. For a partner "
+    "publication, a current eligible Organization Administrator represents the "
+    "organization. Content stays removed while review is pending. Reversing a "
+    "removal does not undo withdrawal or other visibility restrictions."
+)
+_PUBLIC_EXPLANATION_V1_3["restriction_capabilities"]["available"][0]["label"] = (
+    "Read Community discussions and partner publications"
+)
+_PUBLIC_EXPLANATION_V1_3["restriction_capabilities"]["unavailable"].append(
+    {"code": "PUBLISH_PARTNER_CONTENT", "label": "Create, edit or publish partner posts and articles"}
+)
+_PUBLIC_EXPLANATION_V1_3["partner_publishing"] = (
+    "Partner posts and articles are published by eligible organizations, not "
+    "automatically verified by TruthLens. The publishing organization is "
+    "responsible for the content, attribution and permission to use material. "
+    "Personal comments remain the responsibility of their authors. Members may "
+    "report their own organization's publications, but reports involving their "
+    "own organization or their previous publishing work do not earn personal "
+    "reputation credit. Institutional removals are distinct from partnership "
+    "actions and personal Community restrictions."
+)
+_ACCOUNT_ENFORCEMENT_V1_3 = deepcopy(_ACCOUNT_ENFORCEMENT_V1_2)
+_ACCOUNT_ENFORCEMENT_V1_3["overview"] += (
+    " Institutional publication removal does not itself establish a personal "
+    "violation by the publishing member."
+)
+_ACCOUNT_ENFORCEMENT_V1_3["profile_reporting_limitation"] = (
+    "Community members can report discussions, comments, evidence, partner posts "
+    "and articles, and comments on them. Reporting a user profile directly "
+    "is not supported in this version."
+)
+for _action in _ACCOUNT_ENFORCEMENT_V1_3["actions"]:
+    _action["description"] = _action["description"].replace(
+        "read discussions", "read Community discussions and partner publications"
+    )
+
+
 COMMUNITY_POLICY_VERSIONS = {
     "1.0": {
         "published_on": "2026-11-14",
@@ -418,9 +467,22 @@ COMMUNITY_POLICY_VERSIONS = {
         "account_enforcement": _ACCOUNT_ENFORCEMENT_V1_2,
         "public_explanation": _PUBLIC_EXPLANATION_V1_2,
     },
+    "1.3": {
+        "published_on": "2026-11-29",
+        "summary": "Extended Community Safety guidance to partner posts, articles and their comments.",
+        "rules": deepcopy(_RULES_V1_2),
+        "reporting_note": _REPORTING_NOTE_V1_2 + (
+            " Partner posts, articles and their comments can also be reported."
+        ),
+        "verification_boundary": _VERIFICATION_BOUNDARY_V1_2 + (
+            " Partner publications are distinct from institutionally published professional fact-checks."
+        ),
+        "account_enforcement": _ACCOUNT_ENFORCEMENT_V1_3,
+        "public_explanation": _PUBLIC_EXPLANATION_V1_3,
+    },
 }
 
-COMMUNITY_POLICY_VERSION = "1.2"
+COMMUNITY_POLICY_VERSION = "1.3"
 COMMUNITY_VIOLATIONS = COMMUNITY_POLICY_VERSIONS[COMMUNITY_POLICY_VERSION]["rules"]
 
 COMMUNITY_VIOLATION_CHOICES = tuple(

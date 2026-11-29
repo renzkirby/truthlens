@@ -436,7 +436,8 @@ def schedule_reconsideration_notifications(result):
 
         if content_owner_id:
             if reconsideration.outcome == CommunitySafetyReconsideration.Outcome.REVERSED:
-                title = f"Your {target_label(decision.target_type)} was restored"
+                title = ("Your comment removal was reversed" if decision.target_type == "PARTNER_COMMENT"
+                         else f"Your {target_label(decision.target_type)} was restored")
                 message = (
                     "Platform Safety reversed the original removal after reconsideration. "
                     "Open the moderation outcome to review the decision."
