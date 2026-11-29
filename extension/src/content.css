@@ -757,16 +757,23 @@
 }
 
 .truthlens-spinner {
+   display: block;
+   flex: 0 0 40px;
    width: 40px;
+   min-width: 40px;
    height: 40px;
+   min-height: 40px;
+   aspect-ratio: 1 / 1;
    margin: 0 auto 16px;
    border: 3px solid #e5e7eb;
    border-top-color: #4f46e5;
    border-radius: 50%;
-   animation: spin 1s linear infinite;
+   box-sizing: border-box;
+   transform-origin: 50% 50%;
+   animation: truthlens-spinner-rotate 1s linear infinite;
 }
 
-@keyframes spin {
+@keyframes truthlens-spinner-rotate {
    100% {
       transform: rotate(360deg);
    }
