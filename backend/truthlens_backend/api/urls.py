@@ -301,6 +301,11 @@ urlpatterns = [
     path("notifications/stream/", notification_stream, name="notification_stream"),
     path("analyze/", views.receive_snippet, name="analyze_snippet"),
     path("claims/<claim_id>/status", views.claim_polling_endpoint, name="claim_status"),
+    path(
+        "claims/<uuid:claim_id>/cancel/",
+        views.cancel_claim_verification,
+        name="claim_cancel",
+    ),
     path("verify-url/", views.verify_url, name="verify_url"),
     path("test-deepfake/", views.test_deepfake, name="test_deepfake"),
     path("verify-text/", views.verify_text, name="verify_text"),
