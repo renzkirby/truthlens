@@ -254,3 +254,15 @@
       padding: 18px;
    }
 }
+
+.community-standing-retry {
+   align-self: center;
+   padding: 8px 16px;
+   border: 1px solid var(--border-default);
+   border-radius: 8px;
+   color: var(--brand-primary);
+   background: var(--bg-surface);
+   font: inherit;
+   font-weight: 600;
+   cursor: pointer;
+}
