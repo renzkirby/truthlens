@@ -7288,7 +7288,7 @@ class InvestigationClassificationAssessment(models.Model):
 
 
 class LegalPolicyPreviewAcceptance(models.Model):
-    """Test-only legal document acknowledgments; never evidence of live acceptance."""
+    """Draft document review records; never evidence of effective terms acceptance."""
 
     id = models.BigAutoField(primary_key=True)
     user = models.ForeignKey(

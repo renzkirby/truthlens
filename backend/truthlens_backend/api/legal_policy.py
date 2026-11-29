@@ -1,4 +1,4 @@
-"""Local-only legal policy preview. Not an activation switch for live terms."""
+"""Public draft policy review, separate from adoption of legally effective terms."""
 import hashlib
 import json
 from pathlib import Path
@@ -11,10 +11,9 @@ from .models import LegalPolicyPreviewAcceptance
 
 
 def legal_preview_enabled():
-    return (
-        settings.DEBUG
-        and getattr(settings, "APP_ENV", None) == "development"
-    )
+    # Automatic in deployed environments; isolated regression tests can
+    # explicitly select an environment to exercise draft review.
+    return getattr(settings, "APP_ENV", None) in {"development", "staging", "production"}
 
 
 def preview_documents():
@@ -34,7 +33,7 @@ def expected_agreement(documents):
 
 def validate_preview_agreement(data, documents):
     if not isinstance(data, dict) or data.get("accepted") is not True:
-        raise ValidationError({"detail": "Review both draft documents and confirm the preview agreement."})
+        raise ValidationError({"detail": "Acknowledge both draft documents before continuing."})
     if data.get("documents") != expected_agreement(documents):
         raise ValidationError({"detail": "The draft documents have changed. Reload and review them again."})
 

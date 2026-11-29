@@ -24,6 +24,8 @@ class LegalPolicyPreviewTests(APITestCase):
         self.assertEqual(response.data["documents"], preview_documents())
         for document in response.data["documents"].values():
             self.assertIsNone(document["effective_date"])
+            self.assertEqual(document["status"], "DRAFT")
+            self.assertEqual(document["action"], "ACKNOWLEDGED")
             self.assertEqual(len(document["digest"]), 64)
 
     def test_authentication_and_idempotent_distinct_actions(self):
@@ -37,7 +39,7 @@ class LegalPolicyPreviewTests(APITestCase):
         rows = LegalPolicyPreviewAcceptance.objects.filter(user=self.user)
         self.assertEqual(rows.count(), 2)
         self.assertEqual(dict(rows.values_list("document", "action")), {
-            "terms": "AGREED", "privacy": "ACKNOWLEDGED",
+            "terms": "ACKNOWLEDGED", "privacy": "ACKNOWLEDGED",
         })
         self.assertEqual(set(rows.values_list("source", flat=True)), {"account_review"})
         other = get_user_model().objects.create_user(username="preview-other")
@@ -87,14 +89,53 @@ class LegalPolicyPreviewTests(APITestCase):
         self.client.force_authenticate(self.user)
         self.assertEqual(self.client.post("/api/legal/acceptance/", self.payload, format="json").status_code, 404)
 
-    @override_settings(APP_ENV="production")
-    def test_production_cannot_enable_preview(self):
-        self.assertEqual(self.client.get("/api/legal/policies/").status_code, 404)
+    @override_settings(APP_ENV="production", DEBUG=False)
+    @patch("api.views.send_email_verification")
+    def test_production_automatically_serves_drafts_and_records_review(self, send_email):
+        response = self.client.get("/api/legal/policies/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["preview"])
+        self.assertTrue(all(doc["effective_date"] is None for doc in response.data["documents"].values()))
+        credentials = {
+            "username": "production-preview", "email": "production-preview@example.test",
+            "password": "StrongPassword123!",
+        }
+        self.assertEqual(self.client.post("/api/auth/register/", credentials, format="json").status_code, 400)
+        result = self.client.post("/api/auth/register/", {
+            **credentials, "legal_preview_agreement": self.payload,
+        }, format="json")
+        self.assertEqual(result.status_code, 201, result.data)
+        user = get_user_model().objects.get(username=credentials["username"])
+        self.client.force_authenticate(user)
+        self.assertFalse(self.client.get("/api/legal/acceptance/").data["required"])
+        self.assertEqual(
+            list(LegalPolicyPreviewAcceptance.objects.filter(user=user).values_list("action", flat=True)),
+            ["ACKNOWLEDGED", "ACKNOWLEDGED"],
+        )
+        self.client.force_authenticate(self.user)
+        self.assertTrue(self.client.get("/api/legal/acceptance/").data["required"])
+        self.assertEqual(self.client.post("/api/legal/acceptance/", self.payload, format="json").status_code, 200)
+        self.assertFalse(self.client.get("/api/legal/acceptance/").data["required"])
+        send_email.assert_called_once()
 
-    @override_settings(APP_ENV="staging")
-    def test_staging_cannot_enable_preview(self):
-        self.assertEqual(self.client.get("/api/legal/policies/").status_code, 404)
+    @override_settings(APP_ENV="staging", DEBUG=False)
+    def test_staging_automatically_serves_drafts(self):
+        self.assertEqual(self.client.get("/api/legal/policies/").status_code, 200)
+        self.client.force_authenticate(self.user)
+        self.assertTrue(self.client.get("/api/legal/acceptance/").data["required"])
 
     @override_settings(DEBUG=False)
-    def test_non_debug_cannot_enable_preview(self):
-        self.assertEqual(self.client.get("/api/legal/policies/").status_code, 404)
+    def test_development_does_not_depend_on_debug(self):
+        self.assertEqual(self.client.get("/api/legal/policies/").status_code, 200)
+
+    def test_older_preview_records_do_not_imply_new_draft_review(self):
+        for key in ("terms", "privacy"):
+            LegalPolicyPreviewAcceptance.objects.create(
+                user=self.user, document=key, version="1.0", digest="a" * 64,
+                action="AGREED" if key == "terms" else "ACKNOWLEDGED", source="registration",
+            )
+        self.client.force_authenticate(self.user)
+        self.assertTrue(self.client.get("/api/legal/acceptance/").data["required"])
+        self.assertEqual(self.client.post("/api/legal/acceptance/", self.payload, format="json").status_code, 200)
+        self.assertEqual(LegalPolicyPreviewAcceptance.objects.filter(user=self.user).count(), 4)
+        self.assertFalse(self.client.get("/api/legal/acceptance/").data["required"])

@@ -3,7 +3,7 @@
     "title": "Terms of Use",
     "version": "1.0",
     "effective_date": null,
-    "action": "AGREED",
+    "action": "ACKNOWLEDGED",
     "sections": [
       {
         "id": "section-1",
@@ -70,7 +70,8 @@
         "title": "Contact Us",
         "body": "For questions, feedback, intellectual property or security concerns, contact the TruthLens team at truthlens.dev@gmail.com. Website: https://truthlens.social."
       }
-    ]
+    ],
+    "status": "DRAFT"
   },
   "privacy": {
     "title": "Privacy Policy",
@@ -86,7 +87,7 @@
       {
         "id": "section-2",
         "title": "Information we process",
-        "body": "Account information includes username, email, password hash, authentication and verification records, and account dates. Optional profile information includes biography, avatar and applicable affiliations. Google sign-in provides information needed for authentication.\n\nVerification submissions may include text, URLs, cropped screenshots, images, document names and extracted text. Verification may generate findings, confidence indicators, summaries, reasoning, sources, fingerprints and embeddings. Account activity includes checks, timestamps, saved claims and preferences.\n\nCommunity and professional activities may include discussions, comments, evidence, votes, follows, reports, reputation, restrictions, reviews, memberships, invitations, investigation and publication records. Technical information may include request information, processing stages, errors, provider usage and limited fact-check interaction events."
+        "body": "Account information includes username, email, password hash, authentication and verification records, and account dates. Optional profile information includes biography, avatar and applicable affiliations. Google sign-in provides information needed for authentication.\n\nVerification submissions may include text, URLs, cropped screenshots, images, document names and extracted text. Verification may generate findings, confidence indicators, summaries, reasoning, sources, fingerprints and embeddings. Account activity includes checks, timestamps, saved claims, preferences and draft policy acknowledgments (document version, content identifier, action, source and timestamp).\n\nCommunity and professional activities may include discussions, comments, evidence, votes, follows, reports, reputation, restrictions, reviews, memberships, invitations, investigation and publication records. Technical information may include request information, processing stages, errors, provider usage and limited fact-check interaction events."
       },
       {
         "id": "section-3",
@@ -148,6 +149,7 @@
         "title": "Contact Us",
         "body": "For questions, concerns or requests regarding personal information, contact the TruthLens team at truthlens.dev@gmail.com. Website: https://truthlens.social. You may also seek guidance or submit an appropriate complaint to the National Privacy Commission of the Philippines at https://privacy.gov.ph."
       }
-    ]
+    ],
+    "status": "DRAFT"
   }
 }
