@@ -47,6 +47,7 @@ export function SafetyAccountActionForm({
    safetyFetch,
    onUpdated,
    onBusyChange,
+   onDraftChange,
 }) {
    const { addToast } = useNotification();
    const [action, setAction] = useState("");
@@ -209,7 +210,7 @@ export function SafetyAccountActionForm({
             </div>
          </div>
 
-         <form className="safety-account-action-form" onSubmit={submit}>
+         <form className="safety-account-action-form" onSubmit={submit} onChangeCapture={() => onDraftChange?.(true)}>
             <label>
                <span>Account action</span>
                <Select
@@ -311,6 +312,7 @@ export function SafetyAccountActionForm({
                         setInternalNote("");
                         setConfirmIndefinite(false);
                         setError("");
+                        onDraftChange?.(false);
                      }}
                   >
                      No account action
@@ -495,7 +497,7 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch, canLeave
    const { addToast } = useNotification();
    const [filter, setFilter] = useState("PENDING_REVIEW");
    const [data, setData] = useState({ count: 0, results: [] });
-   const [loading, setLoading] = useState(false);
+   const [loading, setLoading] = useState(true);
    const [error, setError] = useState("");
    const [busyId, setBusyId] = useState(null);
    const [expandedId, setExpandedId] = useState(null);
@@ -528,6 +530,7 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch, canLeave
          })
          .catch((requestError) => {
             if (!cancelled) {
+               setData({ count: 0, results: [] });
                setError(
                   accountActionError(
                      requestError,
@@ -588,6 +591,8 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch, canLeave
                            if (!canLeaveReview()) return;
                            onDraftChange(false);
                            setExpandedId(null);
+                           setLoading(true);
+                           setData({ count: 0, results: [] });
                            setFilter(event.target.value);
                         }}
                      >
@@ -622,7 +627,7 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch, canLeave
                      <span>Loading Community account actions…</span>
                   </div>
                ) : error && data.results.length === 0 ? null : data.results.length === 0 ? (
-                  <div className="safety-inline-empty">{filter === "PENDING_REVIEW" ? "No pending review requests. You can still view active restrictions or recent account actions." : "No account actions match this view."}</div>
+                  <div className="safety-inline-empty">{filter === "PENDING_REVIEW" ? "No account actions are awaiting or undergoing review. You can still view active restrictions or recent account actions." : "No account actions match this view."}</div>
                ) : (
                   <div className="safety-access-list">
                      {data.results.map((enforcement) => {
@@ -658,6 +663,7 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch, canLeave
                                     </strong>
                                     <small>{ACTION_LABELS[enforcement.action] || "Account action"}</small>
                                     {enforcement.violation?.title && <small>{enforcement.violation.title}</small>}
+                                    {enforcement.state === "ACTIVE" && enforcement.restriction_ends_at && <small>Ends {formatDateTime(enforcement.restriction_ends_at)}</small>}
                                     {review?.status === "SUBMITTED" && <small className="safety-account-review-status">Review requested</small>}
                                     {review?.status === "UNDER_REVIEW" && <small className="safety-account-review-status">Under review</small>}
                                  </span>

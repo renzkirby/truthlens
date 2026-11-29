@@ -99,8 +99,9 @@ function getCaseTitle(caseItem) {
       return caseItem.target.excerpt || (formatLabel(caseItem.target.type) + " content");
    }
    return (
-      caseItem?.thread?.claim?.context_text ||
+      caseItem?.target?.excerpt ||
       caseItem?.thread?.caption ||
+      caseItem?.thread?.claim?.context_text ||
       "Related discussion unavailable"
    );
 }
@@ -506,9 +507,10 @@ function SafetyReviewPanel() {
       setDecisionViolationCode("");
       setConfirmedReportIds([]);
       setShowAccountActionForm(false);
+      setAccountDraft(false);
    }, []);
 
-   const hasUnfinishedReview = Boolean(decisionAction || showAccountActionForm || accountDraft || confirmingRelease);
+   const hasUnfinishedReview = Boolean((decisionAction && (decisionNotes.trim() || decisionViolationCode || confirmedReportIds.length)) || accountDraft);
    const navigationBusy = Boolean(pendingOperation || accountBusy);
    const canLeaveReview = useCallback(() => {
       if (navigationBusy) return false;
@@ -723,10 +725,10 @@ function SafetyReviewPanel() {
             reconcileConflict(caseId, error);
          } else {
             reportMutationFailure(caseId, userFacingErrorMessage(error, {
-               fallback: "We couldn't claim this Safety case. Refresh the queue and review its current status.",
-               authMessage: "Your session has expired. Sign in again before claiming a Safety case.",
-               permissionMessage: "Your account doesn't have permission to claim this Safety case.",
-               conflictMessage: "This Safety case is no longer available to claim. Refresh the queue and review its current status.",
+               fallback: "We couldn't assign this case to you. Refresh the queue and review its current status.",
+               authMessage: "Your session has expired. Sign in again before assigning a case.",
+               permissionMessage: "Your account doesn't have permission to assign this case.",
+               conflictMessage: "This Safety case is no longer available for assignment. Refresh the queue and review its current status.",
                serviceMessage: "Platform Safety actions are temporarily unavailable. Try again shortly.",
             }));
          }
@@ -779,10 +781,10 @@ function SafetyReviewPanel() {
             reconcileConflict(caseId, error);
          } else {
             reportMutationFailure(caseId, userFacingErrorMessage(error, {
-               fallback: "We couldn't release this Safety case. Refresh the queue and try again.",
-               authMessage: "Your session has expired. Sign in again before releasing a Safety case.",
-               permissionMessage: "Your account doesn't have permission to release this Safety case.",
-               conflictMessage: "This Safety case changed before it could be released. Refresh the queue and review its current status.",
+               fallback: "We couldn't unassign this case. Refresh the queue and try again.",
+               authMessage: "Your session has expired. Sign in again before unassigning a case.",
+               permissionMessage: "Your account doesn't have permission to unassign this case.",
+               conflictMessage: "This Safety case changed before it could be unassigned. Refresh the queue and review its current status.",
                serviceMessage: "Platform Safety actions are temporarily unavailable. Try again shortly.",
             }));
          }
@@ -905,7 +907,7 @@ function SafetyReviewPanel() {
          } else {
             reportMutationFailure(caseId, userFacingErrorMessage(error, {
                fallback: isReconsiderationAction
-                  ? "We couldn't complete this reconsideration. Refresh the case and try again."
+                  ? "We couldn't complete this content removal review. Refresh the case and try again."
                   : "We couldn't complete this Safety action. Refresh the case and try again.",
                authMessage: "Your session has expired. Sign in again before completing this review.",
                permissionMessage: "Your account doesn't have permission to complete this Safety review.",
@@ -998,9 +1000,11 @@ function SafetyReviewPanel() {
                   Cases to review
                </h3>
                <strong>
-                  {isInitialQueueLoading
-                     ? "Loading active cases"
-                     : `${queue.count} ${queue.count === 1 ? "case" : "cases"}${Object.values(filters).some(Boolean) ? " match your filters" : " to review"}`}
+                  {queueError
+                     ? "Cases unavailable"
+                     : isInitialQueueLoading
+                       ? "Loading active cases"
+                       : `${queue.count} ${queue.count === 1 ? "case" : "cases"}${Object.values(filters).some(Boolean) ? " match your filters" : " to review"}`}
                </strong>
                <span>{queueLoading ? "Updating cases…" : "Review reports and see who is assigned."}</span>
                {Object.values(filters).some(Boolean) && (
@@ -1125,7 +1129,7 @@ function SafetyReviewPanel() {
                                  <span className="safety-case-row-top">
                                     <span className="safety-content-type">{safetyContentLabel(caseItem.safety_target_type || caseItem.target?.type)}</span>
                                     <span className={`safety-status status-${String(caseItem.status).toLowerCase()}`}>
-                                       {safetyCaseStatusLabel(caseItem.status)}
+                                       {safetyCaseStatusLabel(caseItem.status, caseItem.removal_review_requested)}
                                     </span>
                                     {isSelected && <span className="safety-selected-label">Selected</span>}
                                  </span>
@@ -1135,10 +1139,11 @@ function SafetyReviewPanel() {
                                  <span className="safety-case-context">
                                     {caseItem.safety_target_type === "EVIDENCE" ? "Submitted by" : "Posted by"} {getTargetOwnerLabel(caseItem)}
                                  </span>
+                                 {caseItem.removal_review_requested && <span className="safety-case-context">Content removal review</span>}
 
                                  <span className="safety-reason-summary">
                                     {reasonSummary.length > 0
-                                       ? "Reported for: " + reasonSummary
+                                       ? (caseItem.removal_review_requested ? "Original reports: " : "Reported for: ") + reasonSummary
                                             .map((reason) => `${reason.reason_label}: ${reason.count}`)
                                             .join(" · ")
                                        : caseItem.source === "MODERATOR"
@@ -1240,7 +1245,7 @@ function SafetyReviewPanel() {
 
                         <div className="safety-detail-badges">
                            <span className={`safety-status status-${String(detail.status).toLowerCase()}`}>
-                              Status: {safetyCaseStatusLabel(detail.status)}
+                              Status: {safetyCaseStatusLabel(detail.status, detail.removal_review_requested)}
                            </span>
                         </div>
                      </header>
@@ -1463,7 +1468,7 @@ function SafetyReviewPanel() {
                                           density="standard"
                                           disabled={navigationBusy}
                                           loading={pendingOperation?.kind === "release"}
-                                          loadingLabel="Releasing…"
+                                          loadingLabel="Unassigning…"
                                           onClick={handleRelease}
                                        >
                                           Unassign case
@@ -1707,7 +1712,9 @@ function SafetyReviewPanel() {
                            detail={detail}
                            safetyFetch={safetyFetch}
                            onBusyChange={setAccountBusy}
+                           onDraftChange={setAccountDraft}
                            onUpdated={(accountEnforcement) => {
+                              setAccountDraft(false);
                               setShowAccountActionForm(false);
                               setDetail((current) =>
                                  current

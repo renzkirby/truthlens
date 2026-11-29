@@ -1,4 +1,4 @@
-import { safetyResourceLabel, safetyPersonalAuthorityLabel } from "../../utils/safetyHistoryPresentation";
+import { safetyResourceLabel, safetyPersonalAuthorityLabel, safetyActionCategory } from "../../utils/safetyHistoryPresentation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -377,7 +377,7 @@ function AccountabilityEvent({ event }) {
             <header className="accountability-event-header">
                <div className="accountability-event-title">
                   <div className="accountability-badges">
-                     <span>{event.domain_label || displayKey(event.domain)}</span>
+                     <span>{safetyActionCategory(event) || event.domain_label || displayKey(event.domain)}</span>
                   </div>
                   <h3>{(event.domain === "SAFETY" && SAFETY_ACCOUNT_EVENT_LABELS[event.action_type]) || event.action_label || displayKey(event.action_type)}</h3>
                   {eventSummary ? <p className="accountability-event-summary">{eventSummary}</p> : null}
