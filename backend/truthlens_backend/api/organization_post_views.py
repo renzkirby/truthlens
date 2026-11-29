@@ -1,7 +1,6 @@
-"""Partner publishing HTTP boundary. Disabled until the complete release is ready."""
+"""Partner publishing HTTP boundary with shared error and cache handling."""
 from functools import wraps
 
-from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Count, Q
@@ -39,8 +38,6 @@ from .throttles import PublicPartnerRateThrottle, TruthLensUserRateThrottle, Com
 def publishing_api(view):
     @wraps(view)
     def wrapped(request, *args, **kwargs):
-        if not getattr(settings, "PARTNER_COMMUNITY_PUBLISHING_ENABLED", False):
-            raise NotFound()
         try:
             response = view(request, *args, **kwargs)
         except OrganizationPostAuthorizationError as error:

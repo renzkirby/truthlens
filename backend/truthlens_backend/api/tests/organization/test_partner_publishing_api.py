@@ -1,7 +1,7 @@
 from urllib.parse import urlsplit
 
 from django.contrib.auth.models import User
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -10,7 +10,6 @@ from api.models import Claim, CommunityReport, Organization, OrganizationMembers
 from api.rich_text_schema import plain_text_to_rich_text
 
 
-@override_settings(PARTNER_COMMUNITY_PUBLISHING_ENABLED=True)
 class PartnerPublishingApiTests(TestCase):
     def setUp(self):
         self.org = Organization.objects.create(name="Media Partner", slug="api-media-partner",
@@ -32,10 +31,17 @@ class PartnerPublishingApiTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         return response.data
 
-    def test_release_guard_default_off(self):
-        with override_settings(PARTNER_COMMUNITY_PUBLISHING_ENABLED=False):
-            self.assertEqual(self.client.get(self.collection).status_code, 404)
-            self.assertEqual(self.client.get(reverse("mixed_community_feed")).status_code, 404)
+    def test_publishing_available_without_feature_settings(self):
+        response = self.client.get(self.collection)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["results"], [])
+        self.assertIn("no-store", response["Cache-Control"])
+        feed = self.client.get(reverse("mixed_community_feed"))
+        self.assertEqual(feed.status_code, 200)
+        self.assertEqual(feed.data["results"], [])
+        self.client.force_authenticate(None)
+        self.assertIn(self.client.get(self.collection).status_code, (401, 403))
+        self.assertIn(self.client.get(reverse("mixed_community_feed")).status_code, (401, 403))
 
     def test_shared_draft_privacy_public_projection_and_withdrawal(self):
         draft = self.draft("Private draft")

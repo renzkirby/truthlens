@@ -1,7 +1,5 @@
 import { buildCommunityFeedQuery } from "../Pages/communityFeedFilters.js";
 
-export const PARTNER_PUBLISHING_ENABLED = import.meta.env?.VITE_PARTNER_COMMUNITY_PUBLISHING_ENABLED === "true";
-
 export function buildMixedFeedQuery(filters, kind = "all") {
    const query = new URLSearchParams(buildCommunityFeedQuery(kind === "partner_posts"
       ? { searchTerm: filters.searchTerm, sortOrder: filters.sortOrder }
