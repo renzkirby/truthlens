@@ -33,6 +33,6 @@ Manual preview checks: public pages without login; metadata at bottom; active ta
 
 ## Not ready for public activation
 
-Before final adoption, remove the development-preview labels from registration, the modal and the legal pages only when the documents are approved and effective. If merging the inactive draft preview before adoption, retain a visible draft indicator so preview agreement is not mistaken for an effective contract.
+Before final adoption, remove the development-preview labels from registration, the modal and the legal pages only when the documents are approved and effective. If merging the inactive draft preview before adoption, retain a visible draft indicator so preview agreement is not mistaken for an effective contract. The document pages show draft status and the not-yet-adopted effective date in their footer, rather than a prominent heading notice. The registration and agreement screens retain the preview notice until adoption.
 
 The website preview gate is a UI flow, not global API authorization. Google login and invitation APIs can create accounts before the gate, and existing extension/API clients are unaffected. Active contractual enforcement, extension-specific informed consent, immutable published version retention, formal privacy governance, and accurate approved texts require separate release review. Do not treat development records as live agreements or publish draft compliance promises.

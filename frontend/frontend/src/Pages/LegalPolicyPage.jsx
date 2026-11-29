@@ -84,7 +84,6 @@ export default function LegalPolicyPage({ documentKey }) {
             <span>Legal and policies</span>
             <h1>{policy.title}</h1>
             <p>{documentKey === "terms" ? "Understand the terms that govern your use of TruthLens." : "Understand how TruthLens handles your information."}</p>
-            <p className="legal-preview-note" role="note">Development draft — not adopted or effective.</p>
          </header>
          <div className="legal-policy-layout">
             <aside className="legal-policy-rail">
@@ -107,6 +106,7 @@ export default function LegalPolicyPage({ documentKey }) {
                   </section>
                ))}
                <footer className="legal-policy-metadata">
+                  {!policy.effective_date && <p>Status: Draft</p>}
                   <p>Version {policy.version}</p>
                   <p>Effective date: {policy.effective_date || "Not yet adopted"}</p>
                </footer>

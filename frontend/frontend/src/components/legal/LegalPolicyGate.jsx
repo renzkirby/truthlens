@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { buildApiUrl } from "../../utils/api";
-import { agreementFor, agreementMatches, documentPath } from "../../utils/legalPolicyPreview";
+import { agreementFor, agreementMatches, documentPath, canRetryPolicyLoad } from "../../utils/legalPolicyPreview";
 import LegalAgreementCheckbox from "./LegalAgreementCheckbox";
 import LegalPolicyLinks from "./LegalPolicyLinks";
 import Button from "../ui/Button";
@@ -42,7 +42,7 @@ function AgreementDialog({ documents, onAccept, onSignOut }) {
       <dialog ref={dialogRef} className="legal-agreement-dialog" aria-labelledby="legal-dialog-title" onCancel={(event) => event.preventDefault()}>
          <form onSubmit={submit}>
             <p className="legal-preview-note">Development preview — not legally effective.</p>
-            <h1 id="legal-dialog-title">Our Terms and Privacy Policy</h1>
+            <h1 id="legal-dialog-title" tabIndex={-1} autoFocus>Our Terms and Privacy Policy</h1>
             <p>Before continuing, review how TruthLens works and how we handle your information.</p>
             <div className="legal-dialog-documents">
                <Link to={documentPath("terms", documents.terms)} target="_blank" rel="noopener noreferrer">Terms of Use <span aria-hidden="true">↗</span></Link>
@@ -58,6 +58,31 @@ function AgreementDialog({ documents, onAccept, onSignOut }) {
    );
 }
 
+function PolicyLoadDialog({ loading, onRetry, onSignOut }) {
+   const dialogRef = useRef(null);
+   useEffect(() => {
+      const dialog = dialogRef.current;
+      dialog.showModal();
+      return () => { if (dialog.open) dialog.close(); };
+   }, []);
+   return (
+      <dialog ref={dialogRef} className="legal-agreement-dialog" aria-labelledby="legal-load-title" onCancel={(event) => event.preventDefault()}>
+         <div className="legal-load-content">
+            <h1 id="legal-load-title" tabIndex={-1} autoFocus>Our Terms and Privacy Policy</h1>
+            {loading ? <p role="status">Loading your policy agreement…</p> : (
+               <>
+                  <p role="alert">We couldn't load the policies. Please try again.</p>
+                  <Button type="button" fullWidth onClick={onRetry}>Try again</Button>
+               </>
+            )}
+            <LegalPolicyLinks newTab />
+            <a className="legal-contact-link" href="mailto:truthlens.dev@gmail.com">Contact us about your privacy</a>
+            <button type="button" className="legal-text-button" onClick={onSignOut}>Sign out</button>
+         </div>
+      </dialog>
+   );
+}
+
 export default function LegalPolicyGate({ children }) {
    const { authFetch, logout } = useAuth();
    const [state, setState] = useState({ kind: "loading" });
@@ -66,12 +91,33 @@ export default function LegalPolicyGate({ children }) {
 
    useEffect(() => {
       let cancelled = false;
-      authFetch(endpoint).then((data) => {
-         if (cancelled) return;
-         if (data?.preview !== true || !agreementFor(data.documents) || typeof data.required !== "boolean") throw new Error("Invalid legal preview");
-         setState(data.required ? { kind: "required", documents: data.documents } : { kind: "accepted" });
-      }).catch(() => { if (!cancelled) setState({ kind: "error" }); });
-      return () => { cancelled = true; };
+      let retryTimer;
+      const load = async (retried = false) => {
+         try {
+            const data = await authFetch(endpoint);
+            if (cancelled) return;
+            if (data?.preview !== true || !agreementFor(data.documents) || typeof data.required !== "boolean") {
+               setState({ kind: "error" });
+               return;
+            }
+            setState(data.required ? { kind: "required", documents: data.documents } : { kind: "accepted" });
+         } catch (error) {
+            if (cancelled) return;
+            // Retry a transient read once, without resubmitting agreement or
+            // bypassing authentication. The original request may have failed
+            // during a development server restart or temporary network outage.
+            if (!retried && canRetryPolicyLoad(error)) {
+               retryTimer = window.setTimeout(() => load(true), 750);
+               return;
+            }
+            setState({ kind: "error" });
+         }
+      };
+      load();
+      return () => {
+         cancelled = true;
+         window.clearTimeout(retryTimer);
+      };
    }, [authFetch, endpoint, attempt]);
 
    const accept = async (agreement) => {
@@ -93,17 +139,10 @@ export default function LegalPolicyGate({ children }) {
       return <AgreementDialog key={state.documents.terms.digest + state.documents.privacy.digest} documents={state.documents} onAccept={accept} onSignOut={logout} />;
    }
    return (
-      <main className="legal-gate-state">
-         <h1>Our Terms and Privacy Policy</h1>
-         {state.kind === "loading" ? <p role="status">Loading your policy agreement…</p> : (
-            <>
-               <p role="alert">The policy preview could not be loaded.</p>
-               <Button type="button" onClick={() => { setState({ kind: "loading" }); setAttempt((value) => value + 1); }}>Try again</Button>
-            </>
-         )}
-         <LegalPolicyLinks newTab />
-         <a href="mailto:truthlens.dev@gmail.com">Contact us</a>
-         <button type="button" className="legal-text-button" onClick={logout}>Sign out</button>
-      </main>
+      <PolicyLoadDialog
+         loading={state.kind === "loading"}
+         onRetry={() => { setState({ kind: "loading" }); setAttempt((value) => value + 1); }}
+         onSignOut={logout}
+      />
    );
 }

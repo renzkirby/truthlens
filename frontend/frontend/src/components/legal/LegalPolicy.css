@@ -18,6 +18,7 @@
 .legal-policy-metadata { padding-top: 20px; color: var(--text-muted); font-size: .82rem; }
 .legal-policy-metadata p { margin: 0; color: inherit; }
 .legal-policy-links { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: .82rem; color: var(--text-muted); }
+.account-form > .legal-policy-links { justify-content: center; margin-top: var(--tl-space-3, 12px); }
 .legal-policy-links a, .legal-agreement a, .legal-contact-link, .legal-policy-article a { color: var(--brand-primary); text-decoration: underline; text-underline-offset: 2px; }
 .legal-agreement { display: flex; align-items: flex-start; gap: 9px; color: var(--text-body); font-size: .86rem; line-height: 1.55; }
 .legal-registration-agreement { display: grid; gap: var(--tl-space-3, 12px); margin: 0 0 var(--tl-space-4, 16px); }
@@ -25,7 +26,8 @@
 .legal-agreement input { flex: 0 0 auto; margin: 4px 0 0; width: 16px; height: 16px; accent-color: var(--brand-primary); }
 .legal-agreement-dialog { box-sizing: border-box; width: min(460px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; margin: auto; padding: 26px; border: 1px solid var(--border-default); border-radius: 16px; background: var(--bg-surface); color: var(--text-main); }
 .legal-agreement-dialog::backdrop { background: rgba(0, 0, 0, .55); }
-.legal-agreement-dialog form { display: grid; gap: 16px; }
+.legal-agreement-dialog form, .legal-load-content { display: grid; gap: 16px; }
+.legal-load-content .legal-policy-links { justify-content: center; }
 .legal-agreement-dialog h1 { margin: 0; font-size: 1.45rem; line-height: 1.2; }
 .legal-agreement-dialog p { margin: 0; line-height: 1.55; }
 .legal-dialog-documents { display: grid; border: 1px solid var(--border-default); border-radius: 10px; }

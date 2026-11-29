@@ -25,3 +25,9 @@ export function matchesDocumentQuery(document, search) {
    if (!query.has("version") && !query.has("digest")) return true;
    return query.get("version") === document?.version && query.get("digest") === document?.digest;
 }
+
+// Only retry a transient read failure. Never retry authorization failures,
+// stale documents, invalid responses, or a disabled preview endpoint.
+export function canRetryPolicyLoad(error) {
+   return error?.status == null || [408, 500, 502, 503, 504].includes(error.status);
+}

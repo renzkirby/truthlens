@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { agreementFor, agreementMatches, documentPath, matchesDocumentQuery, LEGAL_PREVIEW_ENABLED } from "./legalPolicyPreview.js";
+import { agreementFor, agreementMatches, documentPath, matchesDocumentQuery, canRetryPolicyLoad, LEGAL_PREVIEW_ENABLED } from "./legalPolicyPreview.js";
 const docs = { terms: { version: "1.0", digest: "a".repeat(64) }, privacy: { version: "1.0", digest: "b".repeat(64) } };
 test("preview is disabled outside Vite development mode", () => {
    assert.equal(LEGAL_PREVIEW_ENABLED, false);
@@ -22,4 +22,9 @@ test("document links target the exact reviewed content and reject stale or incom
    assert.equal(matchesDocumentQuery(docs.terms, url.search), false);
    assert.equal(matchesDocumentQuery(docs.privacy, ""), true);
    assert.equal(documentPath("unknown"), null);
+});
+
+test("only transient policy read failures are eligible for a bounded retry", () => {
+   for (const status of [null, 408, 500, 502, 503, 504]) assert.equal(canRetryPolicyLoad({ status }), true);
+   for (const status of [400, 401, 403, 404, 409, 429]) assert.equal(canRetryPolicyLoad({ status }), false);
 });
