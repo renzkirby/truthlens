@@ -433,11 +433,6 @@ function App() {
             </section>
          )}
 
-         <div className="legal-preview-extension" style={{ padding: "8px 12px", fontSize: "12px", lineHeight: 1.5 }}>
-            <p>Selected verification content is sent to TruthLens and relevant providers. Avoid private information.</p>
-            <a href={WEB_APP_BASE_URL + "/terms-of-use"} target="_blank" rel="noopener noreferrer">Terms of Use (draft)</a>{" · "}
-            <a href={WEB_APP_BASE_URL + "/privacy-policy"} target="_blank" rel="noopener noreferrer">Privacy Policy (draft)</a>
-         </div>
          <footer className="app-footer">
             <span className="footer-user">
                {isGuestMode ? (
