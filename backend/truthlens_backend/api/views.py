@@ -717,7 +717,7 @@ _VERIFICATION_PROGRESS_PRESENTATION = {
     },
     VerificationRun.ProgressStage.UNDERSTANDING_CLAIM: {
         "phase": "UNDERSTAND",
-        "label": "Understanding the claim",
+        "label": "Analyzing the claim",
         "step": 1,
     },
     VerificationRun.ProgressStage.CHECKING_FACT_CHECKS: {
