@@ -89,12 +89,16 @@ from .verification.providers.tavily import (
     TavilyProvider,
 )
 from .verification.runs import (
+    InvalidVerificationRunTransition,
     abstain_verification_run,
+    cancel_verification_run,
     complete_verification_run,
     create_verification_run,
     fail_verification_run,
     has_current_completed_verification_run,
     start_verification_run,
+    update_verification_progress,
+    verification_cancellation_requested,
 )
 from .verification.telemetry import (
     bind_verification_run,
@@ -1867,11 +1871,21 @@ def classify_investigation_claim_task(claim_id):
 # TEXT PIPELINE
 @shared_task
 @verification_telemetry_scope()
-def text_fact_check_process(raw_text, claim_id, triggered_by_id=None):
+def text_fact_check_process(
+    raw_text,
+    claim_id,
+    triggered_by_id=None,
+    verification_run_id=None,
+):
     task_started_at = time.perf_counter()
     logger.info("Received raw text. Passing to Core Text Pipeline...")
 
-    execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=triggered_by_id)
+    execute_core_text_pipeline(
+        raw_text,
+        claim_id,
+        triggered_by_id=triggered_by_id,
+        verification_run_id=verification_run_id,
+    )
     _log_stage(
         claim_id, "text_task_total", task_started_at, text_length=len(raw_text or "")
     )
@@ -1883,24 +1897,126 @@ def _resolve_triggered_by(triggered_by_id):
     return User.objects.filter(pk=triggered_by_id).first()
 
 
+def _load_or_start_verification_run(
+    claim_id,
+    *,
+    triggered_by_id=None,
+    verification_run_id=None,
+):
+    run_claim = Claim.objects.filter(id=claim_id).first()
+    if run_claim is None:
+        return None
+
+    if verification_run_id is not None:
+        run = VerificationRun.objects.filter(
+            pk=verification_run_id,
+            claim_id=claim_id,
+        ).first()
+        if run is None:
+            raise ValueError("Verification run does not belong to the queued claim.")
+    else:
+        run = create_verification_run(
+            run_claim,
+            triggered_by=_resolve_triggered_by(triggered_by_id),
+        )
+
+    if run.status == VerificationRun.Status.CANCELLED:
+        return run
+
+    if run.status == VerificationRun.Status.PENDING:
+        run = start_verification_run(run)
+    elif run.status != VerificationRun.Status.RUNNING:
+        return run
+
+    bind_verification_run(run)
+    return run
+
+
+def _verification_checkpoint(run, progress_stage=None):
+    if run is None:
+        return True
+
+    current = VerificationRun.objects.filter(pk=run.pk).only(
+        "status",
+        "cancel_requested_at",
+        "progress_stage",
+    ).first()
+    if current is None:
+        return False
+
+    if current.status == VerificationRun.Status.CANCELLED:
+        return False
+    if current.status not in {
+        VerificationRun.Status.PENDING,
+        VerificationRun.Status.RUNNING,
+    }:
+        return False
+
+    if current.cancel_requested_at is not None:
+        if current.status in {
+            VerificationRun.Status.PENDING,
+            VerificationRun.Status.RUNNING,
+        }:
+            try:
+                cancel_verification_run(current)
+            except InvalidVerificationRunTransition:
+                pass
+        return False
+
+    if progress_stage is not None:
+        update_verification_progress(current, progress_stage)
+
+    return True
+
+
+def _finalize_requested_cancellation(run):
+    if run is None or not verification_cancellation_requested(run):
+        return False
+
+    current = VerificationRun.objects.filter(pk=run.pk).first()
+    if current is None or current.status == VerificationRun.Status.CANCELLED:
+        return True
+    if current.status in {
+        VerificationRun.Status.PENDING,
+        VerificationRun.Status.RUNNING,
+    }:
+        try:
+            cancel_verification_run(current)
+        except InvalidVerificationRunTransition:
+            pass
+        return True
+    return False
+
+
 @verification_telemetry_scope()
 @llm_provider_scope()
-def execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=None):
+def execute_core_text_pipeline(
+    raw_text,
+    claim_id,
+    triggered_by_id=None,
+    verification_run_id=None,
+):
     """The shared brain for both Snippets and pure Text claims."""
 
     # --- 1. SECOND CHANCE TEXT DEDUPLICATION ---
 
     pipeline_started_at = time.perf_counter()
 
-    # Missing claims retain the existing runtime path without a lifecycle record.
+    # API-created runs let the extension cancel even before Celery starts.
+    # Direct task/test invocation still falls back to creating a run here.
     run_claim = Claim.objects.filter(id=claim_id).first()
-    run = None
-    if run_claim is not None:
-        run = create_verification_run(
-            run_claim, triggered_by=_resolve_triggered_by(triggered_by_id)
-        )
-        run = start_verification_run(run)
-        bind_verification_run(run)
+    run = _load_or_start_verification_run(
+        claim_id,
+        triggered_by_id=triggered_by_id,
+        verification_run_id=verification_run_id,
+    )
+    if run is not None and run.status == VerificationRun.Status.CANCELLED:
+        return
+    if not _verification_checkpoint(
+        run,
+        VerificationRun.ProgressStage.UNDERSTANDING_CLAIM,
+    ):
+        return
 
     selected_verdict = None
     published_resolution = False
@@ -3125,20 +3241,30 @@ def _validate_url_worker_safety(url, claim_id, run):
 @shared_task
 @verification_telemetry_scope()
 @llm_provider_scope()
-def url_fact_check_process(url, claim_id, triggered_by_id=None):
+def url_fact_check_process(
+    url,
+    claim_id,
+    triggered_by_id=None,
+    verification_run_id=None,
+):
     pipeline_started_at = time.perf_counter()
     outcome = "completed"
 
-    # Create the lifecycle record before extraction so a provider/extraction
-    # failure remains visible to polling instead of making the Claim disappear.
+    # API-created runs let the extension cancel before extraction starts.
+    # Direct task/test invocation still falls back to creating a run here.
     run_claim = Claim.objects.filter(id=claim_id).first()
-    run = None
-    if run_claim is not None:
-        run = create_verification_run(
-            run_claim, triggered_by=_resolve_triggered_by(triggered_by_id)
-        )
-        run = start_verification_run(run)
-        bind_verification_run(run)
+    run = _load_or_start_verification_run(
+        claim_id,
+        triggered_by_id=triggered_by_id,
+        verification_run_id=verification_run_id,
+    )
+    if run is not None and run.status == VerificationRun.Status.CANCELLED:
+        return
+    if not _verification_checkpoint(
+        run,
+        VerificationRun.ProgressStage.UNDERSTANDING_CLAIM,
+    ):
+        return
 
     safe_url = _validate_url_worker_safety(url, claim_id, run)
     if safe_url is None:
