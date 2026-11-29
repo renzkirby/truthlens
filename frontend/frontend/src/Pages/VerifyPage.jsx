@@ -57,37 +57,43 @@ const VERIFY_RESULT_PRESENTATION = {
       className: "fact",
       label: "Fact",
       description: "Available evidence supports the claim.",
-      icon: "check-circle",
+      icon: "check",
+      badgeIcon: "check-circle",
    },
    FAKE: {
       className: "fake",
       label: "Fake",
       description: "Available evidence contradicts the claim.",
-      icon: "x-circle",
+      icon: "x",
+      badgeIcon: "x-circle",
    },
    MISLEADING: {
       className: "misleading",
       label: "Misleading",
       description: "Partly accurate, but important context is missing or distorted.",
       icon: "alert-triangle",
+      badgeIcon: "alert-triangle",
    },
    SATIRE: {
       className: "satire",
       label: "Satire",
       description: "Presented as satire or parody, not factual reporting.",
-      icon: "wand",
+      icon: "sparkles",
+      badgeIcon: "sparkles",
    },
    UNVERIFIED: {
       className: "unverified",
       label: "Unverified",
       description: "Evidence is not enough to confirm or refute the claim.",
       icon: "help-circle",
+      badgeIcon: "help-circle",
    },
    OUT_OF_SCOPE: {
       className: "out-of-scope",
       label: "Out of Scope",
       description: "No sufficiently verifiable public factual claim was identified.",
-      icon: "x-octagon",
+      icon: "help-circle",
+      badgeIcon: "help-circle",
    },
 };
 
@@ -283,10 +289,11 @@ const VerifyLoadingState = ({
 const VerdictBadge = ({ verdict }) => {
    const normalizedVerdict = verdict || "UNVERIFIED";
    const config = VERDICT_CONFIG[normalizedVerdict] || VERDICT_CONFIG.UNVERIFIED;
+   const presentation = getVerifyResultPresentation(normalizedVerdict);
 
    return (
       <span className={`result-badge result-badge--${normalizedVerdict.toLowerCase()}`}>
-         <Icons name={config.icon} size={15} />
+         <Icons name={presentation.badgeIcon} size={15} />
          {config.label}
       </span>
    );
@@ -752,7 +759,7 @@ const DeepfakeResult = ({ result }) => {
       <article className="result-card media-result" aria-labelledby="media-result-title">
          <header className="result-provenance result-provenance--ai">
             <span className="result-provenance-icon" aria-hidden="true">
-               <Icons name="scan-line" size={18} />
+               <Icons name="sparkles" size={18} />
             </span>
             <div>
                <h2 id="media-result-title">Automated image analysis</h2>
@@ -761,7 +768,7 @@ const DeepfakeResult = ({ result }) => {
          </header>
 
          <div className={`media-signal media-signal--${detected ? "detected" : "clear"}`}>
-            <Icons name={detected ? "alert-triangle" : "info"} size={18} aria-hidden="true" />
+            <Icons name={detected ? "alert-triangle" : "help-circle"} size={18} aria-hidden="true" />
             <strong>{detected ? "AI-generation signals detected" : "No strong AI-generation signals detected"}</strong>
          </div>
 
