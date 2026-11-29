@@ -163,20 +163,42 @@ const isStandaloneHttpUrl = (value) => {
 };
 
 const getSourceDetails = (source) => {
-   if (typeof source === "string") return { url: getSafeSourceUrl(source), title: null };
-   if (!source || typeof source !== "object") return { url: null, title: null };
-   return { url: getSafeSourceUrl(source.url), title: source.title || null };
+   const rawUrl =
+      typeof source === "string"
+         ? source
+         : source && typeof source === "object"
+           ? source.url
+           : null;
+   const url = getSafeSourceUrl(rawUrl);
+   if (!url) return { url: null, title: null, hostname: null };
+
+   let hostname = null;
+   try {
+      hostname = new URL(url).hostname.replace(/^www\./, "");
+   } catch {
+      hostname = null;
+   }
+
+   const title =
+      source && typeof source === "object" && typeof source.title === "string" && source.title.trim()
+         ? source.title.trim()
+         : hostname;
+
+   return { url, title: title || "External source", hostname };
 };
 
-const getSourceLabel = ({ url, title }) => {
-   if (title) return title;
-   if (!url) return "Source";
+const normalizeSourceItems = (sources) => {
+   const seen = new Set();
+   const normalized = [];
 
-   try {
-      return new URL(url).hostname.replace(/^www\./, "");
-   } catch {
-      return url;
+   for (const source of sources || []) {
+      const details = getSourceDetails(source);
+      if (!details.url || seen.has(details.url)) continue;
+      seen.add(details.url);
+      normalized.push(details);
    }
+
+   return normalized;
 };
 
 const VerifyLoadingState = ({
@@ -320,26 +342,56 @@ const AiConfidence = ({ value, context }) => {
    );
 };
 
-const SourceList = ({ sources, title }) => {
-   const sourceItems = (sources || []).map(getSourceDetails).filter((source) => source.url);
+const SourceList = ({
+   sources,
+   title,
+   moreUrl = null,
+   moreLabel = "full report",
+}) => {
+   const sourceItems = normalizeSourceItems(sources);
    if (!sourceItems.length) return null;
 
+   const visibleSources = sourceItems.slice(0, 3);
+   const remainingCount = sourceItems.length - visibleSources.length;
+
    return (
-      <section className="result-sources-section" aria-labelledby="verify-sources-title">
+      <section className="result-sources-section result-sources-section--compact" aria-labelledby="verify-sources-title">
          <h3 id="verify-sources-title" className="result-section-title">
             {title}
          </h3>
-         <ul className="result-sources-list">
-            {sourceItems.map((source, index) => (
-               <li key={`${source.url}-${index}`}>
-                  <a href={source.url} target="_blank" rel="noopener noreferrer" className="result-source-item">
-                     <span>{getSourceLabel(source)}</span>
-                     {source.title && <small>{source.url}</small>}
+
+         <ul className="result-sources-list result-sources-list--compact">
+            {visibleSources.map((source) => (
+               <li key={source.url}>
+                  <a
+                     href={source.url}
+                     target="_blank"
+                     rel="noopener noreferrer"
+                     className="result-source-item result-source-item--compact"
+                     title={source.url}
+                  >
+                     <span className="result-source-copy">
+                        <strong>{source.title}</strong>
+                        {source.hostname && <small> · {source.hostname}</small>}
+                     </span>
                      <Icons name="external-link" size={14} aria-hidden="true" />
                   </a>
                </li>
             ))}
          </ul>
+
+         {remainingCount > 0 && (
+            <p className="result-source-more">
+               +{remainingCount} more {remainingCount === 1 ? "source" : "sources"}
+               {moreUrl ? (
+                  <>
+                     {" "}in <Link to={moreUrl}>{moreLabel}</Link>.
+                  </>
+               ) : (
+                  " available."
+               )}
+            </p>
+         )}
       </section>
    );
 };
@@ -492,7 +544,20 @@ const ResultCard = ({ result }) => {
             <AiConfidence value={result.confidence_score} context={result.score_context} />
          )}
 
-         {!isOutOfScope && <SourceList sources={sources} title={isOfficial ? "Published sources" : "Sources"} />}
+         {!isOutOfScope && (
+            <SourceList
+               sources={sources}
+               title={isOfficial ? "Published sources" : "Sources"}
+               moreUrl={
+                  isOfficial && officialRoute
+                     ? officialRoute
+                     : result.id
+                       ? `/analysis/${encodeURIComponent(result.id)}`
+                       : null
+               }
+               moreLabel={isOfficial ? "full fact-check" : "full report"}
+            />
+         )}
 
          {isOutOfScope && (
             <section className="result-context-guidance" aria-labelledby="verify-out-of-scope-guidance-title">
