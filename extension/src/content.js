@@ -193,10 +193,12 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
    }
 
    if (request.type === "DISPLAY_DEEPFAKE_RESULT") {
-      import("./modules/ui.jsx").then(({ displayDeepfakeResultCard, removeLoadingCard }) => {
-         removeLoadingCard();
-         setTimeout(() => displayDeepfakeResultCard(request.data), 100);
-      });
+      import("./modules/ui.jsx").then(
+         async ({ displayDeepfakeResultCard, removeLoadingCard }) => {
+            await removeLoadingCard({ waitForRemoval: true });
+            displayDeepfakeResultCard(request.data);
+         },
+      );
       sendResponse({ success: true });
    }
 
@@ -222,9 +224,9 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
    }
 
    if (request.type === "DISPLAY_URL_RESULT" || request.type === "DISPLAY_TEXT_RESULT") {
-      import("./modules/ui.jsx").then(({ displayResultCard, removeLoadingCard }) => {
-         removeLoadingCard();
-         setTimeout(() => displayResultCard(request.data), 2000);
+      import("./modules/ui.jsx").then(async ({ displayResultCard, removeLoadingCard }) => {
+         await removeLoadingCard({ waitForRemoval: true });
+         displayResultCard(request.data);
       });
       sendResponse({ success: true });
    }
@@ -244,13 +246,13 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
    }
 
    if (request.type === "DISPLAY_SNIPPET_RESULT" || request.type === "DISPLAY_IMAGE_RESULT") {
-      import("./modules/ui.jsx").then(({ displayResultCard, removeLoadingCard, successCard }) => {
-         setTimeout(() => {
-            removeLoadingCard();
-         }, 2000);
-         successCard("Analysis complete!");
-         displayResultCard(request.data);
-      });
+      import("./modules/ui.jsx").then(
+         async ({ displayResultCard, removeLoadingCard, successCard }) => {
+            await removeLoadingCard({ waitForRemoval: true });
+            successCard("Analysis complete!");
+            displayResultCard(request.data);
+         },
+      );
       sendResponse({ success: true });
    }
 
