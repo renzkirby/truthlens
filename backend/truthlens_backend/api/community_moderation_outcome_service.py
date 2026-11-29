@@ -34,7 +34,10 @@ def get_community_moderation_outcome(*, actor, decision_id):
     role = None
     report_log = None
     from .community_safety_reconsideration_service import _is_decision_owner
-    if _is_decision_owner(decision, actor):
+    is_current_owner = _is_decision_owner(decision, actor)
+    from .partner_safety_notice_service import is_historical_partner_notice_recipient
+    historical_recipient = is_historical_partner_notice_recipient(decision=decision, actor=actor)
+    if is_current_owner or historical_recipient:
         role = "AUTHOR"
     else:
         report_log = (
@@ -95,6 +98,10 @@ def get_community_moderation_outcome(*, actor, decision_id):
         ),
     }
 
+    if historical_recipient and not is_current_owner:
+        # Historical recipients retain the original notice only, not later
+        # institutional case information or current reconsideration authority.
+        payload["reconsideration"] = None
     if role == "AUTHOR":
         payload["content"] = {
             "thread_id": str(decision.thread_id_snapshot) if decision.thread_id_snapshot else None,
@@ -105,7 +112,7 @@ def get_community_moderation_outcome(*, actor, decision_id):
             "owner_username": decision.owner_username_snapshot,
             **({"organization_id": str(decision.content_organization_id), "organization_name": decision.owner_organization_name_snapshot} if decision.content_organization_id else {}),
         }
-        if reconsideration:
+        if reconsideration and is_current_owner:
             payload["reconsideration"]["request_statement"] = (
                 reconsideration.request_statement
             )
@@ -114,10 +121,13 @@ def get_community_moderation_outcome(*, actor, decision_id):
             can_request_reconsideration,
         )
 
-        payload["can_request_reconsideration"] = can_request_reconsideration(
+        payload["can_request_reconsideration"] = is_current_owner and can_request_reconsideration(
             decision=decision,
             actor=actor,
         )
+        if decision.target_type == "PARTNER_POST":
+            payload["institutional_notice"] = True
+            payload["historical_notice_only"] = not is_current_owner
         enforcement = getattr(decision, "account_enforcement", None)
         payload["account_enforcement"] = (
             serialize_enforcement(enforcement, actor=actor)

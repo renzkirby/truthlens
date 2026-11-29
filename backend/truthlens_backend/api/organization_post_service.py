@@ -11,6 +11,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .community_access_permissions import ensure_can_start_community_contribution
+from .organization_post_audit_service import record_partner_post_action
 from .models import Organization, OrganizationMembership, OrganizationPost
 from .organization_public_presence_service import PUBLIC_PARTNER_ELIGIBILITY, is_public_partner_eligible
 from .organization_service import PartnerCapability, get_membership_capabilities
@@ -146,6 +147,7 @@ def create_draft(*, organization_id, actor, content_type, changes):
     _apply_changes(post, changes)
     _validate_content(post)
     post.save()
+    record_partner_post_action(post=post, actor=actor, action="DRAFT_CREATED")
     return post
 
 
@@ -158,6 +160,7 @@ def update_draft(*, organization_id, post_id, actor, expected_revision, changes)
     post.revision += 1
     _validate_content(post)
     post.save()
+    record_partner_post_action(post=post, actor=actor, action="DRAFT_SAVED")
     return post
 
 
@@ -177,6 +180,7 @@ def publish_draft(*, organization_id, post_id, actor, expected_revision, rights_
         post.rights_confirmed_by = actor
     _validate_content(post, publishing=True, rights_confirmed=rights_confirmed)
     post.save()
+    record_partner_post_action(post=post, actor=actor, action="PUBLISHED")
     return post
 
 
@@ -189,6 +193,7 @@ def discard_draft(*, organization_id, post_id, actor, expected_revision):
     if post.created_by_id != actor.pk and PartnerCapability.MANAGE_ORGANIZATION_POSTS not in capabilities:
         raise OrganizationPostAuthorizationError("Only the creator or an organization administrator can delete this draft.")
     image_key = post.image_object_key
+    record_partner_post_action(post=post, actor=actor, action="DRAFT_DISCARDED")
     post.delete()
     if image_key:
         from .organization_post_media_service import schedule_image_cleanup
@@ -246,6 +251,7 @@ def edit_publication(*, organization_id, post_id, actor, expected_revision, chan
     post.revision += 1
     _validate_content(post, publishing=True, rights_confirmed=rights_confirmed)
     post.save()
+    record_partner_post_action(post=post, actor=actor, action="EDITED")
     return post
 
 
@@ -262,4 +268,5 @@ def withdraw_publication(*, organization_id, post_id, actor, expected_revision):
     post.updated_by = actor
     post.revision += 1
     post.save()
+    record_partner_post_action(post=post, actor=actor, action="WITHDRAWN")
     return post

@@ -3661,6 +3661,7 @@ class AccountabilityEvent(models.Model):
             "ORGANIZATION_LOGO_REMOVED",
             "Organization Logo Removed",
         )
+        PARTNER_POST_CHANGED = "PARTNER_POST_CHANGED", "Partner Publication Changed"
         SAFETY_CASE_CLAIMED = "SAFETY_CASE_CLAIMED", "Safety Case Claimed"
         SAFETY_CASE_RELEASED = "SAFETY_CASE_RELEASED", "Safety Case Released"
         SAFETY_CASE_ESCALATED = "SAFETY_CASE_ESCALATED", "Safety Case Escalated"
@@ -3800,6 +3801,7 @@ class AccountabilityEvent(models.Model):
         CLAIM = "CLAIM", "Claim"
         MODERATION_CASE = "MODERATION_CASE", "Moderation Case"
         THREAD = "THREAD", "Thread"
+        PARTNER_POST = "PARTNER_POST", "Partner Publication"
         USER_ACCOUNT = "USER_ACCOUNT", "User Account"
         PLATFORM_STAFF_INVITATION = (
             "PLATFORM_STAFF_INVITATION",
@@ -7463,3 +7465,35 @@ class OrganizationPostComment(models.Model):
 
     def __str__(self):
         return f"Organization post comment {self.pk}"
+
+
+class PartnerSafetyNotice(models.Model):
+    """Decision-time institutional audience and retryable delivery, not a new Safety decision."""
+
+    class Phase(models.TextChoices):
+        REMOVAL = "REMOVAL", "Removal"
+        REVIEW = "REVIEW", "Reconsideration outcome"
+
+    class DeliveryStatus(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        SENT = "SENT", "Sent"
+        FAILED = "FAILED", "Failed"
+        UNAVAILABLE = "UNAVAILABLE", "Unavailable"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    decision = models.ForeignKey("CommunitySafetyDecision", on_delete=models.PROTECT, related_name="partner_notices")
+    phase = models.CharField(max_length=16, choices=Phase.choices)
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="partner_safety_notices")
+    recipient_id_snapshot = models.CharField(max_length=255, blank=True, default="")
+    fallback_contact = models.EmailField(max_length=254, blank=True, default="")
+    status = models.CharField(max_length=16, choices=DeliveryStatus.choices, default=DeliveryStatus.PENDING)
+    attempts = models.PositiveIntegerField(default=0)
+    last_attempt_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["decision", "phase", "recipient_id_snapshot"], name="partner_safety_notice_audience"),
+            models.CheckConstraint(condition=(Q(recipient_id_snapshot="", recipient__isnull=True) | (~Q(recipient_id_snapshot="") & Q(fallback_contact=""))), name="partner_safety_notice_shape_ck"),
+        ]

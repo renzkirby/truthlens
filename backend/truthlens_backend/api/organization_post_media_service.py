@@ -16,7 +16,8 @@ from django.utils import timezone
 from PIL import Image, ImageOps, UnidentifiedImageError
 from supabase import create_client
 
-from .models import OrganizationPost
+from .models import OrganizationPost, ModerationCase
+from .organization_post_audit_service import record_partner_post_action
 from .organization_post_service import (
     OrganizationPostConflict, OrganizationPostAuthorizationError,
     _lock_scope, _locked_draft, _locked_published, _require_publication_manager,
@@ -184,6 +185,7 @@ def replace_post_image(*, organization_id, post_id, actor, expected_revision, up
                 post.edited_after_publication_at = timezone.now()
             post.full_clean()
             post.save()
+            record_partner_post_action(post=post, actor=actor, action="IMAGE_REPLACED")
             if old and _valid_key(post, old):
                 schedule_image_cleanup(old, backend)
         return post
@@ -210,6 +212,7 @@ def remove_post_image(*, organization_id, post_id, actor, expected_revision, sto
         post.edited_after_publication_at = timezone.now()
     post.full_clean()
     post.save()
+    record_partner_post_action(post=post, actor=actor, action="IMAGE_REMOVED")
     if _valid_key(post, old):
         schedule_image_cleanup(old, storage)
     return post
@@ -237,3 +240,32 @@ def read_draft_post_image(*, organization_id, post_id, actor, storage=None):
     if not post or not post.image_object_key or not _valid_key(post, post.image_object_key):
         raise OrganizationPostConflict("Image is unavailable.")
     return (storage or PrivatePostImageStorage()).download(post.image_object_key)
+
+
+def read_safety_post_image(*, case_id, actor, storage=None):
+    """Review current media only for an active, authorized Safety case.
+
+    No historical image is claimed to be a snapshot. Resolved cases retain the
+    authoritative text excerpt and audit records; the old object may have been
+    replaced after resolution.
+    """
+    from .platform_identity_service import can_review_platform_safety
+    from .moderation_service import ACTIVE_CASE_STATUSES
+    if not can_review_platform_safety(actor):
+        raise OrganizationPostAuthorizationError("Platform Safety authority is required.")
+    cases = ModerationCase.objects.filter(
+        pk=case_id, case_type=ModerationCase.CaseType.SAFETY,
+        safety_target_type__in=["PARTNER_POST", "PARTNER_COMMENT"],
+        status__in=ACTIVE_CASE_STATUSES,
+        organization_post__published_at__isnull=False,
+    )
+    case = cases.select_related("organization_post").first()
+    if case is None:
+        raise OrganizationPostConflict("Image is unavailable.")
+    post = case.organization_post
+    if not post.image_object_key or not _valid_key(post, post.image_object_key):
+        raise OrganizationPostConflict("Image is unavailable.")
+    data = (storage or PrivatePostImageStorage()).download(post.image_object_key)
+    if not cases.filter(organization_post__image_object_key=post.image_object_key).exists():
+        raise OrganizationPostConflict("Image is unavailable.")
+    return data

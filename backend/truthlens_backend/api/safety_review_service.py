@@ -66,6 +66,10 @@ def get_safety_case_queryset(*, include_events=False):
             "thread",
             "thread__author",
             "thread__claim",
+            "organization_post",
+            "organization_post__organization",
+            "organization_post_comment",
+            "organization_post_comment__commenter",
             "thread_comment",
             "thread_comment__commenter",
             "evidence_submission",
@@ -80,6 +84,11 @@ def get_safety_case_queryset(*, include_events=False):
         .prefetch_related(
             Prefetch(
                 "thread__community_reports",
+                queryset=unresolved_reports,
+                to_attr="unresolved_safety_reports",
+            ),
+            Prefetch(
+                "organization_post__community_reports",
                 queryset=unresolved_reports,
                 to_attr="unresolved_safety_reports",
             ),
@@ -382,6 +391,9 @@ def perform_safety_case_action(
             notes=notes,
             context=context,
         )
+        if decision and decision.target_type == "PARTNER_POST" and action == "REMOVE":
+            from .partner_safety_notice_service import persist_partner_safety_notices
+            persist_partner_safety_notices(decision=decision, phase="REMOVAL")
         return result
 
 

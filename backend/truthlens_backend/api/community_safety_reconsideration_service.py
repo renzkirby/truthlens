@@ -390,6 +390,10 @@ def resolve_reconsideration(*, case, actor, outcome, resolution_rationale):
         },
     )
 
+    if decision.target_type == "PARTNER_POST":
+        from .partner_safety_notice_service import persist_partner_safety_notices
+        persist_partner_safety_notices(decision=decision, phase="REVIEW")
+
     confirmed_reporter_ids = set(
         CommunityReportOutcome.objects.filter(
             safety_decision=decision,

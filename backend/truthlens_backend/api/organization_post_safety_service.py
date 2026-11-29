@@ -34,9 +34,7 @@ def ensure_partner_target_editable(*, post, comment=None):
         status__in=ACTIVE_CASE_STATUSES,
         organization_post=post,
     )
-    if comment is None:
-        queryset = queryset.filter(safety_target_type="PARTNER_POST")
-    else:
+    if comment is not None:
         queryset = queryset.filter(safety_target_type="PARTNER_COMMENT", organization_post_comment=comment)
     if queryset.exists():
         raise OrganizationPostConflict("This content is under Safety review and cannot be edited.")
@@ -96,7 +94,8 @@ def report_partner_content(*, organization_id, post_id, actor, reason, notes=Non
         affiliated = OrganizationMembership.objects.filter(
             organization=organization, user=current_actor, status=OrganizationMembership.Status.ACTIVE,
         ).exists()
-        responsible = actor.pk in {post.created_by_id, post.updated_by_id, post.published_by_id}
+        from .organization_post_audit_service import was_partner_post_actor
+        responsible = actor.pk in {post.created_by_id, post.updated_by_id, post.published_by_id} or was_partner_post_actor(post=post, user=current_actor)
         reputation_eligible = not (affiliated or responsible)
     notes = _report_details(reason, notes)
     if CommunityReport.objects.filter(
