@@ -5,7 +5,7 @@ import Icons from "../components/Icons.jsx";
 import { useAuth } from "../hooks/useAuth";
 import { resolveApiEndpoint } from "../utils/api";
 import { userFacingErrorMessage } from "../utils/userFacingError";
-import { accountDecisionHref, communityAccessLabel, communityActionSubject, policyHref } from "../utils/communityGovernanceNavigation";
+import { accountDecisionHref, communityAccessLabel, communityActionSubject, communityReviewLabel, policyHref } from "../utils/communityGovernanceNavigation";
 import "./CommunityStandingPage.css";
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
@@ -31,12 +31,6 @@ function accessDescription(access) {
       return "You can still read Community content, use Verify, and report unsafe content. You cannot create or edit Community content while the restriction is active. There is no automatic end date.";
    }
    return "You can participate in the Community normally.";
-}
-
-function reviewSummary(review) {
-   if (!review) return null;
-   if (review.outcome_label) return review.outcome_label;
-   return review.status_label || "Review requested";
 }
 
 function CommunityStandingPage() {
@@ -67,7 +61,7 @@ function CommunityStandingPage() {
    if (error || (standing && !communityAccessLabel(standing.access))) {
       return (
          <main className="community-standing-page">
-            <section className="community-standing-state">
+            <section className="community-standing-state" role="alert">
                <h1>Community Standing unavailable</h1>
                <p>
                   {error ? userFacingErrorMessage(error, {
@@ -197,7 +191,7 @@ function CommunityStandingPage() {
                ) : (
                   <div className="community-standing-action-list">
                      {history.map((item) => {
-                        const reviewText = reviewSummary(item.review);
+                        const reviewText = communityReviewLabel(item.review, item.action);
                         return (
                            <article key={item.id} className="community-standing-action">
                               <div className="community-standing-action-heading">
