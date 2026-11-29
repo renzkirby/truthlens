@@ -1,0 +1,153 @@
+{
+  "terms": {
+    "title": "Terms of Use",
+    "version": "1.0",
+    "effective_date": null,
+    "action": "AGREED",
+    "sections": [
+      {
+        "id": "section-1",
+        "title": "About these Terms",
+        "body": "TruthLens is an AI-assisted verification and collaborative fact-checking platform developed as an academic capstone project by students of Cavite State University – Bacoor City Campus. These Terms cover the website, browser extension, Community, Verification Workspace and related services. Our Privacy Policy explains information processing. Community Guidelines and Partner Guidelines apply to the relevant activities."
+      },
+      {
+        "id": "section-2",
+        "title": "Eligibility and accounts",
+        "body": "Use TruthLens only when you are legally eligible to do so and authorized to access the relevant features. Provide accurate registration information, protect your credentials and do not impersonate people or organizations. A username need not be your legal name. Professional and administrative access requires separate authorization. The service's final age and audience requirements remain subject to review before adoption of these Terms."
+      },
+      {
+        "id": "section-3",
+        "title": "Verification and its limitations",
+        "body": "TruthLens uses automated analysis, information retrieval, published fact-checks and collaborative verification. AI findings may be inaccurate, incomplete, outdated or inconclusive. Confidence indicators represent system assessments, not independently established probabilities of truth. Examine the evidence and context before relying on or sharing results. AI assessments, community contributions, professional adjudication and institutional publications are distinct. Community moderation does not determine factual truth. Image authenticity and URL safety assessments are not guarantees. Do not rely solely on automated findings for decisions that significantly affect another person's rights, reputation, employment, health or safety. TruthLens is not a substitute for qualified professional advice."
+      },
+      {
+        "id": "section-4",
+        "title": "Verification submissions",
+        "body": "Submit material only when you have a lawful basis and necessary rights to do so. Remove unnecessary personal information, passwords, authentication credentials, confidential communications, identification numbers, financial information and private medical records. Public-interest verification involving identifiable people still requires lawful and proportionate processing. External providers may process submissions as described in the Privacy Policy. Existing matching and reuse features may associate checks of similar claims with shared verification records. Be aware of the information visibility described in the Privacy Policy before submitting."
+      },
+      {
+        "id": "section-5",
+        "title": "Community participation",
+        "body": "Follow the Community Guidelines. Do not harass, threaten, discriminate, impersonate, unlawfully disclose information, fabricate evidence, manipulate reputation or coordinate abusive reporting. Good-faith disagreement is permitted subject to applicable policies. Contributions represent their contributors and are not automatically endorsed by TruthLens or its partners."
+      },
+      {
+        "id": "section-6",
+        "title": "Moderation and account standing",
+        "body": "Authorized reviewers may review reports, remove violating content, issue warnings and impose Community restrictions under the Community Guidelines. Review and reconsideration procedures remain available where applicable. Trust Score and contribution indicators support platform activities and do not establish a person's general character or credibility outside TruthLens."
+      },
+      {
+        "id": "section-7",
+        "title": "Partner organizations",
+        "body": "Authorized representatives must follow Partner Guidelines and applicable arrangements, act within their assigned authority and respect professional standards. Partner organizations are responsible for their professional judgments and authorized publications; TruthLens remains responsible for its own operations. Do not misrepresent affiliation or endorsement."
+      },
+      {
+        "id": "section-8",
+        "title": "Content ownership and intellectual property",
+        "body": "You retain rights you hold in submitted content. You permit processing, storage, reproduction and display only as reasonably necessary for disclosed service purposes, authorized verification, applicable accountability and legal obligations. This does not transfer ownership, waive privacy rights or authorize unrelated processing. Respect third-party rights and lawful copyright exceptions. Rights holders may contact TruthLens regarding alleged infringement."
+      },
+      {
+        "id": "section-9",
+        "title": "Security and acceptable use",
+        "body": "Do not access systems or information without authorization, introduce malicious software, exploit vulnerabilities, evade security safeguards or rate limits, unlawfully collect personal information, manipulate verification workflows or use the service for harmful profiling or unlawful surveillance. Report suspected vulnerabilities using the contact below."
+      },
+      {
+        "id": "section-10",
+        "title": "Third-party services and availability",
+        "body": "External providers and linked websites may have their own policies. Links do not establish endorsement or guarantee accuracy. TruthLens remains responsible for its provider selection and processing as required by law. Availability and results may be affected by maintenance, network conditions, provider limits and evidence quality. Features may change for legitimate operational, security or legal reasons, with appropriate notice."
+      },
+      {
+        "id": "section-11",
+        "title": "Ending use and legal rights",
+        "body": "You may stop using TruthLens or uninstall the extension. This does not automatically erase server-held information. Cancelling verification is not a deletion request. Requests regarding accounts and personal information may be sent to the contact below. Nothing in these Terms removes rights, remedies or liabilities that cannot lawfully be excluded. Applicable Philippine law governs these Terms without prejudice to mandatory rights under other applicable law."
+      },
+      {
+        "id": "section-12",
+        "title": "Changes to these Terms",
+        "body": "Material contractual changes will be communicated appropriately and renewed acceptance requested where required. Historical governance decisions retain their applicable policy version."
+      },
+      {
+        "id": "section-13",
+        "title": "Contact Us",
+        "body": "For questions, feedback, intellectual property or security concerns, contact the TruthLens team at truthlens.dev@gmail.com. Website: https://truthlens.social."
+      }
+    ]
+  },
+  "privacy": {
+    "title": "Privacy Policy",
+    "version": "1.0",
+    "effective_date": null,
+    "action": "ACKNOWLEDGED",
+    "sections": [
+      {
+        "id": "section-1",
+        "title": "About TruthLens",
+        "body": "TruthLens was developed as an academic capstone project by students of Cavite State University – Bacoor City Campus. This notice describes information processing across the website, browser extension, Community and Verification Workspace. The Data Privacy Act of 2012 and applicable requirements govern personal information processing. This draft does not establish the university as the service's legal operator; the responsible controller, privacy representative and authorized contact details remain subject to confirmation."
+      },
+      {
+        "id": "section-2",
+        "title": "Information we process",
+        "body": "Account information includes username, email, password hash, authentication and verification records, and account dates. Optional profile information includes biography, avatar and applicable affiliations. Google sign-in provides information needed for authentication.\n\nVerification submissions may include text, URLs, cropped screenshots, images, document names and extracted text. Verification may generate findings, confidence indicators, summaries, reasoning, sources, fingerprints and embeddings. Account activity includes checks, timestamps, saved claims and preferences.\n\nCommunity and professional activities may include discussions, comments, evidence, votes, follows, reports, reputation, restrictions, reviews, memberships, invitations, investigation and publication records. Technical information may include request information, processing stages, errors, provider usage and limited fact-check interaction events."
+      },
+      {
+        "id": "section-3",
+        "title": "Why information is processed",
+        "body": "Processing supports requested verification and authentication, account and community features, evidence retrieval and knowledge reuse, professional verification, notices, service security, reliability and applicable legal obligations. Publicly available information may be retrieved when relevant to verification; public availability does not remove privacy protections.\n\nAppropriate lawful grounds depend on the purpose and circumstances. Acknowledgment of this notice is not blanket consent. Sensitive personal information requires an applicable separate legal ground. Final purpose-specific lawful basis assessments remain outstanding."
+      },
+      {
+        "id": "section-4",
+        "title": "Browser extension and device storage",
+        "body": "The extension supports user-requested verification of text, URLs, screenshots, images and supported documents. The snipping feature captures a visible tab and transmits the selected cropped image when confirmed. Authentication state may synchronize with authorized TruthLens web pages. Local storage, session storage and Chrome extension storage maintain authentication, preferences and guest records.\n\nGuest records may currently be associated with a registered account automatically after sign-in. Limited publication interactions may be recorded. Clearing local storage, signing out or uninstalling does not necessarily remove server-held information. Avoid submitting credentials, private communications or unnecessary personal information."
+      },
+      {
+        "id": "section-5",
+        "title": "AI and reputation",
+        "body": "Automated systems may extract text, retrieve evidence, match claims and generate assessments. Results may be inaccurate or inconclusive. Trust Score is calculated from relevant community activities and recorded outcomes, may be visible to other users, and supports community and evidence-related workflows. It is not a judgment of credibility outside TruthLens. Professional factual adjudication and human moderation are distinct from automated findings. Concerns about inaccurate records or applicable processing consequences may be sent to the contact below."
+      },
+      {
+        "id": "section-6",
+        "title": "Verification visibility and sharing",
+        "body": "Current verification history, claim records and analyses are not uniformly private. Claimable records may be available to other signed-in members; certain claim details and results may be accessible by claim identifier. Uploaded verification images use public-style storage URLs, whose actual access depends on storage configuration. Matching and reuse can associate multiple checks with a shared record. Do not submit confidential material. Community discussions, evidence and selected profile information may be visible to other members; authorized partners may access relevant investigations. Private-by-default history, private media storage and more granular sharing controls remain proposed improvements, not existing guarantees."
+      },
+      {
+        "id": "section-7",
+        "title": "External services and recipients",
+        "body": "Depending on feature and configuration, supported integrations include Supabase for database and media storage; Google Gemini, Groq and Cloudflare Workers AI for AI analysis; Google Cloud Vision for OCR (local EasyOCR may also be used); Google Fact Check Tools for published fact-check retrieval; Google Safe Browsing for URL safety; Tavily for search and extraction; Sightengine for image assessment; Google OAuth for optional sign-in; and hosting and transactional email infrastructure. Redis and Celery support background processing and caching.\n\nProviders may receive relevant submitted material, extracted content, URLs or evidence as needed for the selected feature. Actual processing arrangements, data-use restrictions, retention, regions and billing tiers must be confirmed before adoption. Some providers may impose additional restrictions on personal information and eligibility. Partner organizations conducting independent investigations may have additional privacy responsibilities. Lawful disclosures may also be required."
+      },
+      {
+        "id": "section-8",
+        "title": "Retention and international processing",
+        "body": "Records may remain in the database, media storage, operational logs and backups after verification or account activity ends. Cancelling a verification request does not necessarily erase previous processing or stored information. Category-specific retention periods and disposal procedures are not yet approved. External providers may process information outside the Philippines; actual locations and safeguards require confirmation."
+      },
+      {
+        "id": "section-9",
+        "title": "Security",
+        "body": "TruthLens uses authentication and authorization mechanisms and other technical measures intended to protect service operations. No system guarantees absolute security. Actual deployment security, access boundaries, incident handling and provider arrangements require verification. Report security or privacy concerns using the contact below."
+      },
+      {
+        "id": "section-10",
+        "title": "Privacy rights and account closure",
+        "body": "Subject to applicable legal conditions, individuals may have rights to information, access, correction, objection, erasure or blocking, portability, withdrawal of consent where applicable, remedies and complaints. These rights are not limited to registered users. Contact the TruthLens team regarding relevant requests, including account closure. Self-service export and account deletion are not represented as existing features. A monitored request-handling procedure and justified retention exceptions must be established before policy adoption."
+      },
+      {
+        "id": "section-11",
+        "title": "Academic research",
+        "body": "Ordinary use of TruthLens is not automatic permission to participate in unrelated research. Any identifiable research use must have an appropriate lawful basis, notice and necessary authorization. Assess proposed aggregate or de-identified evaluation under applicable privacy and extension-specific requirements."
+      },
+      {
+        "id": "section-12",
+        "title": "Children's privacy and eligibility",
+        "body": "Final audience and age eligibility arrangements remain subject to applicable law and provider requirements. Do not assume the service is suitable for minors. Concerns regarding information about children may be sent to the contact below."
+      },
+      {
+        "id": "section-13",
+        "title": "Policy changes",
+        "body": "Material changes to processing should be communicated appropriately, with specific consent or authorization obtained when required. The document version and effective date are maintained below. Chrome Web Store data disclosures and Limited Use compliance must be assessed against actual processing before adoption."
+      },
+      {
+        "id": "section-14",
+        "title": "Contact Us",
+        "body": "For questions, concerns or requests regarding personal information, contact the TruthLens team at truthlens.dev@gmail.com. Website: https://truthlens.social. You may also seek guidance or submit an appropriate complaint to the National Privacy Commission of the Philippines at https://privacy.gov.ph."
+      }
+    ]
+  }
+}
