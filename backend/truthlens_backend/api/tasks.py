@@ -2312,6 +2312,12 @@ def execute_core_text_pipeline(
             # semantic/full-text Vault similarity only discovers candidates. A
             # publication becomes authoritative only after exact canonical identity
             # or strict proposition-equivalence validation.
+            if not _verification_checkpoint(
+                run,
+                VerificationRun.ProgressStage.CHECKING_FACT_CHECKS,
+            ):
+                outcome = "cancelled"
+                return
             vault_started_at = None
             vault_match = None
             related_candidate = None
@@ -3564,6 +3570,12 @@ def url_fact_check_process(
         target_claim = Claim.objects.filter(id=claim_id).first()
 
         # Human publication authority precedes automated SATIRE classification.
+        if not _verification_checkpoint(
+            run,
+            VerificationRun.ProgressStage.CHECKING_FACT_CHECKS,
+        ):
+            outcome = "cancelled"
+            return
         if _resolve_exact_published_claim(
             target_claim,
             cleaned_claim,
