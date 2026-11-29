@@ -1044,17 +1044,45 @@ export function displayDeepfakeResultCard(data) {
    });
 }
 
-export function removeLoadingCard() {
+export function removeLoadingCard({ waitForRemoval = false } = {}) {
    state.isAnalyzing = false;
    verificationLoadingState.claimId = null;
    verificationLoadingState.canCancel = false;
    verificationLoadingState.cancelRequested = false;
    verificationLoadingState.lastStep = 1;
+
    const loadingCard = document.getElementById("truthlens-loading-card");
-   if (loadingCard) {
-      loadingCard.classList.remove("show");
-      setTimeout(() => loadingCard.remove(), 300);
+   if (!loadingCard) {
+      return waitForRemoval ? Promise.resolve() : undefined;
    }
+
+   loadingCard.classList.remove("show");
+
+   const removal = new Promise((resolve) => {
+      let finished = false;
+
+      const finishRemoval = () => {
+         if (finished) return;
+         finished = true;
+         loadingCard.removeEventListener("transitionend", handleTransitionEnd);
+         if (loadingCard.isConnected) loadingCard.remove();
+         resolve();
+      };
+
+      const handleTransitionEnd = (event) => {
+         if (
+            event.target === loadingCard &&
+            (event.propertyName === "opacity" || event.propertyName === "transform")
+         ) {
+            finishRemoval();
+         }
+      };
+
+      loadingCard.addEventListener("transitionend", handleTransitionEnd);
+      setTimeout(finishRemoval, 450);
+   });
+
+   return waitForRemoval ? removal : undefined;
 }
 
 function displayNeedsContextCard(message) {
