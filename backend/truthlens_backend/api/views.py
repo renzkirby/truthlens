@@ -881,50 +881,54 @@ def claim_polling_endpoint(request, claim_id):
             status=404,
         )
 
+    latest_run = claim.verification_runs.only(
+        "status",
+        "progress_stage",
+        "cancel_requested_at",
+        "failure_code",
+        "abstention_reason",
+    ).first()
+
+    # Cancellation is authoritative over every result projection, including a
+    # late AI result or institutional/publication resolution discovered while a
+    # provider request was already in flight.
+    if latest_run is not None and latest_run.status == VerificationRun.Status.CANCELLED:
+        return JsonResponse(
+            {
+                "id": str(claim_id),
+                "verdict": "PENDING",
+                "ai_verdict": None,
+                "final_verdict": None,
+                "run_status": VerificationRun.Status.CANCELLED,
+                "claimability_status": claim.claimability_status,
+                "detail": "This analysis was cancelled.",
+            },
+            status=200,
+        )
+
+    if (
+        latest_run is not None
+        and latest_run.status in {
+            VerificationRun.Status.PENDING,
+            VerificationRun.Status.RUNNING,
+        }
+        and latest_run.cancel_requested_at is not None
+    ):
+        return JsonResponse(
+            {
+                "id": str(claim_id),
+                "verdict": "PENDING",
+                "run_status": latest_run.status,
+                "cancel_requested": True,
+                "progress": _verification_progress_payload(latest_run),
+            },
+            status=200,
+        )
+
     ai_verdict = claim.ai_verdict
     if ai_verdict is None:
         published_resolution = get_published_fact_check_resolution_for_claim(claim)
         if published_resolution is None:
-            latest_run = claim.verification_runs.only(
-                "status",
-                "progress_stage",
-                "cancel_requested_at",
-                "failure_code",
-                "abstention_reason",
-            ).first()
-            if latest_run is not None and latest_run.status == VerificationRun.Status.CANCELLED:
-                return JsonResponse(
-                    {
-                        "id": str(claim_id),
-                        "verdict": "PENDING",
-                        "ai_verdict": None,
-                        "final_verdict": None,
-                        "run_status": VerificationRun.Status.CANCELLED,
-                        "claimability_status": claim.claimability_status,
-                        "detail": "This analysis was cancelled.",
-                    },
-                    status=200,
-                )
-
-            if (
-                latest_run is not None
-                and latest_run.status in {
-                    VerificationRun.Status.PENDING,
-                    VerificationRun.Status.RUNNING,
-                }
-                and latest_run.cancel_requested_at is not None
-            ):
-                return JsonResponse(
-                    {
-                        "id": str(claim_id),
-                        "verdict": "PENDING",
-                        "run_status": latest_run.status,
-                        "cancel_requested": True,
-                        "progress": _verification_progress_payload(latest_run),
-                    },
-                    status=200,
-                )
-
             if latest_run is None:
                 return JsonResponse(
                     {
@@ -945,9 +949,7 @@ def claim_polling_endpoint(request, claim_id):
                         "id": str(claim_id),
                         "verdict": "PENDING",
                         "run_status": latest_run.status,
-                        "cancel_requested": (
-                            latest_run.cancel_requested_at is not None
-                        ),
+                        "cancel_requested": False,
                         "progress": _verification_progress_payload(latest_run),
                     },
                     status=200,
@@ -988,8 +990,6 @@ def claim_polling_endpoint(request, claim_id):
                     "failure_code": latest_run.failure_code,
                     "detail": failure_detail,
                 })
-            elif latest_run.status == VerificationRun.Status.CANCELLED:
-                terminal_payload["detail"] = "This analysis was cancelled."
             elif latest_run.status == VerificationRun.Status.ABSTAINED:
                 terminal_payload["abstention_reason"] = (
                     latest_run.abstention_reason
@@ -1022,44 +1022,6 @@ def claim_polling_endpoint(request, claim_id):
                     "Analysis finished, but no automated verdict is available."
                 )
             return JsonResponse(terminal_payload, status=200)
-
-    if ai_verdict is not None:
-        latest_run = claim.verification_runs.only(
-            "status",
-            "progress_stage",
-            "cancel_requested_at",
-        ).first()
-        if latest_run is not None and latest_run.status == VerificationRun.Status.CANCELLED:
-            return JsonResponse(
-                {
-                    "id": str(claim_id),
-                    "verdict": "PENDING",
-                    "ai_verdict": None,
-                    "final_verdict": None,
-                    "run_status": VerificationRun.Status.CANCELLED,
-                    "claimability_status": claim.claimability_status,
-                    "detail": "This analysis was cancelled.",
-                },
-                status=200,
-            )
-        if (
-            latest_run is not None
-            and latest_run.status in {
-                VerificationRun.Status.PENDING,
-                VerificationRun.Status.RUNNING,
-            }
-            and latest_run.cancel_requested_at is not None
-        ):
-            return JsonResponse(
-                {
-                    "id": str(claim_id),
-                    "verdict": "PENDING",
-                    "run_status": latest_run.status,
-                    "cancel_requested": True,
-                    "progress": _verification_progress_payload(latest_run),
-                },
-                status=200,
-            )
 
     match_result = get_match_result(claim)
     return JsonResponse(
