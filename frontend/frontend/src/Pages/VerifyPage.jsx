@@ -52,6 +52,61 @@ const isResolvedMatch = (match) => Boolean(match?.verdict && match.verdict !== "
 const hasNumericValue = (value) =>
    value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
 
+const VERIFY_RESULT_PRESENTATION = {
+   FACT: {
+      className: "fact",
+      label: "Fact",
+      description: "Available evidence supports the claim.",
+      icon: "check-circle",
+   },
+   FAKE: {
+      className: "fake",
+      label: "Fake",
+      description: "Available evidence contradicts the claim.",
+      icon: "x-circle",
+   },
+   MISLEADING: {
+      className: "misleading",
+      label: "Misleading",
+      description: "Partly accurate, but important context is missing or distorted.",
+      icon: "alert-triangle",
+   },
+   SATIRE: {
+      className: "satire",
+      label: "Satire",
+      description: "Presented as satire or parody, not factual reporting.",
+      icon: "wand",
+   },
+   UNVERIFIED: {
+      className: "unverified",
+      label: "Unverified",
+      description: "Evidence is not enough to confirm or refute the claim.",
+      icon: "help-circle",
+   },
+   OUT_OF_SCOPE: {
+      className: "out-of-scope",
+      label: "Out of Scope",
+      description: "No sufficiently verifiable public factual claim was identified.",
+      icon: "x-octagon",
+   },
+};
+
+const getVerifyResultPresentation = (verdict) =>
+   VERIFY_RESULT_PRESENTATION[verdict] || VERIFY_RESULT_PRESENTATION.UNVERIFIED;
+
+const getConfidenceLevel = (value) => {
+   const numericValue = Number(value);
+   if (!Number.isFinite(numericValue)) return "Unavailable";
+   if (numericValue >= 80) return "High";
+   if (numericValue >= 60) return "Moderate";
+   return "Low";
+};
+
+const getAiReminderText = (hasSources) =>
+   hasSources
+      ? "AI can make mistakes. Check the cited sources before relying on this result."
+      : "AI can make mistakes. Verify important information independently before relying on this result.";
+
 const KNOWN_URL_THREAT_MESSAGE =
    "This URL was flagged for a known security threat and cannot be analyzed.";
 const STANDALONE_TEXT_URL_MESSAGE =
@@ -215,17 +270,35 @@ const VerdictBadge = ({ verdict }) => {
    );
 };
 
-const AiConfidence = ({ value }) => {
-   if (!hasNumericValue(value)) return null;
-   const numericValue = Number(value);
+const AiConfidence = ({ value, context }) => {
+   if (!hasNumericValue(value)) {
+      return (
+         <section className="result-confidence-na" aria-label="AI confidence unavailable">
+            <span aria-hidden="true">
+               <Icons name="help-circle" size={17} />
+            </span>
+            <div>
+               <strong>AI confidence unavailable</strong>
+               <p>No automated confidence score is available for this result.</p>
+            </div>
+         </section>
+      );
+   }
 
+   const numericValue = Number(value);
    const boundedValue = Math.min(100, Math.max(0, numericValue));
+   const roundedValue = Math.round(boundedValue);
+   const level = getConfidenceLevel(boundedValue);
 
    return (
-      <div className="ai-confidence">
+      <section className="ai-confidence" aria-label="AI confidence">
          <div className="ai-confidence-heading">
-            <span>AI confidence</span>
-            <strong>{Math.round(boundedValue)}%</strong>
+            <span className="ai-confidence-title">
+               <Icons name="activity" size={14} aria-hidden="true" />
+               AI CONFIDENCE
+            </span>
+            <span className="ai-confidence-level">{level}</span>
+            <strong>{roundedValue}%</strong>
          </div>
          <div
             className="ai-confidence-track"
@@ -233,12 +306,17 @@ const AiConfidence = ({ value }) => {
             aria-label="AI confidence"
             aria-valuemin="0"
             aria-valuemax="100"
-            aria-valuenow={Math.round(boundedValue)}
+            aria-valuenow={roundedValue}
          >
             <span className="ai-confidence-fill" style={{ width: `${boundedValue}%` }} />
          </div>
-         <p>Model confidence in its own assessment, not human or institutional certainty.</p>
-      </div>
+         <p>
+            {context ||
+               (boundedValue < 50
+                  ? "Low confidence — human review recommended"
+                  : "High confidence based on available data")}
+         </p>
+      </section>
    );
 };
 
@@ -299,20 +377,31 @@ const ResultCard = ({ result }) => {
    const resolutionSource = result.resolution_source || (result.final_verdict ? "ADJUDICATION" : "AI");
    const isOfficial = resolutionSource === "OFFICIAL_FACT_CHECK";
    const isAdjudication = resolutionSource === "ADJUDICATION";
-   const hasCommunityDiscussion = resolutionSource === "COMMUNITY_THREAD";
    const officialFactCheck = isOfficial ? result.official_fact_check : null;
    const organization = officialFactCheck?.organization;
    const officialRoute =
       organization?.public_fact_check_available && organization?.slug && officialFactCheck?.fact_check_id
          ? `/partners/${encodeURIComponent(organization.slug)}/fact-checks/${encodeURIComponent(officialFactCheck.fact_check_id)}`
          : null;
+
    const displayedVerdict = isAdjudication
       ? result.final_verdict || result.verdict
       : isOfficial
         ? officialFactCheck?.verdict || result.verdict
-        : result.ai_verdict || result.verdict;
-   const aiVerdict = result.ai_verdict && result.ai_verdict !== displayedVerdict ? result.ai_verdict : null;
-   const summary = isOfficial ? officialFactCheck?.summary || result.summary : result.summary;
+        : result.final_verdict || result.verdict || result.ai_verdict;
+   const presentation = getVerifyResultPresentation(displayedVerdict);
+   const isOutOfScope = displayedVerdict === "OUT_OF_SCOPE";
+   const adjudicationReview =
+      result.adjudication_review && typeof result.adjudication_review === "object"
+         ? result.adjudication_review
+         : null;
+   const adjudicationOrganization = adjudicationReview?.organization;
+   const summary = isOfficial
+      ? officialFactCheck?.summary || result.summary
+      : isAdjudication
+        ? adjudicationReview?.rationale || result.summary
+        : result.summary;
+
    const sources = isOfficial
       ? officialFactCheck?.sources || []
       : result.sources?.length
@@ -320,75 +409,65 @@ const ResultCard = ({ result }) => {
         : result.source_url
           ? [result.source_url]
           : [];
-   const canDiscuss = result.verdict !== "OUT_OF_SCOPE" && Boolean(result.id);
-   const isAiOwnedResult = resolutionSource === "AI" || resolutionSource === "COMMUNITY_THREAD";
+   const hasSources = sources.length > 0;
+
+   const verdictKicker = isAdjudication
+      ? "PARTNER VERDICT"
+      : isOfficial
+        ? "PUBLISHED VERDICT"
+        : isOutOfScope
+          ? "STATUS"
+          : "VERDICT";
+   const summaryHeading = isAdjudication
+      ? "Decision rationale"
+      : isOfficial
+        ? "Published summary"
+        : isOutOfScope
+          ? "What this means"
+          : "AI summary";
+
+   const canDiscuss = !isOutOfScope && Boolean(result.id);
    const isEscalation =
-      isAiOwnedResult &&
+      !isOfficial &&
+      !isAdjudication &&
       (displayedVerdict === "UNVERIFIED" ||
          (hasNumericValue(result.confidence_score) && Number(result.confidence_score) < 50));
-   const sourceSectionTitle = isOfficial
-      ? "Published sources"
-      : resolutionSource === "AI"
-        ? "Sources considered by AI"
-        : "Available sources";
-
-   const provenance = isOfficial
-      ? {
-           icon: "shield-check",
-           title: "Published fact-check",
-           description: "An institutional publication is the authoritative conclusion shown here.",
-           className: "official",
-        }
-      : isAdjudication
-        ? {
-             icon: "users",
-             title: "Human adjudication",
-             description: "A human adjudicator determined the verdict. AI material is separated below.",
-             className: "adjudication",
-          }
-        : {
-             icon: "sparkles",
-             title: "AI-assisted assessment",
-             description:
-                "This conclusion was produced by automated analysis and should be checked against its sources.",
-             className: "ai",
-          };
 
    return (
-      <article className="result-card" aria-labelledby="result-provenance-title">
-         <header className={`result-provenance result-provenance--${provenance.className}`}>
-            <span className="result-provenance-icon" aria-hidden="true">
-               <Icons name={provenance.icon} size={18} />
+      <article className={`result-card result-card--modern result-card--${presentation.className}`}>
+         <section
+            className={`result-verdict-hero result-verdict-hero--${presentation.className}`}
+            aria-label={`${verdictKicker}: ${presentation.label}`}
+         >
+            <span className="result-verdict-icon" aria-hidden="true">
+               <Icons name={presentation.icon} size={25} />
             </span>
-            <div>
-               <h2 id="result-provenance-title">{provenance.title}</h2>
-               <p>{provenance.description}</p>
+            <div className="result-verdict-copy">
+               <span className="result-verdict-kicker">{verdictKicker}</span>
+               <strong className="result-verdict-label">{presentation.label}</strong>
+               <p className="result-verdict-description">{presentation.description}</p>
             </div>
-         </header>
+         </section>
 
-         {hasCommunityDiscussion && (
-            <div className="community-availability">
-               <Icons name="message-circle" size={16} aria-hidden="true" />
-               <div>
-                  <strong>Community discussion available</strong>
-                  <span>The discussion is separate from the AI-assisted assessment above.</span>
-               </div>
-            </div>
+         {isOfficial && officialFactCheck?.headline && (
+            <h2 className="official-headline">{officialFactCheck.headline}</h2>
          )}
 
          {isOfficial && <OrganizationIdentity organization={organization} />}
 
-         <section className="result-conclusion" aria-labelledby="result-conclusion-title">
-            <p id="result-conclusion-title" className="result-section-title">
-               {isOfficial ? "Published conclusion" : isAdjudication ? "Adjudicated conclusion" : "AI conclusion"}
-            </p>
-            <div className="result-verdict-row">
-               <VerdictBadge verdict={displayedVerdict} />
+         {isAdjudication && (
+            <div className="result-review-provenance">
+               <Icons name="shield-check" size={16} aria-hidden="true" />
+               <div>
+                  <strong>
+                     {adjudicationOrganization?.name
+                        ? `Reviewed by ${adjudicationOrganization.name}`
+                        : "Partner reviewed"}
+                  </strong>
+                  <span>A human partner review determined the verdict shown above.</span>
+               </div>
             </div>
-            {isOfficial && officialFactCheck?.headline && (
-               <h3 className="official-headline">{officialFactCheck.headline}</h3>
-            )}
-         </section>
+         )}
 
          {result.is_ai_generated && (
             <div className="result-signal-note">
@@ -397,100 +476,127 @@ const ResultCard = ({ result }) => {
             </div>
          )}
 
-         {isOfficial ? (
-            summary && (
-               <section className="result-summary-box" aria-labelledby="published-summary-title">
-                  <h3 id="published-summary-title" className="result-section-title">
-                     Published summary
-                  </h3>
-                  <p className="result-summary-text">{summary}</p>
-               </section>
-            )
-         ) : isAdjudication ? (
-            (summary || hasNumericValue(result.confidence_score) || result.score_context) && (
-               <section className="ai-context" aria-labelledby="ai-context-title">
-                  <div className="ai-context-heading">
-                     <Icons name="sparkles" size={16} aria-hidden="true" />
-                     <h3 id="ai-context-title">AI analysis context</h3>
+         <section className="result-summary-box result-summary-box--modern" aria-labelledby="result-summary-title">
+            <h3 id="result-summary-title" className="result-section-title">
+               {summaryHeading}
+            </h3>
+            <p className="result-summary-text">
+               {summary ||
+                  (isAdjudication
+                     ? "This claim was reviewed by a TruthLens partner organization."
+                     : "No summary is available for this result.")}
+            </p>
+         </section>
+
+         {!isOfficial && !isAdjudication && !isOutOfScope && (
+            <AiConfidence value={result.confidence_score} context={result.score_context} />
+         )}
+
+         {!isOutOfScope && <SourceList sources={sources} title={isOfficial ? "Published sources" : "Sources"} />}
+
+         {isOutOfScope && (
+            <section className="result-context-guidance" aria-labelledby="verify-out-of-scope-guidance-title">
+               <h3 id="verify-out-of-scope-guidance-title">What to submit instead</h3>
+               <p>
+                  Submit a specific factual claim about a real person, organization, event, date, place, amount,
+                  action, or statement that can be checked against evidence.
+               </p>
+            </section>
+         )}
+
+         {!isOfficial && !isAdjudication && !isOutOfScope && (
+            <aside className="result-ai-reminder" aria-label="AI result reminder">
+               <span aria-hidden="true">i</span>
+               <p>{getAiReminderText(hasSources)}</p>
+            </aside>
+         )}
+
+         {(result.source_type || (isAdjudication && adjudicationOrganization?.name)) && !isOutOfScope && (
+            <div className="result-source-meta" aria-label="Result provenance">
+               {isAdjudication && adjudicationOrganization?.name ? (
+                  <div>
+                     <strong>Reviewed by</strong>
+                     <span>{adjudicationOrganization.name}</span>
                   </div>
-                  {summary && <p className="result-summary-text">{summary}</p>}
-                  {aiVerdict && (
-                     <p className="ai-context-verdict">
-                        AI assessment: <VerdictBadge verdict={aiVerdict} />
-                     </p>
-                  )}
-                  <AiConfidence value={result.confidence_score} />
-                  {result.score_context && (
-                     <p className="result-score-context">
-                        <strong>AI assessment context:</strong> {result.score_context}
-                     </p>
-                  )}
-               </section>
-            )
-         ) : (
-            <>
-               {summary && (
-                  <section className="result-summary-box" aria-labelledby="ai-summary-title">
-                     <h3 id="ai-summary-title" className="result-section-title">
-                        AI analysis summary
-                     </h3>
-                     <p className="result-summary-text">{summary}</p>
-                  </section>
+               ) : (
+                  <div>
+                     <strong>Source type</strong>
+                     <span>{result.source_type}</span>
+                  </div>
                )}
-               <AiConfidence value={result.confidence_score} />
-            </>
+            </div>
          )}
 
-         {result.score_context && !isOfficial && !isAdjudication && (
-            <p className="result-score-context">
-               <strong>AI assessment context:</strong> {result.score_context}
-            </p>
+         {!isOutOfScope && (
+            <div className="result-action-buttons result-action-buttons--modern">
+               {isOfficial && officialRoute ? (
+                  <>
+                     <Link to={officialRoute} className="result-action result-action--primary">
+                        Read full fact-check
+                        <Icons name="external-link" size={15} aria-hidden="true" />
+                     </Link>
+                     {result.id && (
+                        <Link to={`/analysis/${encodeURIComponent(result.id)}`} className="result-action result-action--secondary">
+                           View AI analysis
+                           <Icons name="arrow-right" size={15} aria-hidden="true" />
+                        </Link>
+                     )}
+                  </>
+               ) : displayedVerdict === "UNVERIFIED" ? (
+                  <>
+                     {result.thread_id ? (
+                        <Link
+                           to={`/thread/detail/${encodeURIComponent(result.thread_id)}`}
+                           className="result-action result-action--primary"
+                        >
+                           <Icons name="users" size={15} aria-hidden="true" />
+                           View community discussion
+                        </Link>
+                     ) : canDiscuss ? (
+                        <Link
+                           to={`/thread/create?claim_id=${encodeURIComponent(result.id)}`}
+                           className="result-action result-action--primary"
+                        >
+                           <Icons name="users" size={15} aria-hidden="true" />
+                           Ask the community
+                        </Link>
+                     ) : null}
+                     {result.id && (
+                        <Link to={`/analysis/${encodeURIComponent(result.id)}`} className="result-action result-action--secondary">
+                           View full report
+                           <Icons name="external-link" size={15} aria-hidden="true" />
+                        </Link>
+                     )}
+                  </>
+               ) : (
+                  <>
+                     {result.id && (
+                        <Link to={`/analysis/${encodeURIComponent(result.id)}`} className="result-action result-action--primary">
+                           <Icons name="search" size={15} aria-hidden="true" />
+                           View full report
+                        </Link>
+                     )}
+                     {result.thread_id ? (
+                        <Link
+                           to={`/thread/detail/${encodeURIComponent(result.thread_id)}`}
+                           className="result-action result-action--secondary"
+                        >
+                           View community discussion
+                           <Icons name="external-link" size={15} aria-hidden="true" />
+                        </Link>
+                     ) : canDiscuss ? (
+                        <Link
+                           to={`/thread/create?claim_id=${encodeURIComponent(result.id)}`}
+                           className="result-action result-action--secondary"
+                        >
+                           <Icons name={isEscalation ? "flag" : "users"} size={15} aria-hidden="true" />
+                           {isEscalation ? "Ask the community" : "Start a community discussion"}
+                        </Link>
+                     ) : null}
+                  </>
+               )}
+            </div>
          )}
-
-         <SourceList sources={sources} title={sourceSectionTitle} />
-
-         {result.source_type && (
-            <p className="result-source-type">
-               <Icons name="info" size={14} aria-hidden="true" />
-               Input or source type: {result.source_type}
-            </p>
-         )}
-
-         <div className="result-action-buttons">
-            {officialRoute && (
-               <Link to={officialRoute} className="result-action result-action--primary">
-                  Read published fact-check
-                  <Icons name="arrow-right" size={16} aria-hidden="true" />
-               </Link>
-            )}
-
-            {result.id && (
-               <Link
-                  to={`/analysis/${encodeURIComponent(result.id)}`}
-                  className={`result-action ${officialRoute ? "result-action--secondary" : "result-action--primary"}`}
-               >
-                  View AI analysis
-                  <Icons name="arrow-right" size={16} aria-hidden="true" />
-               </Link>
-            )}
-
-            {result.thread_id ? (
-               <Link
-                  to={`/thread/detail/${encodeURIComponent(result.thread_id)}`}
-                  className="result-action result-action--secondary"
-               >
-                  View community discussion
-               </Link>
-            ) : canDiscuss ? (
-               <Link
-                  to={`/thread/create?claim_id=${encodeURIComponent(result.id)}`}
-                  className="result-action result-action--tertiary"
-               >
-                  <Icons name={isEscalation ? "flag" : "users"} size={15} aria-hidden="true" />
-                  {isEscalation ? "Ask the community" : "Start a community discussion"}
-               </Link>
-            ) : null}
-         </div>
       </article>
    );
 };
