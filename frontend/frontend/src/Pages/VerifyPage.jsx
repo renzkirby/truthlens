@@ -8,6 +8,7 @@ import "./VerifyPage.css";
 
 const POLL_INTERVAL_MS = 3000;
 const MAX_POLLS = 60;
+const CACHED_RESULT_COMPLETION_DELAY_MS = 500;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const DOCUMENT_EXTENSIONS = ["pdf", "docx", "txt"];
 const VERIFICATION_PROGRESS_STEPS = [
@@ -151,6 +152,7 @@ const VerifyLoadingState = ({
       ? Math.min(4, Math.max(1, Number(progress.step)))
       : 1;
    const isCancelling = progress?.phase === "CANCELLING";
+   const progressComplete = progress?.complete === true;
 
    return (
       <div
@@ -164,8 +166,9 @@ const VerifyLoadingState = ({
 
          <ol className="verify-loading-steps" aria-label="Verification progress">
             {VERIFICATION_PROGRESS_STEPS.map((item) => {
-               const isComplete = item.step < activeStep;
-               const isActive = item.step === activeStep && !isCancelling;
+               const isComplete = progressComplete || item.step < activeStep;
+               const isActive =
+                  item.step === activeStep && !isCancelling && !progressComplete;
 
                return (
                   <li
@@ -770,9 +773,23 @@ function VerifyPage() {
       if (operationRef.current !== operationId) return;
 
       if (isResolvedMatch(data?.match)) {
-         setResult(normalizeResult(data.match, data.claim_id));
-         setLoading(false);
+         setVerificationProgress({
+            phase: "COMPLETE",
+            label: "Existing verification found",
+            step: 4,
+            total_steps: 4,
+            complete: true,
+         });
          setActiveVerification(null);
+         setCancelRequested(false);
+         setCancellationError(null);
+
+         pollTimerRef.current = setTimeout(() => {
+            if (operationRef.current !== operationId) return;
+            setResult(normalizeResult(data.match, data.claim_id));
+            setLoading(false);
+            pollTimerRef.current = null;
+         }, CACHED_RESULT_COMPLETION_DELAY_MS);
          return;
       }
 
