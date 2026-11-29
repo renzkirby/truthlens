@@ -1888,7 +1888,10 @@ def snippet_fact_check_process(
                 complete_verification_run(run)
             outcome = "no_text_deepfake_verdict"
         else:
-            # No text and not a deepfake = delete it.
+            # No text and not a deepfake = delete it unless the user cancelled.
+            if not _verification_checkpoint(run):
+                outcome = "cancelled"
+                return
             Claim.objects.filter(id=claim_id).delete()
             outcome = "no_text_deleted"
 
@@ -3072,6 +3075,9 @@ def execute_core_text_pipeline(
                         }
 
                 if run is not None:
+                    if not _verification_checkpoint(run):
+                        outcome = "cancelled"
+                        return
                     ai_verdict = _attempt_primary_source_recovery(
                         initial_result=ai_verdict,
                         cleaned_claim=cleaned_claim,
@@ -3286,7 +3292,7 @@ def _validate_url_worker_safety(url, claim_id, run):
             safety_started_at,
             outcome="blocked_policy",
         )
-        if run is not None:
+        if run is not None and not _finalize_requested_cancellation(run):
             fail_verification_run(
                 run,
                 failure_stage="url_safety",
@@ -3318,7 +3324,7 @@ def _validate_url_worker_safety(url, claim_id, run):
             provider=provider,
             threat_types=threat_types,
         )
-        if run is not None:
+        if run is not None and not _finalize_requested_cancellation(run):
             fail_verification_run(
                 run,
                 failure_stage="url_safety",
@@ -3406,7 +3412,7 @@ def url_fact_check_process(
 
         if not tavily_data.get("results"):
             outcome = "url_extract_empty_failed"
-            if run is not None:
+            if run is not None and not _finalize_requested_cancellation(run):
                 fail_verification_run(
                     run,
                     failure_stage="url_extraction",
@@ -3429,7 +3435,7 @@ def url_fact_check_process(
             error=type(e).__name__,
         )
         outcome = "url_extraction_failed"
-        if run is not None:
+        if run is not None and not _finalize_requested_cancellation(run):
             fail_verification_run(
                 run,
                 failure_stage="url_extraction",
@@ -4273,6 +4279,9 @@ def url_fact_check_process(
                     }
 
             if run is not None:
+                if not _verification_checkpoint(run):
+                    outcome = "cancelled"
+                    return
                 ai_verdict = _attempt_primary_source_recovery(
                     initial_result=ai_verdict,
                     cleaned_claim=cleaned_claim,
