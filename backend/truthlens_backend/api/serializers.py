@@ -2246,7 +2246,7 @@ class SafetyCaseSummarySerializer(serializers.ModelSerializer):
         return {
             "type": obj.safety_target_type,
             "id": str(target.pk),
-            "owner": SafetyUserSummarySerializer(owner).data if owner is not None else None,
+            "owner": None if obj.organization_post_id and owner is None else SafetyUserSummarySerializer(owner).data,
             **({"organization": {"id": str(obj.organization_post.organization_id), "name": obj.organization_post.organization.name}, "post_id": str(obj.organization_post_id), "content_type": obj.organization_post.content_type} if obj.organization_post_id else {}),
             "excerpt": target_excerpt(obj.safety_target_type, target),
         }
@@ -2289,6 +2289,12 @@ class SafetyCaseDetailSerializer(SafetyCaseSummarySerializer):
     account_enforcement = serializers.SerializerMethodField()
     account_enforcement_available = serializers.SerializerMethodField()
     partner_content = serializers.SerializerMethodField()
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if not instance.organization_post_id:
+            data.pop("partner_content", None)
+        return data
 
     def get_partner_content(self, obj):
         if not obj.organization_post_id:

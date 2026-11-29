@@ -98,6 +98,11 @@ class PartnerPostGovernanceTests(TestCase):
         self.assertTrue(PartnerSafetyNotice.objects.filter(decision=decision, phase="REVIEW", recipient=current).exists())
         self.assertFalse(PartnerSafetyNotice.objects.filter(decision=decision, phase="REVIEW", recipient=self.admin).exists())
         self.assertIsNone(get_community_moderation_outcome(actor=self.admin, decision_id=decision.pk)["reconsideration"])
+        OrganizationMembership.objects.filter(user=current, organization=self.org).update(status="LEFT")
+        historical_review = get_community_moderation_outcome(actor=current, decision_id=decision.pk)
+        self.assertEqual(historical_review["reconsideration"]["outcome"], "UPHELD")
+        self.assertNotIn("request_statement", historical_review["reconsideration"])
+        self.assertFalse(historical_review["can_request_reconsideration"])
 
     def test_fallback_is_durable_and_contains_no_private_content(self):
         post = self.publish()

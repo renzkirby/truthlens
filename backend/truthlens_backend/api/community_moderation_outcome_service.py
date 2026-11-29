@@ -35,8 +35,9 @@ def get_community_moderation_outcome(*, actor, decision_id):
     report_log = None
     from .community_safety_reconsideration_service import _is_decision_owner
     is_current_owner = _is_decision_owner(decision, actor)
-    from .partner_safety_notice_service import is_historical_partner_notice_recipient
-    historical_recipient = is_historical_partner_notice_recipient(decision=decision, actor=actor)
+    from .partner_safety_notice_service import historical_partner_notice_phases
+    notice_phases = historical_partner_notice_phases(decision=decision, actor=actor)
+    historical_recipient = bool(notice_phases)
     if is_current_owner or historical_recipient:
         role = "AUTHOR"
     else:
@@ -98,10 +99,17 @@ def get_community_moderation_outcome(*, actor, decision_id):
         ),
     }
 
-    if historical_recipient and not is_current_owner:
-        # Historical recipients retain the original notice only, not later
-        # institutional case information or current reconsideration authority.
+    if historical_recipient and not is_current_owner and "REVIEW" not in notice_phases:
+        # A former administrator only sees the outcome phases they received.
         payload["reconsideration"] = None
+    if decision.post_id_snapshot and payload["reconsideration"] is not None:
+        from .organization_post_service import public_organization_posts
+        visible = public_organization_posts().filter(pk=decision.post_id_snapshot).exists()
+        if decision.target_type == "PARTNER_COMMENT" and visible:
+            from .models import OrganizationPostComment
+            visible = OrganizationPostComment.objects.filter(pk=decision.target_id_snapshot, withdrawn_at__isnull=True, safety_removed_at__isnull=True, commenter__isnull=False).exists()
+        payload["reconsideration"]["removal_reversed"] = reconsideration_reversed
+        payload["reconsideration"]["content_restored"] = bool(reconsideration_reversed and visible)
     if role == "AUTHOR":
         payload["content"] = {
             "thread_id": str(decision.thread_id_snapshot) if decision.thread_id_snapshot else None,

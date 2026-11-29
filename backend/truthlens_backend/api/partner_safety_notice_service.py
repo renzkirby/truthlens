@@ -44,15 +44,12 @@ def persist_partner_safety_notices(*, decision, phase):
     return rows
 
 
-def is_historical_partner_notice_recipient(*, decision, actor):
-    return bool(
-        actor and actor.is_authenticated and actor.is_active
-        and can_participate_in_community(actor)
-        and decision.target_type == "PARTNER_POST"
-        and PartnerSafetyNotice.objects.filter(
-            decision=decision, recipient=actor, phase=PartnerSafetyNotice.Phase.REMOVAL,
-        ).exists()
-    )
+def historical_partner_notice_phases(*, decision, actor):
+    if not can_participate_in_community(actor) or decision.target_type != "PARTNER_POST":
+        return set()
+    return set(PartnerSafetyNotice.objects.filter(
+        decision=decision, recipient=actor,
+    ).values_list("phase", flat=True))
 
 
 def deliver_partner_safety_notice(notice_id):
