@@ -1,32 +1,52 @@
 import subprocess
 import sys
-from django.core.management.base import BaseCommand
+
 from django.conf import settings
+from django.core.management.base import BaseCommand
 
 
 class Command(BaseCommand):
-    help = "Starts the Celery worker alongside Django"
+    help = "Starts one foreground Celery worker for local development"
 
     def handle(self, *args, **kwargs):
+        pidfile = settings.BASE_DIR / ".celery-local.pid"
         self.stdout.write(self.style.SUCCESS("Starting Celery worker..."))
+        self.stdout.write(
+            f"PID lock: {pidfile} (Ctrl+C stops this worker before starting another.)"
+        )
 
         celery_cmd = [
-            sys.executable, "-m", "celery",
-            "-A", "truthlens_backend",
+            sys.executable,
+            "-m",
+            "celery",
+            "-A",
+            "truthlens_backend",
             "worker",
             "--loglevel=info",
             "--pool=solo",
+            "--hostname=truthlens-local@%h",
+            f"--pidfile={pidfile}",
         ]
 
         try:
-            process = subprocess.Popen(
+            completed = subprocess.run(
                 celery_cmd,
                 cwd=str(settings.BASE_DIR),
+                check=False,
             )
-            self.stdout.write(
-                self.style.SUCCESS(f"Celery worker started with PID {process.pid}")
+        except KeyboardInterrupt:
+            self.stdout.write(self.style.WARNING("Celery worker stopped."))
+            return
+        except Exception as exc:
+            self.stderr.write(
+                self.style.ERROR(f"Failed to start Celery worker: {exc}")
             )
-        except Exception as e:
-            self.stdout.write(
-                self.style.ERROR(f"Failed to start Celery worker: {str(e)}")
+            return
+
+        if completed.returncode:
+            self.stderr.write(
+                self.style.ERROR(
+                    "Celery worker exited with an error. If another local worker "
+                    "is already running, stop it before starting a new one."
+                )
             )
