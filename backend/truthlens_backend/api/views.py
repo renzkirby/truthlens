@@ -1116,6 +1116,7 @@ def cancel_claim_verification(request, claim_id):
     try:
         run = request_verification_cancellation(run)
     except InvalidVerificationRunTransition:
+        run.refresh_from_db(fields=["status"])
         return Response(
             {
                 "detail": "This verification has already finished.",
