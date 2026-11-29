@@ -1720,7 +1720,12 @@ def _attempt_satire_provenance_enrichment(
 @shared_task
 @verification_telemetry_scope()
 def snippet_fact_check_process(
-    image_hash, claim_id, check_deepfake=False, base64_string=None, triggered_by_id=None
+    image_hash,
+    claim_id,
+    check_deepfake=False,
+    base64_string=None,
+    triggered_by_id=None,
+    verification_run_id=None,
 ):
     task_started_at = time.perf_counter()
     outcome = "completed"
@@ -1731,6 +1736,19 @@ def snippet_fact_check_process(
         outcome = "claim_missing"
         logger.warning("Claim %s not found.", claim_id)
         _log_stage(claim_id, "snippet_task_total", task_started_at, outcome=outcome)
+        return
+
+    run = _load_or_start_verification_run(
+        claim_id,
+        triggered_by_id=triggered_by_id,
+        verification_run_id=verification_run_id,
+    )
+    if run is not None and run.status == VerificationRun.Status.CANCELLED:
+        return
+    if not _verification_checkpoint(
+        run,
+        VerificationRun.ProgressStage.UNDERSTANDING_CLAIM,
+    ):
         return
 
     media_fetch_started_at = time.perf_counter()
@@ -1767,6 +1785,8 @@ def snippet_fact_check_process(
         except requests.RequestException as exc:
             outcome = "media_fetch_failed"
             logger.error("Media download failed for claim %s: %s", claim_id, exc)
+            if not _verification_checkpoint(run):
+                return
             _save_claim(
                 claim_id,
                 {
@@ -1785,7 +1805,12 @@ def snippet_fact_check_process(
                 error=str(exc)[:120],
             )
             _log_stage(claim_id, "snippet_task_total", task_started_at, outcome=outcome)
+            if run is not None and run.status == VerificationRun.Status.RUNNING:
+                abstain_verification_run(run)
             return
+
+    if not _verification_checkpoint(run):
+        return
 
     is_deepfake = False
     ai_prob = 0.0
@@ -1814,6 +1839,9 @@ def snippet_fact_check_process(
     else:
         logger.info("Skipping AI deepfake check based on user preference.")
 
+    if not _verification_checkpoint(run):
+        return
+
     # 2. PARALLEL CHECK: OCR
     ocr_started_at = time.perf_counter()
     try:
@@ -1823,8 +1851,18 @@ def snippet_fact_check_process(
         logger.warning("OCR unavailable for claim %s.", claim_id)
         _log_stage(claim_id, "ocr_failed", ocr_started_at, outcome=outcome)
         _log_stage(claim_id, "snippet_task_total", task_started_at, outcome=outcome)
+        if run is not None and not _finalize_requested_cancellation(run):
+            fail_verification_run(
+                run,
+                failure_stage="ocr",
+                failure_code="OCR_UNAVAILABLE",
+                failure_message="OCR provider was unavailable.",
+            )
         return
     _log_stage(claim_id, "ocr", ocr_started_at, text_length=len(ocr_result or ""))
+
+    if not _verification_checkpoint(run):
+        return
 
     if not ocr_result:
         # If there is no text, BUT it is an AI image, give them a verdict!
@@ -1838,9 +1876,16 @@ def snippet_fact_check_process(
                 "summary": f"This image contains no verifiable text, but forensic analysis indicates with {int(ai_prob * 100)}% confidence that the image itself is AI-generated ({fake_category}).",
                 "confidence_score": int(ai_prob * 100),
             }
+            if not _verification_checkpoint(
+                run,
+                VerificationRun.ProgressStage.FINALIZING_RESULT,
+            ):
+                return
             _save_claim(
                 claim_id, ai_verdict, "AI Deepfake Detector", "AI Generated Image"
             )
+            if run is not None and not _finalize_requested_cancellation(run):
+                complete_verification_run(run)
             outcome = "no_text_deepfake_verdict"
         else:
             # No text and not a deepfake = delete it.
@@ -1854,7 +1899,12 @@ def snippet_fact_check_process(
     logger.info("Image processed successfully. Passing to Core Text Pipeline...")
     # 3. Hand off the text to the fact-checker!
     core_pipeline_started_at = time.perf_counter()
-    execute_core_text_pipeline(ocr_result, claim_id, triggered_by_id=triggered_by_id)
+    execute_core_text_pipeline(
+        ocr_result,
+        claim_id,
+        triggered_by_id=triggered_by_id,
+        verification_run_id=(str(run.pk) if run is not None else None),
+    )
     _log_stage(claim_id, "execute_core_text_pipeline", core_pipeline_started_at)
     _log_stage(claim_id, "snippet_task_total", task_started_at, outcome=outcome)
 
