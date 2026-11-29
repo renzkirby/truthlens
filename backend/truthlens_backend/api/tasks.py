@@ -1805,7 +1805,7 @@ def snippet_fact_check_process(
                 error=str(exc)[:120],
             )
             _log_stage(claim_id, "snippet_task_total", task_started_at, outcome=outcome)
-            if run is not None and run.status == VerificationRun.Status.RUNNING:
+            if run is not None and not _finalize_requested_cancellation(run):
                 abstain_verification_run(run)
             return
 
@@ -1974,7 +1974,13 @@ def _load_or_start_verification_run(
         return run
 
     if run.status == VerificationRun.Status.PENDING:
-        run = start_verification_run(run)
+        try:
+            run = start_verification_run(run)
+        except InvalidVerificationRunTransition:
+            run.refresh_from_db()
+            if run.status == VerificationRun.Status.CANCELLED:
+                return run
+            raise
     elif run.status != VerificationRun.Status.RUNNING:
         return run
 
