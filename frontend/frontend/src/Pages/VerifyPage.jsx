@@ -10,6 +10,18 @@ const POLL_INTERVAL_MS = 3000;
 const MAX_POLLS = 60;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const DOCUMENT_EXTENSIONS = ["pdf", "docx", "txt"];
+const VERIFICATION_PROGRESS_STEPS = [
+   { step: 1, label: "Analyze" },
+   { step: 2, label: "Find sources" },
+   { step: 3, label: "Review" },
+   { step: 4, label: "Finalize" },
+];
+const DEFAULT_VERIFICATION_PROGRESS = {
+   phase: "UNDERSTAND",
+   label: "Starting verification",
+   step: 1,
+   total_steps: 4,
+};
 
 const VERIFY_MODES = [
    { id: "url", label: "URL", icon: "link", group: "claim" },
@@ -31,6 +43,7 @@ const isInsufficientContextAbstention = (result) =>
    result?.run_status === "ABSTAINED" && result?.abstention_reason === "INSUFFICIENT_CONTEXT";
 
 const isLifecycleOnlyResult = (result) =>
+   result?.run_status === "CANCELLED" ||
    result?.run_status === "ABSTAINED" ||
    (result?.run_status === "COMPLETED" && result?.verdict === "PENDING");
 
@@ -110,20 +123,79 @@ const getSourceLabel = ({ url, title }) => {
    }
 };
 
-const VerifyLoadingState = ({ mode }) => {
+const VerifyLoadingState = ({
+   mode,
+   progress,
+   canCancel,
+   cancelRequested,
+   cancellationError,
+   onCancel,
+}) => {
    const isMediaCheck = mode === "deepfake";
 
-   return (
-      <div className="verify-loading-container" role="status" aria-live="polite">
-         <span className="verify-loading-spinner" aria-hidden="true" />
-         <div>
-            <p className="verify-loading-text">{isMediaCheck ? "Analyzing media signals" : "Analysis in progress"}</p>
-            <p className="verify-loading-subtext">
-               {isMediaCheck
-                  ? "The model is checking for signals associated with AI-generated imagery."
-                  : "TruthLens is gathering source context and evaluating the submitted claim."}
-            </p>
+   if (isMediaCheck) {
+      return (
+         <div className="verify-loading-container verify-loading-container--media" role="status" aria-live="polite">
+            <span className="verify-loading-spinner" aria-hidden="true" />
+            <div>
+               <p className="verify-loading-text">Analyzing media signals</p>
+               <p className="verify-loading-subtext">
+                  The model is checking for signals associated with AI-generated imagery.
+               </p>
+            </div>
          </div>
+      );
+   }
+
+   const activeStep = Number.isInteger(Number(progress?.step))
+      ? Math.min(4, Math.max(1, Number(progress.step)))
+      : 1;
+   const isCancelling = progress?.phase === "CANCELLING";
+
+   return (
+      <div
+         className={`verify-loading-container verify-loading-container--claim${isCancelling ? " is-cancelling" : ""}`}
+         aria-label="Verification progress"
+      >
+         <span className="verify-loading-spinner" aria-hidden="true" />
+         <p className="verify-loading-text" role="status" aria-live="polite" aria-atomic="true">
+            {progress?.label || DEFAULT_VERIFICATION_PROGRESS.label}
+         </p>
+
+         <ol className="verify-loading-steps" aria-label="Verification progress">
+            {VERIFICATION_PROGRESS_STEPS.map((item) => {
+               const isComplete = item.step < activeStep;
+               const isActive = item.step === activeStep && !isCancelling;
+
+               return (
+                  <li
+                     key={item.step}
+                     className={`verify-loading-step${isComplete ? " is-complete" : ""}${isActive ? " is-active" : ""}`}
+                     aria-current={isActive ? "step" : undefined}
+                  >
+                     <span className="verify-loading-step-marker" aria-hidden="true">
+                        {isComplete ? "✓" : item.step}
+                     </span>
+                     <span>{item.label}</span>
+                  </li>
+               );
+            })}
+         </ol>
+
+         <button
+            type="button"
+            className="verify-loading-cancel-btn"
+            onClick={onCancel}
+            disabled={!canCancel || cancelRequested}
+         >
+            {cancelRequested ? "Cancelling…" : "Cancel verification"}
+         </button>
+
+         {cancellationError && (
+            <p className="verify-loading-cancel-error" role="alert">
+               {cancellationError}
+            </p>
+         )}
       </div>
    );
 };
@@ -421,10 +493,19 @@ const ResultCard = ({ result }) => {
 };
 
 const TerminalResultCard = ({ result }) => {
+   const isCancelled = result?.run_status === "CANCELLED";
    const isOutOfScope = isOutOfScopeAbstention(result);
    const needsContext = isInsufficientContextAbstention(result);
-   const title = needsContext ? "More context needed" : isOutOfScope ? "Out of scope" : "Analysis finished";
-   const detail = needsContext
+   const title = isCancelled
+      ? "Verification cancelled"
+      : needsContext
+        ? "More context needed"
+        : isOutOfScope
+          ? "Out of scope"
+          : "Analysis finished";
+   const detail = isCancelled
+      ? result.detail || "No verification result was produced."
+      : needsContext
       ? result.detail ||
         "TruthLens cannot reliably identify the exact factual claim yet. Add identifying details such as the full name of the person or organization and, when relevant, the event, amount, project, date, or location involved."
       : isOutOfScope
@@ -432,7 +513,13 @@ const TerminalResultCard = ({ result }) => {
           "This input does not contain a sufficiently verifiable public factual claim for automated fact-checking."
         : result.detail || "Analysis finished without a supported automated conclusion.";
    const headerTone = isOutOfScope ? "out-of-scope" : "terminal";
-   const icon = isOutOfScope ? "alert-octagon" : needsContext ? "help-circle" : "info";
+   const icon = isCancelled
+      ? "x-circle"
+      : isOutOfScope
+        ? "alert-octagon"
+        : needsContext
+          ? "help-circle"
+          : "info";
 
    return (
       <article className="result-card terminal-result-card" aria-labelledby="terminal-result-title">
@@ -443,9 +530,11 @@ const TerminalResultCard = ({ result }) => {
             <div>
                <h2 id="terminal-result-title">{title}</h2>
                <p>
-                  {needsContext
-                     ? "Verification stopped before evidence retrieval so TruthLens would not guess what you meant."
-                     : isOutOfScope
+                  {isCancelled
+                     ? "The automated verification was stopped before a result was finalized."
+                     : needsContext
+                       ? "Verification stopped before evidence retrieval so TruthLens would not guess what you meant."
+                       : isOutOfScope
                        ? "No automated factual verdict was produced for this submission."
                        : "No automated verdict is available for this completed analysis."}
                </p>
@@ -537,6 +626,10 @@ function VerifyPage() {
    const [loading, setLoading] = useState(false);
    const [result, setResult] = useState(null);
    const [error, setError] = useState(null);
+   const [verificationProgress, setVerificationProgress] = useState(DEFAULT_VERIFICATION_PROGRESS);
+   const [activeVerification, setActiveVerification] = useState(null);
+   const [cancelRequested, setCancelRequested] = useState(false);
+   const [cancellationError, setCancellationError] = useState(null);
 
    const tabRefs = useRef([]);
    const claimImageInputRef = useRef(null);
@@ -575,6 +668,10 @@ function VerifyPage() {
          clearTimeout(pollTimerRef.current);
          pollTimerRef.current = null;
       }
+      setActiveVerification(null);
+      setCancelRequested(false);
+      setCancellationError(null);
+      setVerificationProgress(DEFAULT_VERIFICATION_PROGRESS);
    };
 
    const beginOperation = () => {
@@ -583,6 +680,10 @@ function VerifyPage() {
       setLoading(true);
       setResult(null);
       setError(null);
+      setVerificationProgress(DEFAULT_VERIFICATION_PROGRESS);
+      setActiveVerification(null);
+      setCancelRequested(false);
+      setCancellationError(null);
       return operationId;
    };
 
@@ -590,6 +691,8 @@ function VerifyPage() {
       if (operationRef.current !== operationId) return;
       setError(message);
       setLoading(false);
+      setActiveVerification(null);
+      setCancelRequested(false);
    };
 
    const pollForResult = (claimId, operationId) => {
@@ -618,17 +721,26 @@ function VerifyPage() {
             }
 
             if (data.run_status === "CANCELLED") {
-               failOperation(operationId, "This analysis was cancelled. Please submit the claim again to retry.");
+               setResult(normalizeResult(data, claimId));
+               setLoading(false);
+               setActiveVerification(null);
+               setCancelRequested(false);
+               setCancellationError(null);
                return;
             }
 
             if (data.run_status === "ABSTAINED" || data.run_status === "COMPLETED") {
                setResult(normalizeResult(data, claimId));
                setLoading(false);
+               setActiveVerification(null);
+               setCancelRequested(false);
+               setCancellationError(null);
                return;
             }
 
             if (data.run_status === "PENDING" || data.run_status === "RUNNING") {
+               if (data.progress) setVerificationProgress(data.progress);
+               setCancelRequested(data.cancel_requested === true);
                pollTimerRef.current = setTimeout(poll, POLL_INTERVAL_MS);
                return;
             }
@@ -636,6 +748,9 @@ function VerifyPage() {
             if (data.verdict !== "PENDING") {
                setResult(normalizeResult(data, claimId));
                setLoading(false);
+               setActiveVerification(null);
+               setCancelRequested(false);
+               setCancellationError(null);
                return;
             }
 
@@ -657,6 +772,7 @@ function VerifyPage() {
       if (isResolvedMatch(data?.match)) {
          setResult(normalizeResult(data.match, data.claim_id));
          setLoading(false);
+         setActiveVerification(null);
          return;
       }
 
@@ -665,7 +781,77 @@ function VerifyPage() {
          return;
       }
 
+      setActiveVerification({
+         claimId: String(data.claim_id),
+         cancelToken: typeof data.cancel_token === "string" ? data.cancel_token : null,
+      });
+      setVerificationProgress(DEFAULT_VERIFICATION_PROGRESS);
       pollForResult(data.claim_id, operationId);
+   };
+
+   const handleCancelVerification = async () => {
+      if (
+         !loading ||
+         activeTab === "deepfake" ||
+         !activeVerification?.claimId ||
+         !activeVerification?.cancelToken ||
+         cancelRequested
+      ) {
+         return;
+      }
+
+      const operationId = operationRef.current;
+      const { claimId, cancelToken } = activeVerification;
+      setCancelRequested(true);
+      setCancellationError(null);
+      setVerificationProgress({
+         phase: "CANCELLING",
+         label: "Stopping verification",
+         step: null,
+         total_steps: 4,
+      });
+
+      try {
+         const data = await authFetch(
+            `${import.meta.env.VITE_API_BASE_URL}/claims/${encodeURIComponent(claimId)}/cancel/`,
+            {
+               method: "POST",
+               headers: { "Content-Type": "application/json" },
+               body: { cancel_token: cancelToken },
+            },
+         );
+         if (operationRef.current !== operationId) return;
+
+         setCancelRequested(data?.cancel_requested !== false);
+         if (data?.progress) setVerificationProgress(data.progress);
+
+         if (data?.run_status === "CANCELLED") {
+            setResult(
+               normalizeResult(
+                  {
+                     ...data,
+                     verdict: "PENDING",
+                     ai_verdict: null,
+                     final_verdict: null,
+                     detail: data.detail || "This analysis was cancelled.",
+                  },
+                  claimId,
+               ),
+            );
+            setLoading(false);
+            setActiveVerification(null);
+            setCancelRequested(false);
+         }
+      } catch (cancelError) {
+         if (operationRef.current !== operationId) return;
+         setCancelRequested(false);
+         setCancellationError(
+            getErrorMessage(
+               cancelError,
+               "We couldn't cancel this verification yet. The analysis is still running.",
+            ),
+         );
+      }
    };
 
    const handleUrlVerify = async (event) => {
@@ -784,6 +970,9 @@ function VerifyPage() {
             summary: response.summary,
          });
          setLoading(false);
+         setActiveVerification(null);
+         setCancelRequested(false);
+         setCancellationError(null);
       } catch (submissionError) {
          failOperation(
             operationId,
@@ -916,7 +1105,16 @@ function VerifyPage() {
 
             <div className="verify-body">
                <div className="verify-body-left">
-                  {loading && <VerifyLoadingState mode={activeTab} />}
+                  {loading && (
+                     <VerifyLoadingState
+                        mode={activeTab}
+                        progress={verificationProgress}
+                        canCancel={Boolean(activeVerification?.cancelToken)}
+                        cancelRequested={cancelRequested}
+                        cancellationError={cancellationError}
+                        onCancel={handleCancelVerification}
+                     />
+                  )}
 
                   {error && (
                      <div className="verify-error" role="alert">
