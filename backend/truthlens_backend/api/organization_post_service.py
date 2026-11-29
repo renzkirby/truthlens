@@ -188,4 +188,78 @@ def discard_draft(*, organization_id, post_id, actor, expected_revision):
     post = _locked_draft(organization, post_id, expected_revision)
     if post.created_by_id != actor.pk and PartnerCapability.MANAGE_ORGANIZATION_POSTS not in capabilities:
         raise OrganizationPostAuthorizationError("Only the creator or an organization administrator can delete this draft.")
+    image_key = post.image_object_key
     post.delete()
+    if image_key:
+        from .organization_post_media_service import schedule_image_cleanup
+        schedule_image_cleanup(image_key)
+
+
+def _locked_published(organization, post_id, expected_revision):
+    post = OrganizationPost.objects.select_for_update().filter(
+        organization=organization, pk=post_id, published_at__isnull=False,
+        withdrawn_at__isnull=True,
+    ).first()
+    if post is None:
+        raise OrganizationPostConflict("Publication is unavailable.")
+    if type(expected_revision) is not int or post.revision != expected_revision:
+        raise OrganizationPostConflict("This publication has changed. Reload it before continuing.")
+    return post
+
+
+def _require_publication_manager(post, actor, capabilities):
+    # The member who actually published a shared draft owns ordinary management
+    # authority. The original draft creator does not acquire it automatically.
+    if post.published_by_id != actor.pk and PartnerCapability.MANAGE_ORGANIZATION_POSTS not in capabilities:
+        raise OrganizationPostAuthorizationError("Only the publisher or an organization administrator can manage this publication.")
+
+
+def _ensure_publication_editable(post):
+    if post.safety_removed_at is not None:
+        raise OrganizationPostConflict("A removed publication cannot be edited.")
+    # RELEASE GATE: extend this shared guard to active Safety cases before
+    # exposing any public mutation endpoint (including image mutations).
+
+
+@transaction.atomic
+def edit_publication(*, organization_id, post_id, actor, expected_revision, changes, rights_confirmed=False):
+    """Internal operation; public mutations are not wired in this checkpoint."""
+    organization, actor, capabilities = _lock_scope(
+        organization_id=organization_id, actor=actor, require_public=True,
+    )
+    post = _locked_published(organization, post_id, expected_revision)
+    _require_publication_manager(post, actor, capabilities)
+    _ensure_publication_editable(post)
+    _apply_changes(post, changes)
+    now = timezone.now()
+    if post.article_origin == OrganizationPost.ArticleOrigin.REPUBLISHED:
+        # A material edit requires a fresh confirmation covering the new text.
+        if rights_confirmed is not True:
+            raise ValidationError({"rights_confirmed": "Confirm permission to publish the updated article."})
+        post.rights_confirmed_at = now
+        post.rights_confirmed_by = actor
+    else:
+        post.rights_confirmed_at = None
+        post.rights_confirmed_by = None
+    post.updated_by = actor
+    post.edited_after_publication_at = now
+    post.revision += 1
+    _validate_content(post, publishing=True, rights_confirmed=rights_confirmed)
+    post.save()
+    return post
+
+
+@transaction.atomic
+def withdraw_publication(*, organization_id, post_id, actor, expected_revision):
+    """Retain published content and its safety state; never hard-delete it."""
+    organization, actor, capabilities = _lock_scope(
+        organization_id=organization_id, actor=actor, contribution=False,
+    )
+    post = _locked_published(organization, post_id, expected_revision)
+    _require_publication_manager(post, actor, capabilities)
+    post.withdrawn_at = timezone.now()
+    post.withdrawn_by = actor
+    post.updated_by = actor
+    post.revision += 1
+    post.save()
+    return post

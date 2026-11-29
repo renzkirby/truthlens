@@ -7363,9 +7363,16 @@ class OrganizationPost(models.Model):
     withdrawn_at = models.DateTimeField(null=True, blank=True)
     safety_removed_at = models.DateTimeField(null=True, blank=True)
     revision = models.PositiveIntegerField(default=1)
+    image_object_key = models.CharField(max_length=255, blank=True, default="", editable=False)
+    image_alt = models.CharField(max_length=500, blank=True, default="")
+    image_credit = models.CharField(max_length=255, blank=True, default="")
+    image_rights_confirmed_at = models.DateTimeField(null=True, blank=True)
+    image_rights_confirmed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    edited_after_publication_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
+            models.CheckConstraint(condition=(Q(image_object_key="", image_alt="", image_credit="", image_rights_confirmed_at__isnull=True, image_rights_confirmed_by__isnull=True) | (~Q(image_object_key="") & ~Q(image_alt="") & Q(image_rights_confirmed_at__isnull=False))), name="org_post_image_shape_ck"),
             models.CheckConstraint(condition=Q(content_type__in=["POST", "ARTICLE"]), name="org_post_content_type_ck"),
             models.CheckConstraint(condition=Q(published_at__isnull=False) | Q(withdrawn_at__isnull=True, safety_removed_at__isnull=True), name="org_post_draft_state_ck"),
             models.CheckConstraint(condition=Q(published_at__isnull=True) | (Q(content_type="POST") & ~Q(body="")) | (Q(content_type="ARTICLE") & ~Q(body="") & ~Q(title="") & Q(article_origin__in=["ORIGINAL", "REPUBLISHED"])), name="org_post_published_shape_ck"),
