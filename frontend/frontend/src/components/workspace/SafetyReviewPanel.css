@@ -1235,3 +1235,46 @@
       gap: 2px;
    }
 }
+
+/* Two route-backed Safety Review sections; theme tokens are shared with the console. */
+.safety-view-nav {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 8px 24px;
+   border-bottom: 1px solid var(--border-default);
+   margin-bottom: 14px;
+}
+.safety-view-nav a {
+   padding: 10px 2px;
+   border-bottom: 2px solid transparent;
+   color: var(--text-muted);
+   text-decoration: none;
+   font-size: 0.9rem;
+   font-weight: 600;
+}
+.safety-view-nav a[aria-current="page"] {
+   color: var(--brand-primary);
+   border-bottom-color: var(--brand-primary);
+}
+.safety-view-nav a:hover { color: var(--text-main); }
+.safety-view-nav a:focus-visible {
+   outline: 2px solid var(--brand-primary);
+   outline-offset: 3px;
+}
+.safety-view-description {
+   margin: 0 0 16px;
+   font-size: 0.85rem;
+   line-height: 1.5;
+   color: var(--text-muted);
+}
+.safety-content-type {
+   color: var(--text-main);
+   font-size: 0.78rem;
+   font-weight: 700;
+   margin-right: auto;
+}
+.safety-access-standalone .safety-access-panel-body { border-top: 0; }
+.safety-account-review-status { color: var(--brand-primary); font-weight: 700; }
+@media (min-width: 1081px) {
+   .safety-filter-grid { grid-template-columns: repeat(3, minmax(115px, 1fr)) auto; }
+}

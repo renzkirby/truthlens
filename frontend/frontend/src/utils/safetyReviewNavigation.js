@@ -1,0 +1,47 @@
+// UI-only labels and URL conventions for Platform Safety. Stored values remain unchanged.
+export const CONTENT_TYPES = {
+   THREAD: "Discussion",
+   COMMENT: "Comment",
+   EVIDENCE: "Evidence",
+};
+
+export const CASE_STATUS_LABELS = {
+   OPEN: "Awaiting review",
+   IN_REVIEW: "In review",
+   ESCALATED: "Escalated",
+   REOPENED: "Reopened",
+   RESOLVED: "Resolved",
+};
+
+export function safetyContentLabel(type) {
+   return CONTENT_TYPES[type] || "Content";
+}
+
+export function safetyCaseStatusLabel(status) {
+   return CASE_STATUS_LABELS[status] || "Status unavailable";
+}
+
+export function safetyRoute(params) {
+   const caseId = params.get("case") || null;
+   return {
+      view: caseId || params.get("view") !== "accounts" ? "content" : "accounts",
+      caseId,
+   };
+}
+
+export function safetyViewParams(view) {
+   return new URLSearchParams({ view: view === "accounts" ? "accounts" : "content" });
+}
+
+export function safetyCaseParams(params, caseId) {
+   const next = new URLSearchParams(params);
+   next.set("view", "content");
+   if (caseId) {
+      if (next.get("case") !== String(caseId)) next.delete("source");
+      next.set("case", String(caseId));
+   } else {
+      next.delete("case");
+      next.delete("source");
+   }
+   return next;
+}

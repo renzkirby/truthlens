@@ -11,15 +11,15 @@ import Textarea from "../ui/Textarea.jsx";
 
 const ACTION_LABELS = {
    WARNING: "Warning",
-   TEMPORARY_RESTRICTION: "Temporary Community restriction",
-   INDEFINITE_RESTRICTION: "Indefinite Community restriction",
+   TEMPORARY_RESTRICTION: "Temporary restriction",
+   INDEFINITE_RESTRICTION: "Restriction with no end date",
 };
 
 const STATE_LABELS = {
    ACTIVE: "Active",
    EXPIRED: "Expired",
    REVOKED: "No longer active",
-   WARNING: "Recorded",
+   WARNING: "Issued",
 };
 
 function formatDateTime(value) {
@@ -46,6 +46,7 @@ export function SafetyAccountActionForm({
    detail,
    safetyFetch,
    onUpdated,
+   onBusyChange,
 }) {
    const { addToast } = useNotification();
    const [action, setAction] = useState("");
@@ -81,7 +82,7 @@ export function SafetyAccountActionForm({
          <section className="safety-account-action-card">
             <div className="safety-subheading-row">
                <div>
-                  <h4>Community access action</h4>
+                  <h4>Account action</h4>
                   <p>Warnings and restrictions are separate from the decision to remove content.</p>
                </div>
                <span className="safety-account-action-status">
@@ -99,7 +100,7 @@ export function SafetyAccountActionForm({
                   <dd>{enforcement.user?.username ? `@${enforcement.user.username}` : "Account unavailable"}</dd>
                </div>
                <div>
-                  <dt>Policy finding</dt>
+                  <dt>Rule violated</dt>
                   <dd>{enforcement.violation?.title || decision.violation_title}</dd>
                </div>
                {enforcement.restriction_ends_at ? (
@@ -123,7 +124,7 @@ export function SafetyAccountActionForm({
          <section className="safety-account-action-card is-disabled">
             <div className="safety-subheading-row">
                <div>
-                  <h4>Community access action</h4>
+                  <h4>Account action</h4>
                   <p>Warnings and restrictions are separate from the decision to remove content.</p>
                </div>
             </div>
@@ -155,6 +156,7 @@ export function SafetyAccountActionForm({
       }
 
       setSubmitting(true);
+      onBusyChange?.(true);
       setError("");
 
       try {
@@ -192,6 +194,7 @@ export function SafetyAccountActionForm({
          );
       } finally {
          setSubmitting(false);
+         onBusyChange?.(false);
       }
    };
 
@@ -199,7 +202,7 @@ export function SafetyAccountActionForm({
       <section className="safety-account-action-card">
          <div className="safety-subheading-row">
             <div>
-               <h4>Community access action</h4>
+               <h4>Account action</h4>
                <p>
                   Optional. A content removal does not automatically require an account action.
                </p>
@@ -221,8 +224,8 @@ export function SafetyAccountActionForm({
                >
                   <option value="">No account action</option>
                   <option value="WARNING">Warning</option>
-                  <option value="TEMPORARY_RESTRICTION">Temporary Community restriction</option>
-                  <option value="INDEFINITE_RESTRICTION">Indefinite Community restriction</option>
+                  <option value="TEMPORARY_RESTRICTION">Temporary restriction</option>
+                  <option value="INDEFINITE_RESTRICTION">Restriction with no end date</option>
                </Select>
             </label>
 
@@ -261,7 +264,7 @@ export function SafetyAccountActionForm({
                   </label>
 
                   <label>
-                     <span>Internal Safety note</span>
+                     <span>Private reviewer note</span>
                      <small>Visible only to Platform Safety.</small>
                      <Textarea
                         density="standard"
@@ -431,7 +434,7 @@ function ReviewResolveForm({ onResolve, busy }) {
             />
          </label>
          <label>
-            <span>Internal Safety note</span>
+            <span>Private reviewer note</span>
             <Textarea
                density="standard"
                rows={2}
@@ -487,11 +490,10 @@ function LiftForm({ onLift, busy }) {
    );
 }
 
-export default function CommunityAccountEnforcementPanel({ safetyFetch }) {
+export default function CommunityAccountEnforcementPanel({ safetyFetch, canLeaveReview, onDraftChange, onBusyChange }) {
    const { user } = useAuth();
    const { addToast } = useNotification();
-   const [open, setOpen] = useState(false);
-   const [filter, setFilter] = useState("");
+   const [filter, setFilter] = useState("PENDING_REVIEW");
    const [data, setData] = useState({ count: 0, results: [] });
    const [loading, setLoading] = useState(false);
    const [error, setError] = useState("");
@@ -512,7 +514,6 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch }) {
    }, []);
 
    useEffect(() => {
-      if (!open) return undefined;
       let cancelled = false;
       setLoading(true);
       setError("");
@@ -542,10 +543,12 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch }) {
       return () => {
          cancelled = true;
       };
-   }, [endpoint, open, refreshVersion, safetyFetch]);
+   }, [endpoint, refreshVersion, safetyFetch]);
 
    const mutate = async (enforcement, endpointKey, endpointId, body, successMessage) => {
+      if (busyId) return;
       setBusyId(enforcement.id);
+      onBusyChange(true);
       setError("");
       try {
          await safetyFetch(resolveApiEndpoint(endpointKey, endpointId), {
@@ -553,6 +556,8 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch }) {
             body,
          });
          addToast({ type: "success", message: successMessage });
+         onDraftChange(false);
+         setExpandedId(null);
          reload();
       } catch (requestError) {
          setError(
@@ -563,41 +568,32 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch }) {
          );
       } finally {
          setBusyId(null);
+         onBusyChange(false);
       }
    };
 
    return (
-      <section className="safety-access-panel">
-         <div className="safety-access-panel-header">
-            <div>
-               <span className="safety-toolbar-kicker">Community access</span>
-               <strong>Warnings, restrictions, and account-action reviews</strong>
-               <p>Account actions remain separate from content-removal decisions.</p>
-            </div>
-            <Button
-               type="button"
-               variant="secondary"
-               density="standard"
-               onClick={() => setOpen((value) => !value)}
-            >
-               {open ? "Hide Community access" : "Open Community access"}
-            </Button>
-         </div>
-
-         {open ? (
-            <div className="safety-access-panel-body">
+      <section className="safety-access-panel safety-access-standalone" aria-label="Account Enforcement">
+            <div className="safety-access-panel-body" onChangeCapture={(event) => {
+               if (event.target.closest("form")) onDraftChange(true);
+            }}>
                <div className="safety-access-controls">
                   <label>
                      <span>Show</span>
                      <Select
                         density="standard"
                         value={filter}
-                        disabled={loading}
-                        onChange={(event) => setFilter(event.target.value)}
+                        disabled={loading || Boolean(busyId)}
+                        onChange={(event) => {
+                           if (!canLeaveReview()) return;
+                           onDraftChange(false);
+                           setExpandedId(null);
+                           setFilter(event.target.value);
+                        }}
                      >
-                        <option value="">Recent account actions</option>
+                        <option value="PENDING_REVIEW">Pending review requests</option>
                         <option value="ACTIVE">Active restrictions</option>
-                        <option value="PENDING_REVIEW">Pending reviews</option>
+                        <option value="">Recent account actions</option>
                         <option value="WARNING">Warnings</option>
                      </Select>
                   </label>
@@ -605,22 +601,28 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch }) {
                      type="button"
                      variant="secondary"
                      density="standard"
-                     disabled={loading}
-                     onClick={reload}
+                     disabled={loading || Boolean(busyId)}
+                     onClick={() => {
+                        if (!canLeaveReview()) return;
+                        onDraftChange(false);
+                        setExpandedId(null);
+                        reload();
+                     }}
                   >
                      Refresh
                   </Button>
                </div>
 
                {error ? <p className="safety-account-form-error" role="alert">{error}</p> : null}
+               {!loading && !error && data.results.length === 50 && <p className="safety-policy-helper">Showing up to 50 recent matching records. More records may exist.</p>}
 
                {loading ? (
                   <div className="safety-state" role="status">
                      <Icons name="loader" size={18} className="safety-spinner" />
                      <span>Loading Community account actions…</span>
                   </div>
-               ) : data.results.length === 0 ? (
-                  <div className="safety-inline-empty">No account actions match this view.</div>
+               ) : error && data.results.length === 0 ? null : data.results.length === 0 ? (
+                  <div className="safety-inline-empty">{filter === "PENDING_REVIEW" ? "No pending review requests. You can still view active restrictions or recent account actions." : "No account actions match this view."}</div>
                ) : (
                   <div className="safety-access-list">
                      {data.results.map((enforcement) => {
@@ -640,7 +642,12 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch }) {
                               <button
                                  type="button"
                                  className="safety-access-item-summary"
-                                 onClick={() => setExpandedId(expanded ? null : enforcement.id)}
+                                 disabled={Boolean(busyId)}
+                                 onClick={() => {
+                                    if (!canLeaveReview()) return;
+                                    onDraftChange(false);
+                                    setExpandedId(expanded ? null : enforcement.id);
+                                 }}
                                  aria-expanded={expanded}
                               >
                                  <span>
@@ -649,7 +656,10 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch }) {
                                           ? `@${enforcement.user.username}`
                                           : enforcement.user?.username_snapshot || "Account unavailable"}
                                     </strong>
-                                    <small>{ACTION_LABELS[enforcement.action] || enforcement.action}</small>
+                                    <small>{ACTION_LABELS[enforcement.action] || "Account action"}</small>
+                                    {enforcement.violation?.title && <small>{enforcement.violation.title}</small>}
+                                    {review?.status === "SUBMITTED" && <small className="safety-account-review-status">Review requested</small>}
+                                    {review?.status === "UNDER_REVIEW" && <small className="safety-account-review-status">Under review</small>}
                                  </span>
                                  <span>
                                     <small>{STATE_LABELS[enforcement.state] || enforcement.state}</small>
@@ -661,7 +671,7 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch }) {
                                  <div className="safety-access-item-detail">
                                     <dl className="safety-thread-provenance">
                                        <div>
-                                          <dt>Finding</dt>
+                                          <dt>Rule violated</dt>
                                           <dd>{enforcement.violation?.title || "Community Guidelines"}</dd>
                                        </div>
                                        <div>
@@ -687,14 +697,14 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch }) {
 
                                     {enforcement.internal_note ? (
                                        <div className="safety-account-internal-note">
-                                          <strong>Internal Safety note</strong>
+                                          <strong>Private reviewer note</strong>
                                           <p>{enforcement.internal_note}</p>
                                        </div>
                                     ) : null}
 
                                     {review?.status === "SUBMITTED" ? (
                                        <div className="safety-access-review-block">
-                                          <h5>Pending account-action review</h5>
+                                          <h5>Review requested</h5>
                                           <blockquote>{review.request_statement}</blockquote>
                                           <ReviewStartForm
                                              enforcement={enforcement}
@@ -705,14 +715,14 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch }) {
                                                    "SAFETY_ACCOUNT_ENFORCEMENT_REVIEW_START",
                                                    review.id,
                                                    body,
-                                                   "Account-action review started.",
+                                                   "Account action review started.",
                                                 )
                                              }
                                           />
                                        </div>
                                     ) : review?.status === "UNDER_REVIEW" ? (
                                        <div className="safety-access-review-block">
-                                          <h5>Account-action review in progress</h5>
+                                          <h5>Under review</h5>
                                           <blockquote>{review.request_statement}</blockquote>
                                           {currentReviewer ? (
                                              <ReviewResolveForm
@@ -723,7 +733,7 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch }) {
                                                       "SAFETY_ACCOUNT_ENFORCEMENT_REVIEW_RESOLVE",
                                                       review.id,
                                                       body,
-                                                      "Account-action review resolved.",
+                                                      "Account action review resolved.",
                                                    )
                                                 }
                                              />
@@ -735,7 +745,7 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch }) {
                                        </div>
                                     ) : review ? (
                                        <div className="safety-access-review-block">
-                                          <h5>Account-action review</h5>
+                                          <h5>Account action review</h5>
                                           <p>
                                              {review.status === "MOOT"
                                                 ? "Review closed because the original content removal was overturned."
@@ -772,7 +782,6 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch }) {
                   </div>
                )}
             </div>
-         ) : null}
       </section>
    );
 }

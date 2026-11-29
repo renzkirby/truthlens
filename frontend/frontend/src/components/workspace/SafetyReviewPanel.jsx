@@ -14,14 +14,19 @@ import CommunityAccountEnforcementPanel, {
    SafetyAccountActionForm,
 } from "./CommunityAccountEnforcementPanel.jsx";
 
+import {
+   CONTENT_TYPES, safetyContentLabel, safetyCaseStatusLabel,
+   safetyRoute, safetyViewParams, safetyCaseParams,
+} from "../../utils/safetyReviewNavigation.js";
+
 import "./SafetyReviewPanel.css";
 
 const ACTIVE_CASE_STATUSES = new Set(["OPEN", "IN_REVIEW", "ESCALATED", "REOPENED"]);
 
 const STATUS_OPTIONS = ["", "OPEN", "IN_REVIEW", "ESCALATED", "REOPENED"];
 const ASSIGNMENT_OPTIONS = [
-   { value: "", label: "All assignments" },
-   { value: "me", label: "My cases" },
+   { value: "", label: "Everyone" },
+   { value: "me", label: "Assigned to me" },
    { value: "unassigned", label: "Unassigned" },
 ];
 
@@ -96,7 +101,7 @@ function getCaseTitle(caseItem) {
    return (
       caseItem?.thread?.claim?.context_text ||
       caseItem?.thread?.caption ||
-      "Discussion context unavailable"
+      "Related discussion unavailable"
    );
 }
 
@@ -132,12 +137,17 @@ function SafetyReviewPanel() {
    const { addToast } = useNotification();
    const navigate = useNavigate();
    const [searchParams, setSearchParams] = useSearchParams();
-   const initialCaseIdRef = useRef(searchParams.get("case"));
+   const initialCaseIdRef = useRef(safetyRoute(searchParams).caseId);
+   const [view, setView] = useState(() => safetyRoute(searchParams).view);
+   const acceptedSearchRef = useRef(searchParams.toString());
+   const [accountDraft, setAccountDraft] = useState(false);
+   const [accountBusy, setAccountBusy] = useState(false);
    const [accessRevoked, setAccessRevoked] = useState(false);
 
    const [filters, setFilters] = useState({
       status: "",
       assigned: "",
+      target_type: "",
    });
    const [queue, setQueue] = useState({ count: 0, results: [] });
    const [queueLoading, setQueueLoading] = useState(true);
@@ -209,6 +219,8 @@ function SafetyReviewPanel() {
       decisionReturnFocusRef.current = null;
       restoreReleaseFocusRef.current = false;
       setAccessRevoked(true);
+      setAccountDraft(false);
+      setAccountBusy(false);
       setQueue({ count: 0, results: [] });
       setQueueLoading(false);
       setQueueError("");
@@ -255,6 +267,9 @@ function SafetyReviewPanel() {
       if (filters.assigned) {
          query.set("assigned", filters.assigned);
       }
+      if (filters.target_type) {
+         query.set("target_type", filters.target_type);
+      }
 
       const queryString = query.toString();
       const endpoint = resolveApiEndpoint("SAFETY_CASES");
@@ -263,7 +278,7 @@ function SafetyReviewPanel() {
    }, [filters]);
 
    useEffect(() => {
-      if (accessRevokedRef.current) {
+      if (view !== "content" || accessRevokedRef.current) {
          return undefined;
       }
       let cancelled = false;
@@ -303,10 +318,10 @@ function SafetyReviewPanel() {
       return () => {
          cancelled = true;
       };
-   }, [safetyFetch, queueRequestVersion, queueUrl]);
+   }, [safetyFetch, queueRequestVersion, queueUrl, view]);
 
    useEffect(() => {
-      if (!selectedCaseId || accessRevokedRef.current) {
+      if (view !== "content" || !selectedCaseId || accessRevokedRef.current) {
          return undefined;
       }
 
@@ -350,8 +365,7 @@ function SafetyReviewPanel() {
             setDetailUnavailable(isUnavailable);
 
             if (isUnavailable) {
-               selectedCaseIdRef.current = null;
-               setSelectedCaseId(null);
+               // Keep the linked case selected so its unavailable message remains visible.
                setActionError("");
                setQueueLoading(true);
                setQueueRequestVersion((current) => current + 1);
@@ -366,7 +380,7 @@ function SafetyReviewPanel() {
       return () => {
          cancelled = true;
       };
-   }, [safetyFetch, detailRequestVersion, selectedCaseId]);
+   }, [safetyFetch, detailRequestVersion, selectedCaseId, view]);
 
    useEffect(() => {
       if (!detail) {
@@ -472,26 +486,82 @@ function SafetyReviewPanel() {
       detailRegionRef.current?.focus();
    };
 
-   const handleReturnToQueue = () => {
+   const resetSelection = useCallback((caseId = null) => {
       detailRequestIdRef.current += 1;
-      selectedCaseIdRef.current = null;
-      focusDetailAfterLoadRef.current = false;
+      selectedCaseIdRef.current = caseId;
+      focusDetailAfterLoadRef.current = Boolean(caseId);
       focusDetailAfterMutationRef.current = false;
       focusDetailErrorRef.current = false;
       decisionReturnFocusRef.current = null;
       restoreReleaseFocusRef.current = false;
-      setSelectedCaseId(null);
+      setSelectedCaseId(caseId);
       setDetail(null);
-      setDetailLoading(false);
+      setDetailLoading(Boolean(caseId));
       setDetailError("");
       setDetailUnavailable(false);
       setActionError("");
       setConfirmingRelease(false);
       setDecisionAction(null);
       setDecisionNotes("");
+      setDecisionViolationCode("");
+      setConfirmedReportIds([]);
       setShowAccountActionForm(false);
-      setSearchParams({}, { replace: true });
-      window.requestAnimationFrame(() => queueHeadingRef.current?.focus());
+   }, []);
+
+   const hasUnfinishedReview = Boolean(decisionAction || showAccountActionForm || accountDraft || confirmingRelease);
+   const navigationBusy = Boolean(pendingOperation || accountBusy);
+   const canLeaveReview = useCallback(() => {
+      if (navigationBusy) return false;
+      return !hasUnfinishedReview || window.confirm("Leave this review? Your unfinished review will not be saved.");
+   }, [hasUnfinishedReview, navigationBusy]);
+
+   useEffect(() => {
+      if (!hasUnfinishedReview && !navigationBusy) return undefined;
+      const preventUnload = (event) => {
+         event.preventDefault();
+         event.returnValue = "";
+      };
+      window.addEventListener("beforeunload", preventUnload);
+      return () => window.removeEventListener("beforeunload", preventUnload);
+   }, [hasUnfinishedReview, navigationBusy]);
+
+   const applySafetyLocation = useCallback((params) => {
+      const next = safetyRoute(params);
+      acceptedSearchRef.current = params.toString();
+      if (next.view !== view || next.caseId !== selectedCaseIdRef.current) {
+         resetSelection(next.caseId);
+         setAccountDraft(false);
+         setNotice("");
+      }
+      if (next.view !== view) {
+         queueRequestIdRef.current += 1;
+         setQueueLoading(true);
+         setQueueError("");
+         setView(next.view);
+      }
+   }, [resetSelection, view]);
+
+   // Keep existing case deep links and browser Back/Forward synchronized.
+   useEffect(() => {
+      if (searchParams.toString() === acceptedSearchRef.current) return;
+      if (!canLeaveReview()) {
+         setSearchParams(new URLSearchParams(acceptedSearchRef.current), { replace: true });
+         return;
+      }
+      applySafetyLocation(searchParams);
+   }, [searchParams, setSearchParams, canLeaveReview, applySafetyLocation]);
+
+   const goToSafetyLocation = (params, { replace = false } = {}) => {
+      if (!canLeaveReview()) return false;
+      applySafetyLocation(params);
+      setSearchParams(params, { replace });
+      return true;
+   };
+
+   const handleReturnToQueue = () => {
+      if (goToSafetyLocation(safetyCaseParams(searchParams, null), { replace: true })) {
+         window.requestAnimationFrame(() => queueHeadingRef.current?.focus());
+      }
    };
 
    const reconcileConflict = (caseId, error) => {
@@ -544,52 +614,36 @@ function SafetyReviewPanel() {
    };
 
    const handleFilterChange = (filterName, value) => {
+      if (!canLeaveReview()) return;
+      const params = safetyCaseParams(searchParams, null);
+      acceptedSearchRef.current = params.toString();
+      resetSelection();
       queueRequestIdRef.current += 1;
-      detailRequestIdRef.current += 1;
-      selectedCaseIdRef.current = null;
-      focusDetailAfterLoadRef.current = false;
-      focusDetailAfterMutationRef.current = false;
-      focusDetailErrorRef.current = false;
-      decisionReturnFocusRef.current = null;
-      restoreReleaseFocusRef.current = false;
-
       setFilters((current) => ({ ...current, [filterName]: value }));
       setQueue({ count: 0, results: [] });
       setQueueLoading(true);
       setQueueError("");
-      setSelectedCaseId(null);
-      setDetail(null);
-      setDetailLoading(false);
-      setDetailError("");
-      setDetailUnavailable(false);
       setNotice("");
-      setActionError("");
-      setConfirmingRelease(false);
-      setDecisionAction(null);
-      setDecisionNotes("");
-      setShowAccountActionForm(false);
-      setSearchParams({}, { replace: true });
+      setSearchParams(params, { replace: true });
+   };
+
+   const handleClearFilters = () => {
+      if (!canLeaveReview()) return;
+      const params = safetyCaseParams(searchParams, null);
+      acceptedSearchRef.current = params.toString();
+      resetSelection();
+      queueRequestIdRef.current += 1;
+      setFilters({ status: "", assigned: "", target_type: "" });
+      setQueue({ count: 0, results: [] });
+      setQueueLoading(true);
+      setQueueError("");
+      setNotice("");
+      setSearchParams(params, { replace: true });
    };
 
    const handleSelectCase = (caseId) => {
-      selectedCaseIdRef.current = caseId;
-      focusDetailAfterLoadRef.current = true;
-      focusDetailAfterMutationRef.current = false;
-      focusDetailErrorRef.current = false;
-      decisionReturnFocusRef.current = null;
-      restoreReleaseFocusRef.current = false;
-      setSelectedCaseId(caseId);
-      setDetail(null);
-      setDetailLoading(true);
-      setDetailError("");
-      setDetailUnavailable(false);
-      setNotice("");
-      setActionError("");
-      setConfirmingRelease(false);
-      setDecisionAction(null);
-      setDecisionNotes("");
-      setShowAccountActionForm(false);
-      setSearchParams({ case: String(caseId) }, { replace: true });
+      if (String(selectedCaseIdRef.current) === String(caseId)) return;
+      goToSafetyLocation(safetyCaseParams(searchParams, caseId));
    };
 
    const handleOpenReleaseConfirmation = () => {
@@ -657,7 +711,7 @@ function SafetyReviewPanel() {
          }
 
          showWorkspaceSuccess(addToast, {
-            title: "Safety case claimed",
+            title: "Case assigned to you",
             message: `Case ${formatCaseReference(caseId)} is now assigned to you.`,
          });
          requestQueueRefresh();
@@ -713,8 +767,8 @@ function SafetyReviewPanel() {
          restoreReleaseFocusRef.current = false;
          setConfirmingRelease(false);
          showWorkspaceSuccess(addToast, {
-            title: "Safety case released",
-            message: `Case ${formatCaseReference(caseId)} is available for another Safety reviewer to claim.`,
+            title: "Case unassigned",
+            message: `Case ${formatCaseReference(caseId)} is available for another reviewer to take.`,
          });
          requestQueueRefresh();
       } catch (error) {
@@ -755,7 +809,7 @@ function SafetyReviewPanel() {
       if (actionDetail.notesRequired && !notes) {
          setActionError(
             isReconsiderationAction
-               ? "A reconsideration explanation is required."
+               ? "Explain why you made this decision."
                : "Review notes are required for this Safety action.",
          );
          return;
@@ -819,9 +873,9 @@ function SafetyReviewPanel() {
 
          const title =
             action === "REVERSE_RECONSIDERATION"
-               ? "Removal reversed"
+               ? "Content restored"
                : action === "UPHOLD_RECONSIDERATION"
-                 ? "Removal upheld"
+                 ? "Content remains removed"
                  : action === "REMOVE"
                    ? "Content removed"
                    : "Safety case dismissed";
@@ -832,8 +886,8 @@ function SafetyReviewPanel() {
                : action === "UPHOLD_RECONSIDERATION"
                  ? `Case ${formatCaseReference(caseId)} is complete and the original removal remains in place.`
                  : action === "REMOVE"
-                   ? `Case ${formatCaseReference(caseId)} is complete and the reported content was removed from active circulation.`
-                   : `Case ${formatCaseReference(caseId)} is complete. No policy violation was found and the thread remains visible.`;
+                   ? `Case ${formatCaseReference(caseId)} is complete and the reported content was removed from the Community.`
+                   : `Case ${formatCaseReference(caseId)} is complete. No policy violation was found and the reported content remains visible.`;
 
          showWorkspaceSuccess(addToast, {
             title,
@@ -901,6 +955,38 @@ function SafetyReviewPanel() {
 
    return (
       <div className="safety-review-panel">
+         <nav className="safety-view-nav" aria-label="Safety Review sections">
+            {[
+               ["content", "Content Moderation"],
+               ["accounts", "Account Enforcement"],
+            ].map(([key, label]) => (
+               <Link
+                  key={key}
+                  to={`/management/safety?${safetyViewParams(key)}`}
+                  aria-current={view === key ? "page" : undefined}
+                  onClick={(event) => {
+                     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                     event.preventDefault();
+                     if (view !== key) goToSafetyLocation(safetyViewParams(key));
+                  }}
+               >
+                  {label}
+               </Link>
+            ))}
+         </nav>
+         {view === "accounts" ? (
+            <>
+               <p className="safety-view-description">Manage existing Community warnings and restrictions, and review requests about those actions. New warnings and restrictions are issued from eligible content moderation decisions.</p>
+               <CommunityAccountEnforcementPanel
+                  safetyFetch={safetyFetch}
+                  canLeaveReview={canLeaveReview}
+                  onDraftChange={setAccountDraft}
+                  onBusyChange={setAccountBusy}
+               />
+            </>
+         ) : (
+            <>
+         <p className="safety-view-description">Review reports about discussions, comments, and evidence. Safety decisions address Community rule violations, not whether a claim is true or false.</p>
          <div className="safety-toolbar">
             <div className="safety-toolbar-summary" role="status" aria-live="polite">
                <h3
@@ -909,39 +995,51 @@ function SafetyReviewPanel() {
                   className="safety-toolbar-kicker"
                   tabIndex="-1"
                >
-                  Safety review queue
+                  Cases to review
                </h3>
                <strong>
                   {isInitialQueueLoading
                      ? "Loading active cases"
-                     : `${queue.count} active ${queue.count === 1 ? "case" : "cases"}`}
+                     : `${queue.count} ${queue.count === 1 ? "case" : "cases"}${Object.values(filters).some(Boolean) ? " match your filters" : " to review"}`}
                </strong>
-               <span>{queueLoading ? "Updating queue…" : "Review reports, assignment, and case state."}</span>
+               <span>{queueLoading ? "Updating cases…" : "Review reports and see who is assigned."}</span>
+               {Object.values(filters).some(Boolean) && (
+                  <Button type="button" variant="ghost" density="compact" disabled={queueLoading || navigationBusy} onClick={handleClearFilters}>
+                     Clear filters
+                  </Button>
+               )}
             </div>
 
             <div className="safety-filter-grid">
+               <label>
+                  <span>Content type</span>
+                  <Select density="standard" value={filters.target_type} disabled={queueLoading || navigationBusy} onChange={(event) => handleFilterChange("target_type", event.target.value)}>
+                     <option value="">All content types</option>
+                     {Object.entries(CONTENT_TYPES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </Select>
+               </label>
                <label>
                   <span>Status</span>
                   <Select
                      density="standard"
                      value={filters.status}
-                     disabled={queueLoading}
+                     disabled={queueLoading || navigationBusy}
                      onChange={(event) => handleFilterChange("status", event.target.value)}
                   >
                      {STATUS_OPTIONS.map((value) => (
                         <option key={value || "ALL"} value={value}>
-                           {value ? formatLabel(value) : "All statuses"}
+                           {value ? safetyCaseStatusLabel(value) : "All active statuses"}
                         </option>
                      ))}
                   </Select>
                </label>
 
                <label>
-                  <span>Assignment</span>
+                  <span>Assigned to</span>
                   <Select
                      density="standard"
                      value={filters.assigned}
-                     disabled={queueLoading}
+                     disabled={queueLoading || navigationBusy}
                      onChange={(event) => handleFilterChange("assigned", event.target.value)}
                   >
                      {ASSIGNMENT_OPTIONS.map((option) => (
@@ -957,7 +1055,7 @@ function SafetyReviewPanel() {
                   variant="secondary"
                   density="standard"
                   className="safety-refresh-button"
-                  disabled={queueLoading}
+                  disabled={queueLoading || navigationBusy}
                   onClick={() => requestQueueRefresh({ clearMessages: true })}
                   leadingIcon={<Icons name="refresh-cw" size={15} />}
                >
@@ -965,8 +1063,6 @@ function SafetyReviewPanel() {
                </Button>
             </div>
          </div>
-
-         <CommunityAccountEnforcementPanel safetyFetch={safetyFetch} />
 
          {notice && (
             <div className="safety-notice" role="status" aria-live="polite">
@@ -1005,8 +1101,8 @@ function SafetyReviewPanel() {
                ) : !queueError && !hasQueueResults ? (
                   <div className="safety-state">
                      <Icons name="shield-check" size={23} />
-                     <h4>No active cases</h4>
-                     <p>No Platform Safety cases match the current filters.</p>
+                     <h4>{Object.values(filters).some(Boolean) ? "No matching cases" : "No active cases"}</h4>
+                     <p>{Object.values(filters).some(Boolean) ? "Try changing or clearing your filters." : "There are no active content cases to review."}</p>
                   </div>
                ) : (
                   <ul className="safety-case-list">
@@ -1023,11 +1119,13 @@ function SafetyReviewPanel() {
                                  className={`safety-case-row ${isSelected ? "selected" : ""}`}
                                  aria-pressed={isSelected}
                                  aria-controls="safety-case-detail"
+                                 disabled={navigationBusy}
                                  onClick={() => handleSelectCase(caseItem.id)}
                               >
                                  <span className="safety-case-row-top">
+                                    <span className="safety-content-type">{safetyContentLabel(caseItem.safety_target_type || caseItem.target?.type)}</span>
                                     <span className={`safety-status status-${String(caseItem.status).toLowerCase()}`}>
-                                       {formatLabel(caseItem.status)}
+                                       {safetyCaseStatusLabel(caseItem.status)}
                                     </span>
                                     {isSelected && <span className="safety-selected-label">Selected</span>}
                                  </span>
@@ -1035,17 +1133,17 @@ function SafetyReviewPanel() {
                                  <strong>{getCaseTitle(caseItem)}</strong>
 
                                  <span className="safety-case-context">
-                                    {formatLabel(caseItem?.safety_target_type, "Content")} by {getTargetOwnerLabel(caseItem)}
+                                    {caseItem.safety_target_type === "EVIDENCE" ? "Submitted by" : "Posted by"} {getTargetOwnerLabel(caseItem)}
                                  </span>
 
                                  <span className="safety-reason-summary">
                                     {reasonSummary.length > 0
-                                       ? reasonSummary
+                                       ? "Reported for: " + reasonSummary
                                             .map((reason) => `${reason.reason_label}: ${reason.count}`)
                                             .join(" · ")
                                        : caseItem.source === "MODERATOR"
                                           ? "Flagged directly by Platform Staff"
-                                          : "No unresolved report reasons"}
+                                          : "No pending reports"}
                                  </span>
 
                                  <span className="safety-case-row-meta">
@@ -1081,7 +1179,7 @@ function SafetyReviewPanel() {
                      density="compact"
                      className="safety-return-to-queue"
                      leadingIcon={<Icons name="arrow-left" size={15} />}
-                     disabled={isBusy}
+                     disabled={navigationBusy}
                      onClick={handleReturnToQueue}
                   >
                      Back to Safety Review
@@ -1133,7 +1231,7 @@ function SafetyReviewPanel() {
                   <div className="safety-detail-content">
                      <header className="safety-detail-header">
                         <div className="safety-detail-heading-copy">
-                           <span className="safety-detail-eyebrow">Case review</span>
+                           <span className="safety-detail-eyebrow">{safetyContentLabel(detail.safety_target_type || detail.target?.type)} review</span>
                            <h3 id="safety-case-detail-heading" ref={detailHeadingRef} tabIndex="-1">
                               {getCaseTitle(detail)}
                            </h3>
@@ -1142,14 +1240,14 @@ function SafetyReviewPanel() {
 
                         <div className="safety-detail-badges">
                            <span className={`safety-status status-${String(detail.status).toLowerCase()}`}>
-                              Status: {formatLabel(detail.status)}
+                              Status: {safetyCaseStatusLabel(detail.status)}
                            </span>
                         </div>
                      </header>
 
                      <dl className="safety-case-facts">
                         <div>
-                           <dt>Assignment</dt>
+                           <dt>Assigned to</dt>
                            <dd>{getAssignmentLabel(detail, currentUserId)}</dd>
                         </div>
                         <div>
@@ -1179,7 +1277,7 @@ function SafetyReviewPanel() {
                                  target="_blank"
                                  rel="noopener noreferrer"
                               >
-                                 Open thread
+                                 Open discussion
                                  <Icons name="external-link" size={14} />
                               </Link>
                            )}
@@ -1189,15 +1287,15 @@ function SafetyReviewPanel() {
                            <p>{detail.target?.excerpt || "Content excerpt unavailable."}</p>
                            <dl className="safety-thread-provenance">
                               <div>
-                                 <dt>Target</dt>
-                                 <dd>{formatLabel(detail.target?.type, "Community content")}</dd>
+                                 <dt>Content type</dt>
+                                 <dd>{safetyContentLabel(detail.target?.type || detail.safety_target_type)}</dd>
                               </div>
                               <div>
-                                 <dt>Content owner</dt>
+                                 <dt>{detail.target?.type === "EVIDENCE" ? "Submitted by" : "Posted by"}</dt>
                                  <dd>{getTargetOwnerLabel(detail)}</dd>
                               </div>
                               <div>
-                                 <dt>Discussion context</dt>
+                                 <dt>Related discussion</dt>
                                  <dd>{detail.thread?.claim?.context_text || detail.thread?.caption || "Unavailable"}</dd>
                               </div>
                            </dl>
@@ -1264,7 +1362,7 @@ function SafetyReviewPanel() {
 
                               <dl className="safety-thread-provenance safety-reconsideration-original">
                                  <div>
-                                    <dt>Original finding</dt>
+                                    <dt>Original rule violation</dt>
                                     <dd>
                                        {detail.reconsideration.original_decision?.violation_title || "Not recorded"}
                                     </dd>
@@ -1325,12 +1423,12 @@ function SafetyReviewPanel() {
                                  type="button"
                                  variant="primary"
                                  density="comfortable"
-                                 disabled={isBusy}
+                                 disabled={navigationBusy}
                                  loading={pendingOperation?.kind === "claim"}
-                                 loadingLabel="Claiming…"
+                                 loadingLabel="Assigning…"
                                  onClick={handleClaim}
                               >
-                                 Claim case
+                                 Assign to me
                               </Button>
                            </div>
                         ) : isAssignedToAnother ? (
@@ -1348,13 +1446,13 @@ function SafetyReviewPanel() {
 
                                  {confirmingRelease ? (
                                     <div className="safety-release-confirm">
-                                       <span>Release this case?</span>
+                                       <span>Return this case to the review list?</span>
                                        <Button
                                           ref={releaseCancelRef}
                                           type="button"
                                           variant="secondary"
                                           density="standard"
-                                          disabled={isBusy}
+                                          disabled={navigationBusy}
                                           onClick={handleCancelReleaseConfirmation}
                                        >
                                           Cancel
@@ -1363,12 +1461,12 @@ function SafetyReviewPanel() {
                                           type="button"
                                           variant="primary"
                                           density="standard"
-                                          disabled={isBusy}
+                                          disabled={navigationBusy}
                                           loading={pendingOperation?.kind === "release"}
                                           loadingLabel="Releasing…"
                                           onClick={handleRelease}
                                        >
-                                          Release case
+                                          Unassign case
                                        </Button>
                                     </div>
                                  ) : (
@@ -1380,7 +1478,7 @@ function SafetyReviewPanel() {
                                        disabled={isBusy || Boolean(decisionAction)}
                                        onClick={handleOpenReleaseConfirmation}
                                     >
-                                       Release case
+                                       Unassign case
                                     </Button>
                                  )}
                               </div>
@@ -1450,7 +1548,7 @@ function SafetyReviewPanel() {
                                              density="standard"
                                              value={decisionViolationCode}
                                              required
-                                             disabled={isBusy}
+                                             disabled={navigationBusy}
                                              onChange={(event) => {
                                                 setDecisionViolationCode(event.target.value);
                                                 setActionError("");
@@ -1484,7 +1582,7 @@ function SafetyReviewPanel() {
                                                          <input
                                                             type="checkbox"
                                                             checked={confirmedReportIds.includes(reportId)}
-                                                            disabled={isBusy}
+                                                            disabled={navigationBusy}
                                                             onChange={() => toggleConfirmedReport(reportId)}
                                                          />
                                                          <span>
@@ -1508,7 +1606,7 @@ function SafetyReviewPanel() {
 
                                     <label htmlFor="safety-moderator-notes">
                                        {isReconsiderationAction
-                                          ? "Reconsideration explanation"
+                                          ? "Reason for your decision"
                                           : "Decision explanation"}{" "}
                                        {selectedActionDetail.notesRequired ? "(required)" : "(optional)"}
                                     </label>
@@ -1523,7 +1621,7 @@ function SafetyReviewPanel() {
                                        maxLength={2000}
                                        required={selectedActionDetail.notesRequired}
                                        aria-describedby="safety-decision-consequence safety-notes-count"
-                                       disabled={isBusy}
+                                       disabled={navigationBusy}
                                        rows={5}
                                        onChange={(event) => setDecisionNotes(event.target.value)}
                                     />
@@ -1536,7 +1634,7 @@ function SafetyReviewPanel() {
                                           type="button"
                                           variant="secondary"
                                           density="standard"
-                                          disabled={isBusy}
+                                          disabled={navigationBusy}
                                           onClick={handleCancelDecision}
                                        >
                                           Cancel
@@ -1552,7 +1650,7 @@ function SafetyReviewPanel() {
                                                   : "secondary"
                                           }
                                           density="comfortable"
-                                          disabled={isBusy}
+                                          disabled={navigationBusy}
                                           loading={pendingOperation?.kind === "action"}
                                           loadingLabel="Submitting…"
                                        >
@@ -1608,6 +1706,7 @@ function SafetyReviewPanel() {
                         <SafetyAccountActionForm
                            detail={detail}
                            safetyFetch={safetyFetch}
+                           onBusyChange={setAccountBusy}
                            onUpdated={(accountEnforcement) => {
                               setShowAccountActionForm(false);
                               setDetail((current) =>
@@ -1626,14 +1725,14 @@ function SafetyReviewPanel() {
                         <div className="safety-subheading-row safety-major-section-heading">
                            <div>
                               <h4>Case history</h4>
-                              <p>Recent state changes recorded in the Platform Safety audit trail.</p>
+                              <p>Recent actions and changes to this case.</p>
                            </div>
                         </div>
 
                         {Array.isArray(detail.events) && detail.events.length > 0 ? (
                            <details className="safety-history-disclosure">
                               <summary>
-                                 <span>Case events</span>
+                                 <span>Case activity</span>
                                  <span>{detail.events.length} {detail.events.length === 1 ? "event" : "events"}</span>
                               </summary>
                               <ol className="safety-event-list">
@@ -1646,11 +1745,11 @@ function SafetyReviewPanel() {
                                              <time dateTime={event.created_at}>{formatDateTime(event.created_at)}</time>
                                           </div>
                                           <p>
-                                             Actor: {event.actor?.username ? `@${event.actor.username}` : "Actor not displayed"}
+                                             Performed by: {event.actor?.username ? `@${event.actor.username}` : "User not displayed"}
                                           </p>
                                           {(event.from_status || event.to_status) && (
                                              <p>
-                                                Transition: {formatLabel(event.from_status, "None")} → {formatLabel(event.to_status, "None")}
+                                                Status change: {formatLabel(event.from_status, "None")} → {formatLabel(event.to_status, "None")}
                                              </p>
                                           )}
                                           {event.reason_code && <p>Reason: {formatLabel(event.reason_code)}</p>}
@@ -1668,6 +1767,8 @@ function SafetyReviewPanel() {
                ) : null}
             </section>
          </div>
+            </>
+         )}
       </div>
    );
 }
