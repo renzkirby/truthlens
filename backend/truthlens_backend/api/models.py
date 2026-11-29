@@ -7389,3 +7389,52 @@ class OrganizationPost(models.Model):
 
     def __str__(self):
         return self.title or f"{self.organization_id} {self.content_type} {self.pk}"
+
+
+class OrganizationPostComment(models.Model):
+    """Personal comments on institutional publications, never claim evidence."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    post = models.ForeignKey("OrganizationPost", on_delete=models.PROTECT, related_name="comments")
+    commenter = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="organization_post_comments")
+    parent = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True, related_name="replies")
+    comment_text = models.TextField(editable=False)
+    comment_rich = models.JSONField()
+    commented_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    edited_at = models.DateTimeField(null=True, blank=True)
+    revision = models.PositiveIntegerField(default=1)
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+    safety_removed_at = models.DateTimeField(null=True, blank=True)
+    safety_removed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=~Q(comment_text=""), name="org_post_comment_nonempty_ck"),
+            models.CheckConstraint(condition=Q(revision__gte=1), name="org_post_comment_revision_ck"),
+            models.CheckConstraint(condition=Q(parent__isnull=True) | ~Q(parent=models.F("id")), name="org_post_comment_no_self_ck"),
+        ]
+        indexes = [
+            models.Index(fields=["post", "commented_at", "id"], name="org_post_comment_order_idx"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.parent_id:
+            if self.parent_id == self.pk:
+                raise ValidationError({"parent": "A comment cannot reply to itself."})
+            if self.parent.post_id != self.post_id:
+                raise ValidationError({"parent": "Reply must belong to the same publication."})
+            if self.parent.parent_id is not None:
+                raise ValidationError({"parent": "Reply to the original comment instead."})
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            original = type(self).objects.values("post_id", "parent_id", "commenter_id").get(pk=self.pk)
+            if any(getattr(self, field) != value for field, value in original.items()):
+                raise ValidationError("Comment ownership and reply context cannot be changed.")
+        self.clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"Organization post comment {self.pk}"
