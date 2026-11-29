@@ -3,6 +3,7 @@ from unittest.mock import patch
 from django.contrib.auth.models import User
 from django.test import TestCase
 
+from api import tasks
 from api.models import Claim, VerificationRun
 from api.verification.runs import (
     CURRENT_VERIFICATION_PIPELINE_VERSION,
@@ -105,6 +106,41 @@ class VerificationRunLifecycleTests(TestCase):
         self.assertEqual(run.status, VerificationRun.Status.RUNNING)
         self.assertIsNotNone(run.cancel_requested_at)
         self.assertTrue(verification_cancellation_requested(run))
+
+    def test_worker_checkpoint_finalizes_running_cancellation(self):
+        run = start_verification_run(create_verification_run(self.claim))
+        run = request_verification_cancellation(run)
+
+        should_continue = tasks._verification_checkpoint(
+            run,
+            VerificationRun.ProgressStage.FINALIZING_RESULT,
+        )
+
+        self.assertFalse(should_continue)
+        run.refresh_from_db()
+        self.assertEqual(run.status, VerificationRun.Status.CANCELLED)
+        self.assertIsNotNone(run.completed_at)
+
+    def test_late_evaluator_cannot_persist_after_cancellation_request(self):
+        run = start_verification_run(create_verification_run(self.claim))
+        request_verification_cancellation(run)
+
+        result = tasks._save_claim(
+            self.claim.pk,
+            {
+                "verdict": "FACT",
+                "summary": "A late evaluator result.",
+                "confidence_score": 90,
+            },
+            "Live Web Search",
+            "Example claim.",
+            [],
+        )
+
+        self.assertIsNone(result)
+        self.claim.refresh_from_db()
+        self.assertIsNone(self.claim.ai_verdict)
+        self.assertIsNone(self.claim.ai_summary)
 
     def test_cancel_request_is_idempotent_after_pending_run_cancelled(self):
         run = request_verification_cancellation(
