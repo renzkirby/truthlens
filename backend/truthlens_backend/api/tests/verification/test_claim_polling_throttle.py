@@ -374,6 +374,27 @@ class ClaimPollingThrottleTests(APITestCase):
         self.assertIsNone(payload["ai_verdict"])
         self.assertNotIn("late evaluator", str(payload))
 
+    def test_cancelled_run_overrides_late_published_resolution(self):
+        VerificationRun.objects.create(
+            claim=self.claim,
+            status=VerificationRun.Status.CANCELLED,
+        )
+
+        with patch(
+            "api.views.get_published_fact_check_resolution_for_claim",
+            return_value={
+                "resolution_source": "OFFICIAL_FACT_CHECK",
+                "verdict": "FACT",
+            },
+        ) as published_resolution:
+            response = APIClient().get(self.polling_url)
+
+        payload = response.json()
+        self.assertEqual(payload["run_status"], "CANCELLED")
+        self.assertEqual(payload["verdict"], "PENDING")
+        self.assertIsNone(payload["ai_verdict"])
+        published_resolution.assert_not_called()
+
     def test_out_of_scope_abstention_is_terminal_without_ai_verdict(self):
         VerificationRun.objects.create(
             claim=self.claim,
