@@ -1025,6 +1025,89 @@ def claim_polling_endpoint(request, claim_id):
 @csrf_exempt
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@throttle_classes([ClaimPollingRateThrottle])
+def cancel_claim_verification(request, claim_id):
+    cancel_token = request.data.get("cancel_token")
+    if not isinstance(cancel_token, str) or not cancel_token.strip():
+        return Response(
+            {"detail": "A cancellation token is required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        payload = signing.loads(
+            cancel_token.strip(),
+            salt=_VERIFICATION_CANCEL_TOKEN_SALT,
+            max_age=_VERIFICATION_CANCEL_TOKEN_MAX_AGE_SECONDS,
+        )
+    except signing.SignatureExpired:
+        return Response(
+            {"detail": "This cancellation request has expired."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    except signing.BadSignature:
+        return Response(
+            {"detail": "This cancellation request is not valid."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    if (
+        not isinstance(payload, dict)
+        or payload.get("claim_id") != str(claim_id)
+        or not payload.get("run_id")
+    ):
+        return Response(
+            {"detail": "This cancellation request is not valid for this claim."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    try:
+        run_id = uuid.UUID(str(payload["run_id"]))
+    except (TypeError, ValueError, AttributeError):
+        return Response(
+            {"detail": "This cancellation request is not valid."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    run = VerificationRun.objects.filter(
+        pk=run_id,
+        claim_id=claim_id,
+    ).first()
+    if run is None:
+        return Response(
+            {"detail": "Verification run not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    try:
+        run = request_verification_cancellation(run)
+    except InvalidVerificationRunTransition:
+        return Response(
+            {
+                "detail": "This verification has already finished.",
+                "run_status": run.status,
+            },
+            status=status.HTTP_409_CONFLICT,
+        )
+
+    return Response(
+        {
+            "run_status": run.status,
+            "cancel_requested": run.cancel_requested_at is not None,
+            "progress": _verification_progress_payload(run),
+            "detail": (
+                "Verification cancelled."
+                if run.status == VerificationRun.Status.CANCELLED
+                else "Cancellation requested."
+            ),
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@csrf_exempt
+@api_view(["POST"])
+@permission_classes([AllowAny])
 @throttle_classes([FactCheckRateThrottle])
 def verify_url(request):
     # gets the data from fronted ('yung URL)
