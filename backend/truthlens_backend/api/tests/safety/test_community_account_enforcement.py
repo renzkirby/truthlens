@@ -573,7 +573,7 @@ class CommunityAccountEnforcementTests(APITestCase):
         ).get()
         self.assertIn("Your review is complete.", review_notification.message)
         self.assertIn(
-            "Platform Safety reversed the account action.",
+            "Platform Safety withdrew this restriction.",
             review_notification.message,
         )
 
