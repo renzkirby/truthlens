@@ -179,8 +179,7 @@ def _case_target_arguments(case):
             if case.safety_target_type == ModerationCase.SafetyTargetType.COMMENT
             else None
         ),
-        "organization_post": case.organization_post,
-        "organization_post_comment": case.organization_post_comment,
+        **({"organization_post": case.organization_post, "organization_post_comment": case.organization_post_comment} if case.organization_post_id else {}),
         "evidence_submission": (
             case.evidence_submission
             if case.safety_target_type == ModerationCase.SafetyTargetType.EVIDENCE

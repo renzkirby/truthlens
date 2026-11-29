@@ -100,6 +100,8 @@ def can_request_reconsideration(*, decision, actor):
     except CommunitySafetyTargetError:
         return False
 
+    if decision.post_id_snapshot and target.safety_removed_at != decision.decided_at:
+        return False
     return target_is_removed(decision.target_type, target)
 
 
@@ -116,6 +118,11 @@ def submit_reconsideration(*, decision_id, actor, request_statement):
     except CommunitySafetyDecision.DoesNotExist as error:
         raise CommunitySafetyReconsiderationNotFound() from error
 
+    if decision.target_type == "PARTNER_POST":
+        from .models import OrganizationMembership
+        list(OrganizationMembership.objects.select_for_update().filter(
+            organization_id=decision.content_organization_id, user_id=getattr(actor, "pk", None),
+        ))
     if not _is_decision_owner(decision, actor):
         raise CommunitySafetyReconsiderationNotFound()
 
@@ -153,6 +160,8 @@ def submit_reconsideration(*, decision_id, actor, request_statement):
             "The original Safety decision no longer matches the discussion context."
         )
 
+    if decision.post_id_snapshot and target.safety_removed_at != decision.decided_at:
+        raise CommunitySafetyReconsiderationConflict("This is not the removal targeted by the decision.")
     if case.status != ModerationCase.Status.RESOLVED:
         raise CommunitySafetyReconsiderationConflict(
             "This Safety decision is not in a final state that can be reconsidered."

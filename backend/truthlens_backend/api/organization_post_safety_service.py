@@ -6,7 +6,6 @@ storage release gates are completed. No parallel moderation case system.
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q
 
 from .models import (
     CommunityReport, ModerationCase, Organization, OrganizationMembership,

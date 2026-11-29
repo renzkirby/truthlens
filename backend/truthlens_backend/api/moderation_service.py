@@ -621,7 +621,7 @@ def resolve_safety_case(
                 raise ModerationCaseError(
                     "The Safety case discussion no longer exists."
                 ) from error
-    
+
 
         case = get_active_safety_case(
             locked_thread,
@@ -824,7 +824,7 @@ def resolve_safety_case(
                     "reporter_id": report.reporter_id,
                     "reason": report.reason,
                     "outcome": report_outcome,
-                    "reputation_eligible": report.reputation_eligible,
+                    **({"reputation_eligible": report.reputation_eligible} if locked_post else {}),
                 }
             )
 
