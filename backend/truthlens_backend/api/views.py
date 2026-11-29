@@ -743,8 +743,8 @@ _VERIFICATION_PROGRESS_PRESENTATION = {
 }
 
 
-def _verification_progress_payload(run):
-    if run.cancel_requested_at is not None:
+def _verification_progress_payload(run=None):
+    if run is not None and run.cancel_requested_at is not None:
         return {
             "phase": "CANCELLING",
             "label": "Stopping verification",
@@ -752,8 +752,13 @@ def _verification_progress_payload(run):
             "total_steps": _VERIFICATION_PROGRESS_TOTAL_STEPS,
         }
 
+    progress_stage = (
+        run.progress_stage
+        if run is not None
+        else VerificationRun.ProgressStage.QUEUED
+    )
     presentation = _VERIFICATION_PROGRESS_PRESENTATION.get(
-        run.progress_stage,
+        progress_stage,
         _VERIFICATION_PROGRESS_PRESENTATION[VerificationRun.ProgressStage.QUEUED],
     )
     return {
@@ -928,11 +933,7 @@ def claim_polling_endpoint(request, claim_id):
                         "verdict": "PENDING",
                         "run_status": "PENDING",
                         "cancel_requested": False,
-                        "progress": _verification_progress_payload(
-                            VerificationRun(
-                                progress_stage=VerificationRun.ProgressStage.QUEUED
-                            )
-                        ),
+                        "progress": _verification_progress_payload(),
                     },
                     status=200,
                 )
