@@ -226,6 +226,8 @@ class GoogleFactCheckRuntimeBridgeTests(SimpleTestCase):
             patch("api.tasks.complete_verification_run"),
             patch("api.tasks.abstain_verification_run"),
             patch("api.tasks.fail_verification_run"),
+            patch("api.tasks._verification_checkpoint", return_value=True),
+            patch("api.tasks._finalize_requested_cancellation", return_value=False),
             patch(
                 "api.claim_matching.compute_fingerprint",
                 return_value="fingerprint",
@@ -406,6 +408,8 @@ class GoogleFactCheckRuntimeBridgeTests(SimpleTestCase):
             patch("api.tasks.complete_verification_run"),
             patch("api.tasks.abstain_verification_run"),
             patch("api.tasks.fail_verification_run"),
+            patch("api.tasks._verification_checkpoint", return_value=True),
+            patch("api.tasks._finalize_requested_cancellation", return_value=False),
             patch(
                 "api.claim_matching.compute_fingerprint",
                 return_value="fingerprint",
@@ -593,6 +597,8 @@ class GoogleFactCheckRuntimeBridgeTests(SimpleTestCase):
             patch("api.tasks.complete_verification_run"),
             patch("api.tasks.abstain_verification_run"),
             patch("api.tasks.fail_verification_run"),
+            patch("api.tasks._verification_checkpoint", return_value=True),
+            patch("api.tasks._finalize_requested_cancellation", return_value=False),
             patch(
                 "api.tasks.requests.post",
                 return_value=extraction_response,
@@ -794,6 +800,8 @@ class GoogleFactCheckRuntimeBridgeTests(SimpleTestCase):
             patch("api.tasks.complete_verification_run"),
             patch("api.tasks.abstain_verification_run"),
             patch("api.tasks.fail_verification_run"),
+            patch("api.tasks._verification_checkpoint", return_value=True),
+            patch("api.tasks._finalize_requested_cancellation", return_value=False),
             patch(
                 "api.tasks.requests.post",
                 return_value=extraction_response,
