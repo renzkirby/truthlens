@@ -2131,6 +2131,9 @@ def execute_core_text_pipeline(
                 clean_started_at,
                 text_length=len(raw_text or ""),
             )
+            if not _verification_checkpoint(run):
+                outcome = "cancelled"
+                return
 
             cleaned_claim = cleaned.get("cleaned_claim")
             search_query = cleaned.get("search_query")
@@ -2403,6 +2406,12 @@ def execute_core_text_pipeline(
             # become verdict evidence. Continue with fresh GFC/Tavily retrieval.
 
             # Try GFC first — return early only for proposition-covering decisive evidence
+            if not _verification_checkpoint(
+                run,
+                VerificationRun.ProgressStage.CHECKING_FACT_CHECKS,
+            ):
+                outcome = "cancelled"
+                return
             gfc_started_at = time.perf_counter()
             gfc_claims = []
             is_relevant = False
@@ -2423,6 +2432,9 @@ def execute_core_text_pipeline(
                     claim_id,
                     verification_run=run,
                 )
+                if not _verification_checkpoint(run):
+                    outcome = "cancelled"
+                    return
 
                 gfc_claims = gfc_data.get(
                     "claims",
@@ -2795,6 +2807,12 @@ def execute_core_text_pipeline(
                     )
 
             # Fallback — Tavily web search
+            if not _verification_checkpoint(
+                run,
+                VerificationRun.ProgressStage.SEARCHING_SOURCES,
+            ):
+                outcome = "cancelled"
+                return
             tavily_started_at = time.perf_counter()
             try:
                 tavily_response = _retrieve_and_ingest_tavily_queries(
@@ -2802,6 +2820,9 @@ def execute_core_text_pipeline(
                     claim_id,
                     verification_run=run,
                 )
+                if not _verification_checkpoint(run):
+                    outcome = "cancelled"
+                    return
             except Exception as e:
                 _log_stage(
                     claim_id,
@@ -3359,6 +3380,9 @@ def url_fact_check_process(
 
         raw_text = tavily_data["results"][0]["raw_content"]
         cleaned_text = clean_extracted_text(raw_text)
+        if not _verification_checkpoint(run):
+            outcome = "cancelled"
+            return
 
     except Exception as e:
         logger.error("URL extraction error for claim %s: %s", claim_id, e)
@@ -3556,6 +3580,12 @@ def url_fact_check_process(
             return
 
         # Step 3 — Try GFC first; only proposition-covering decisive evidence is terminal
+        if not _verification_checkpoint(
+            run,
+            VerificationRun.ProgressStage.CHECKING_FACT_CHECKS,
+        ):
+            outcome = "cancelled"
+            return
         gfc_started_at = time.perf_counter()
         gfc_claims = []
         is_relevant = False
@@ -3577,6 +3607,9 @@ def url_fact_check_process(
                 stage_prefix="url_",
                 verification_run=run,
             )
+            if not _verification_checkpoint(run):
+                outcome = "cancelled"
+                return
 
             gfc_claims = gfc_data.get(
                 "claims",
@@ -3936,6 +3969,12 @@ def url_fact_check_process(
                 )
 
         # Step 4 — Fallback to Tavily web search
+        if not _verification_checkpoint(
+            run,
+            VerificationRun.ProgressStage.SEARCHING_SOURCES,
+        ):
+            outcome = "cancelled"
+            return
         tavily_search_started_at = time.perf_counter()
         try:
             search_response = _retrieve_and_ingest_tavily_queries(
@@ -3944,6 +3983,9 @@ def url_fact_check_process(
                 stage_prefix="url_",
                 verification_run=run,
             )
+            if not _verification_checkpoint(run):
+                outcome = "cancelled"
+                return
         except Exception as e:
             _log_stage(
                 claim_id,
