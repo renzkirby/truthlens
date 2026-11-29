@@ -16,7 +16,6 @@ const GUEST_SCANS_STORAGE_KEY = "guest_scans";
 const GUEST_SCANS_CAP = 3;
 const GUEST_SCAN_SYNC_STATUS_STORAGE_KEY = "guest_scan_sync_status";
 const WEB_APP_BASE_URL = state.WEB_APP_BASE_URL;
-const LEGAL_PREVIEW_ENABLED = import.meta.env.MODE === "development" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(WEB_APP_BASE_URL);
 const GUEST_SYNC_STATUS_AUTO_DISMISS_MS = 7000;
 
 function normalizeGuestScans(rawGuestScans) {
@@ -434,13 +433,11 @@ function App() {
             </section>
          )}
 
-         {LEGAL_PREVIEW_ENABLED && (
-            <div className="legal-preview-extension" style={{ padding: "8px 12px", fontSize: "12px", lineHeight: 1.5 }}>
-               <p>Development preview. Selected verification content is sent to TruthLens and relevant providers. Avoid private information.</p>
-               <a href={WEB_APP_BASE_URL + "/terms-of-use"} target="_blank" rel="noopener noreferrer">Terms of Use</a>{" · "}
-               <a href={WEB_APP_BASE_URL + "/privacy-policy"} target="_blank" rel="noopener noreferrer">Privacy Policy</a>
-            </div>
-         )}
+         <div className="legal-preview-extension" style={{ padding: "8px 12px", fontSize: "12px", lineHeight: 1.5 }}>
+            <p>Selected verification content is sent to TruthLens and relevant providers. Avoid private information.</p>
+            <a href={WEB_APP_BASE_URL + "/terms-of-use"} target="_blank" rel="noopener noreferrer">Terms of Use (draft)</a>{" · "}
+            <a href={WEB_APP_BASE_URL + "/privacy-policy"} target="_blank" rel="noopener noreferrer">Privacy Policy (draft)</a>
+         </div>
          <footer className="app-footer">
             <span className="footer-user">
                {isGuestMode ? (

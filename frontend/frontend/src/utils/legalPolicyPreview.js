@@ -1,4 +1,5 @@
-export const LEGAL_PREVIEW_ENABLED = import.meta.env?.DEV === true;
+// The draft review UI is included in all builds; no runtime feature flag.
+export const LEGAL_PREVIEW_ENABLED = true;
 const paths = Object.freeze({ terms: "/terms-of-use", privacy: "/privacy-policy" });
 
 export function agreementFor(documents) {

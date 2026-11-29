@@ -485,7 +485,7 @@ function RegisterPage() {
 
                {LEGAL_PREVIEW_ENABLED && (
                   <div className="legal-registration-agreement">
-                     <p className="legal-preview-note">Development preview — not legally effective.</p>
+                     <p className="legal-preview-note">Draft documents — acknowledgment is not legal agreement or consent to data processing.</p>
                      {policyPreview.loading && <p role="status">Loading legal documents…</p>}
                      {policyPreview.error && <p role="alert">Legal documents are unavailable. <button type="button" onClick={policyPreview.retry}>Try again</button></p>}
                      {policyPreview.documents && <LegalAgreementCheckbox documents={policyPreview.documents} agreement={agreement} onChange={setAgreement} disabled={isSigningIn} />}

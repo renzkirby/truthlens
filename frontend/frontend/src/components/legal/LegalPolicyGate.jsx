@@ -31,7 +31,7 @@ function AgreementDialog({ documents, onAccept, onSignOut }) {
          await onAccept(agreement);
       } catch {
          setAgreement(null);
-         setError("We couldn't record your agreement. Please review the documents and try again.");
+         setError("We couldn't record your acknowledgment. Please review the documents and try again.");
       } finally {
          busyRef.current = false;
          setBusy(false);
@@ -41,16 +41,16 @@ function AgreementDialog({ documents, onAccept, onSignOut }) {
    return (
       <dialog ref={dialogRef} className="legal-agreement-dialog" aria-labelledby="legal-dialog-title" onCancel={(event) => event.preventDefault()}>
          <form onSubmit={submit}>
-            <p className="legal-preview-note">Development preview — not legally effective.</p>
+            <p className="legal-preview-note">Draft documents — acknowledgment is not legal agreement or consent to data processing.</p>
             <h1 id="legal-dialog-title" tabIndex={-1} autoFocus>Our Terms and Privacy Policy</h1>
-            <p>Before continuing, review how TruthLens works and how we handle your information.</p>
+            <p>Before continuing, review our draft documents about how TruthLens works and how we handle your information.</p>
             <div className="legal-dialog-documents">
                <Link to={documentPath("terms", documents.terms)} target="_blank" rel="noopener noreferrer">Terms of Use <span aria-hidden="true">↗</span></Link>
                <Link to={documentPath("privacy", documents.privacy)} target="_blank" rel="noopener noreferrer">Privacy Policy <span aria-hidden="true">↗</span></Link>
             </div>
             <LegalAgreementCheckbox documents={documents} agreement={agreement} onChange={setAgreement} disabled={busy} />
             {error && <p role="alert" className="legal-preview-error">{error}</p>}
-            <Button type="submit" fullWidth disabled={busy || !agreementMatches(agreement, documents)} loading={busy}>Agree and continue</Button>
+            <Button type="submit" fullWidth disabled={busy || !agreementMatches(agreement, documents)} loading={busy}>Acknowledge and continue</Button>
             <button type="button" className="legal-text-button" onClick={onSignOut}>Sign out</button>
             <a className="legal-contact-link" href="mailto:truthlens.dev@gmail.com">Contact us about your privacy</a>
          </form>
@@ -69,7 +69,7 @@ function PolicyLoadDialog({ loading, onRetry, onSignOut }) {
       <dialog ref={dialogRef} className="legal-agreement-dialog" aria-labelledby="legal-load-title" onCancel={(event) => event.preventDefault()}>
          <div className="legal-load-content">
             <h1 id="legal-load-title" tabIndex={-1} autoFocus>Our Terms and Privacy Policy</h1>
-            {loading ? <p role="status">Loading your policy agreement…</p> : (
+            {loading ? <p role="status">Loading your policy review…</p> : (
                <>
                   <p role="alert">We couldn't load the policies. Please try again.</p>
                   <Button type="button" fullWidth onClick={onRetry}>Try again</Button>
