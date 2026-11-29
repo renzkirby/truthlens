@@ -47,7 +47,6 @@ export default defineConfig(({ mode }) => {
               "http://127.0.0.1:5174/*",
            ]
          : [
-              "https://truthlens-dev.vercel.app/*",
               "https://truthlens.social/*",
               "https://www.truthlens.social/*",
            ];
