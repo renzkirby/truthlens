@@ -49,13 +49,29 @@ export function activePolicySection(sections, readingLine = 120) {
 
 // Display only an explicit, recognized access state; missing data is not full access.
 export function communityAccessLabel(access) {
-   return ({
-      FULL_ACCESS: "Full access",
-      TEMPORARILY_RESTRICTED: "Temporarily restricted",
-      INDEFINITELY_RESTRICTED: "Restricted — no automatic end date",
-   })[access?.status] || null;
+   switch (access?.status) {
+      case "FULL_ACCESS":
+         return access.can_contribute === true ? "Full access" : null;
+      case "TEMPORARILY_RESTRICTED":
+         return access.can_contribute === false ? "Temporarily restricted" : null;
+      case "INDEFINITELY_RESTRICTED":
+         return access.can_contribute === false ? "Restricted — no automatic end date" : null;
+      default:
+         return null;
+   }
 }
 
 export function communityActionSubject(action) {
    return action === "WARNING" ? "warning" : "restriction";
+}
+
+export function communityReviewLabel(review, action) {
+   if (!review) return null;
+   const subject = communityActionSubject(action);
+   if (review.outcome === "UPHELD") return `The ${subject} was kept`;
+   if (review.outcome === "REVERSED") return `The ${subject} was overturned`;
+   if (review.status === "SUBMITTED") return "Review requested";
+   if (review.status === "UNDER_REVIEW") return "Under review";
+   if (review.status === "MOOT") return "Review closed because the original content removal was overturned";
+   return review.status_label || "Review status unavailable";
 }
