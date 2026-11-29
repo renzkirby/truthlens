@@ -1204,11 +1204,28 @@ export function displayErrorCard(message, { kind = "service" } = {}) {
    const heading = presentation.heading;
    const footer = presentation.footer;
    const isNeedsContext = kind === "needs_context";
-   const badgeBackground = isNeedsContext ? "#eef2ff" : "#fef2f2";
-   const badgeColor = isNeedsContext ? "#4338ca" : "#b91c1c";
-   const iconBackground = isNeedsContext ? "#eef2ff" : "#fef2f2";
-   const iconColor = isNeedsContext ? "#4f46e5" : "#dc2626";
-   const statusIcon = isNeedsContext ? iconHelp : iconAlert;
+   const isCancelled = kind === "cancelled";
+   const badgeBackground = isNeedsContext
+      ? "#eef2ff"
+      : isCancelled
+        ? "#f1f5f9"
+        : "#fef2f2";
+   const badgeColor = isNeedsContext
+      ? "#4338ca"
+      : isCancelled
+        ? "#475569"
+        : "#b91c1c";
+   const iconBackground = isNeedsContext
+      ? "#eef2ff"
+      : isCancelled
+        ? "#f1f5f9"
+        : "#fef2f2";
+   const iconColor = isNeedsContext
+      ? "#4f46e5"
+      : isCancelled
+        ? "#64748b"
+        : "#dc2626";
+   const statusIcon = isNeedsContext ? iconHelp : isCancelled ? iconX : iconAlert;
    document.querySelectorAll("#truthlens-error-card").forEach((errorCard) => {
       errorCard.remove();
    });
@@ -1243,7 +1260,7 @@ export function displayErrorCard(message, { kind = "service" } = {}) {
             type="button"
             id="truthlens-error-close-btn"
             class="truthlens-close-btn"
-            aria-label="Dismiss error"
+            aria-label="${isCancelled ? "Dismiss cancellation notice" : "Dismiss error"}"
             title="Dismiss"
             style="
                flex-shrink: 0;
@@ -1261,7 +1278,7 @@ export function displayErrorCard(message, { kind = "service" } = {}) {
 
       <div
          class="truthlens-error"
-         role="alert"
+         role="${isCancelled ? "status" : "alert"}"
          style="
             display: flex;
             align-items: flex-start;
