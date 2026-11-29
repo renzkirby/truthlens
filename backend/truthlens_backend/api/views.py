@@ -889,139 +889,143 @@ def claim_polling_endpoint(request, claim_id):
         "abstention_reason",
     ).first()
 
-    # Cancellation is authoritative over every result projection, including a
-    # late AI result or institutional/publication resolution discovered while a
-    # provider request was already in flight.
-    if latest_run is not None and latest_run.status == VerificationRun.Status.CANCELLED:
-        return JsonResponse(
-            {
-                "id": str(claim_id),
-                "verdict": "PENDING",
-                "ai_verdict": None,
-                "final_verdict": None,
-                "run_status": VerificationRun.Status.CANCELLED,
-                "claimability_status": claim.claimability_status,
-                "detail": "This analysis was cancelled.",
-            },
-            status=200,
-        )
-
-    if (
-        latest_run is not None
-        and latest_run.status in {
-            VerificationRun.Status.PENDING,
-            VerificationRun.Status.RUNNING,
-        }
-        and latest_run.cancel_requested_at is not None
-    ):
-        return JsonResponse(
-            {
-                "id": str(claim_id),
-                "verdict": "PENDING",
-                "run_status": latest_run.status,
-                "cancel_requested": True,
-                "progress": _verification_progress_payload(latest_run),
-            },
-            status=200,
-        )
-
     ai_verdict = claim.ai_verdict
+    published_resolution = None
     if ai_verdict is None:
         published_resolution = get_published_fact_check_resolution_for_claim(claim)
-        if published_resolution is None:
-            if latest_run is None:
-                return JsonResponse(
-                    {
-                        "id": str(claim_id),
-                        "verdict": "PENDING",
-                        "run_status": "PENDING",
-                        "cancel_requested": False,
-                        "progress": _verification_progress_payload(),
-                    },
-                    status=200,
-                )
-            if latest_run.status in {
+
+    # A published institutional resolution outranks the automated run lifecycle.
+    # Cancellation remains authoritative over late automated output when there is
+    # no published resolution to present.
+    if published_resolution is None:
+        if (
+            latest_run is not None
+            and latest_run.status == VerificationRun.Status.CANCELLED
+        ):
+            return JsonResponse(
+                {
+                    "id": str(claim_id),
+                    "verdict": "PENDING",
+                    "ai_verdict": None,
+                    "final_verdict": None,
+                    "run_status": VerificationRun.Status.CANCELLED,
+                    "claimability_status": claim.claimability_status,
+                    "detail": "This analysis was cancelled.",
+                },
+                status=200,
+            )
+
+        if (
+            latest_run is not None
+            and latest_run.status in {
                 VerificationRun.Status.PENDING,
                 VerificationRun.Status.RUNNING,
-            }:
-                return JsonResponse(
-                    {
-                        "id": str(claim_id),
-                        "verdict": "PENDING",
-                        "run_status": latest_run.status,
-                        "cancel_requested": False,
-                        "progress": _verification_progress_payload(latest_run),
-                    },
-                    status=200,
-                )
-
-            terminal_payload = {
-                "id": str(claim_id),
-                "verdict": "PENDING",
-                "ai_verdict": None,
-                "final_verdict": None,
-                "run_status": latest_run.status,
-                "claimability_status": claim.claimability_status,
             }
-            if latest_run.status == VerificationRun.Status.FAILED:
-                if latest_run.failure_code == "URL_KNOWN_THREAT":
-                    failure_detail = (
-                        "This URL was flagged for a known security threat and "
-                        "cannot be analyzed."
-                    )
-                elif latest_run.failure_code == "URL_POLICY_BLOCKED":
-                    failure_detail = (
-                        "This URL does not meet TruthLens URL safety requirements "
-                        "and cannot be analyzed."
-                    )
-                elif latest_run.failure_code in {
-                    "URL_EXTRACTION_EMPTY",
-                    "URL_EXTRACTION_FAILED",
-                }:
-                    failure_detail = (
-                        "TruthLens couldn't extract enough article content from this "
-                        "URL to verify it."
-                    )
-                else:
-                    failure_detail = (
-                        "TruthLens couldn't complete this analysis. Please try again."
-                    )
-                terminal_payload.update({
-                    "failure_code": latest_run.failure_code,
-                    "detail": failure_detail,
-                })
-            elif latest_run.status == VerificationRun.Status.ABSTAINED:
-                terminal_payload["abstention_reason"] = (
-                    latest_run.abstention_reason
+            and latest_run.cancel_requested_at is not None
+        ):
+            return JsonResponse(
+                {
+                    "id": str(claim_id),
+                    "verdict": "PENDING",
+                    "run_status": latest_run.status,
+                    "cancel_requested": True,
+                    "progress": _verification_progress_payload(latest_run),
+                },
+                status=200,
+            )
+
+    if ai_verdict is None and published_resolution is None:
+        if latest_run is None:
+            return JsonResponse(
+                {
+                    "id": str(claim_id),
+                    "verdict": "PENDING",
+                    "run_status": "PENDING",
+                    "cancel_requested": False,
+                    "progress": _verification_progress_payload(),
+                },
+                status=200,
+            )
+        if latest_run.status in {
+            VerificationRun.Status.PENDING,
+            VerificationRun.Status.RUNNING,
+        }:
+            return JsonResponse(
+                {
+                    "id": str(claim_id),
+                    "verdict": "PENDING",
+                    "run_status": latest_run.status,
+                    "cancel_requested": False,
+                    "progress": _verification_progress_payload(latest_run),
+                },
+                status=200,
+            )
+
+        terminal_payload = {
+            "id": str(claim_id),
+            "verdict": "PENDING",
+            "ai_verdict": None,
+            "final_verdict": None,
+            "run_status": latest_run.status,
+            "claimability_status": claim.claimability_status,
+        }
+        if latest_run.status == VerificationRun.Status.FAILED:
+            if latest_run.failure_code == "URL_KNOWN_THREAT":
+                failure_detail = (
+                    "This URL was flagged for a known security threat and "
+                    "cannot be analyzed."
                 )
-                if (
-                    latest_run.abstention_reason
-                    == VerificationRun.AbstentionReason.OUT_OF_SCOPE
-                ):
-                    terminal_payload.update({
-                        "verdict": "OUT_OF_SCOPE",
-                        "summary": (
-                            "This input does not contain a sufficiently verifiable "
-                            "public factual claim for automated fact-checking."
-                        ),
-                    })
-                elif (
-                    latest_run.abstention_reason
-                    == VerificationRun.AbstentionReason.INSUFFICIENT_CONTEXT
-                ):
-                    terminal_payload["detail"] = (
-                        "TruthLens needs more context before it can reliably "
-                        "identify the factual claim to verify."
-                    )
-                else:
-                    terminal_payload["detail"] = (
-                        "Analysis finished without a supported automated conclusion."
-                    )
+            elif latest_run.failure_code == "URL_POLICY_BLOCKED":
+                failure_detail = (
+                    "This URL does not meet TruthLens URL safety requirements "
+                    "and cannot be analyzed."
+                )
+            elif latest_run.failure_code in {
+                "URL_EXTRACTION_EMPTY",
+                "URL_EXTRACTION_FAILED",
+            }:
+                failure_detail = (
+                    "TruthLens couldn't extract enough article content from this "
+                    "URL to verify it."
+                )
+            else:
+                failure_detail = (
+                    "TruthLens couldn't complete this analysis. Please try again."
+                )
+            terminal_payload.update({
+                "failure_code": latest_run.failure_code,
+                "detail": failure_detail,
+            })
+        elif latest_run.status == VerificationRun.Status.ABSTAINED:
+            terminal_payload["abstention_reason"] = latest_run.abstention_reason
+            if (
+                latest_run.abstention_reason
+                == VerificationRun.AbstentionReason.OUT_OF_SCOPE
+            ):
+                terminal_payload.update({
+                    "verdict": "OUT_OF_SCOPE",
+                    "summary": (
+                        "This input does not contain a sufficiently verifiable "
+                        "public factual claim for automated fact-checking."
+                    ),
+                })
+            elif (
+                latest_run.abstention_reason
+                == VerificationRun.AbstentionReason.INSUFFICIENT_CONTEXT
+            ):
+                terminal_payload["detail"] = (
+                    "TruthLens needs more context before it can reliably "
+                    "identify the factual claim to verify."
+                )
             else:
                 terminal_payload["detail"] = (
-                    "Analysis finished, but no automated verdict is available."
+                    "Analysis finished without a supported automated conclusion."
                 )
-            return JsonResponse(terminal_payload, status=200)
+        else:
+            terminal_payload["detail"] = (
+                "Analysis finished, but no automated verdict is available."
+            )
+        return JsonResponse(terminal_payload, status=200)
 
     match_result = get_match_result(claim)
     return JsonResponse(
