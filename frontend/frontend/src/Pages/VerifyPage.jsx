@@ -388,7 +388,7 @@ const ResultCard = ({ result }) => {
       ? result.final_verdict || result.verdict
       : isOfficial
         ? officialFactCheck?.verdict || result.verdict
-        : result.final_verdict || result.verdict || result.ai_verdict;
+        : result.ai_verdict || result.verdict;
    const presentation = getVerifyResultPresentation(displayedVerdict);
    const isOutOfScope = displayedVerdict === "OUT_OF_SCOPE";
    const adjudicationReview =
