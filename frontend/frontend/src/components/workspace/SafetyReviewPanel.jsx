@@ -35,17 +35,17 @@ const ACTION_DETAILS = {
    REMOVE: {
       label: "Remove content",
       confirmation: "Confirm policy violation",
-      consequence: "The case will be resolved and the thread will be removed from active circulation.",
+      consequence: "The case will be resolved and the reported content will no longer be visible in the Community.",
       notesRequired: true,
    },
    UPHOLD_RECONSIDERATION: {
-      label: "Uphold removal",
+      label: "Keep content removed",
       confirmation: "Keep the original removal",
-      consequence: "The original removal will remain in place and the reconsideration will be closed.",
+      consequence: "The content will stay removed and the removal review will be closed.",
       notesRequired: true,
    },
    REVERSE_RECONSIDERATION: {
-      label: "Reverse removal",
+      label: "Restore content",
       confirmation: "Restore the content",
       consequence: "The original removal will be reversed, the content restored, and affected Trust Scores recalculated.",
       notesRequired: true,
@@ -1207,7 +1207,7 @@ function SafetyReviewPanel() {
                      <section className="safety-detail-section">
                         <div className="safety-subheading-row safety-major-section-heading">
                            <div>
-                              <h4>{detail.source === "MODERATOR" ? "Safety intake" : "Reports"}</h4>
+                              <h4>{detail.source === "MODERATOR" ? "Staff flag" : "Reports"}</h4>
                               <p>
                                  {detail.source === "MODERATOR"
                                     ? "This case was flagged directly by Platform Staff. The recorded reason and context appear in Case history."
@@ -1246,7 +1246,7 @@ function SafetyReviewPanel() {
                         <section className="safety-detail-section">
                            <div className="safety-subheading-row safety-major-section-heading">
                               <div>
-                                 <h4>Reconsideration request</h4>
+                                 <h4>Content removal review request</h4>
                                  <p>Review the content owner's request against the original Safety decision.</p>
                               </div>
                            </div>
@@ -1296,7 +1296,7 @@ function SafetyReviewPanel() {
                         <div className="safety-subheading-row safety-major-section-heading">
                            <div>
                               <h4 id="safety-actions-heading">
-                                 {hasPendingReconsideration ? "Reconsideration decision" : "Safety actions"}
+                                 {hasPendingReconsideration ? "Content removal review decision" : "Safety actions"}
                               </h4>
                               <p>
                                  {hasPendingReconsideration
@@ -1313,14 +1313,14 @@ function SafetyReviewPanel() {
                                  <strong>Review completed</strong>
                                  <span>
                                     {isRemovedDecision
-                                       ? "This case is no longer active. Community account action, when eligible, remains a separate optional decision."
+                                       ? "This case is closed. A warning or restriction is a separate, optional decision when available."
                                        : "This case is no longer active and has no further Safety controls."}
                                  </span>
                               </div>
                            </div>
                         ) : !detail.assigned_to ? (
                            <div className="safety-assignment-action">
-                              <p>Claim this case before recording a Safety decision.</p>
+                              <p>Assign this case to yourself before making a Safety decision.</p>
                               <Button
                                  type="button"
                                  variant="primary"
@@ -1336,7 +1336,7 @@ function SafetyReviewPanel() {
                         ) : isAssignedToAnother ? (
                            <div className="safety-assignment-locked">
                               <Icons name="lock" size={17} />
-                              <span>{getAssignmentLabel(detail, currentUserId)}. Only the assignee can act on this case.</span>
+                              <span>{getAssignmentLabel(detail, currentUserId)}. Only the assigned reviewer can make a decision.</span>
                            </div>
                         ) : (
                            <>
