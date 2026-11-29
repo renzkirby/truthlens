@@ -1960,18 +1960,21 @@ def _load_or_start_verification_run(
     if run_claim is None:
         return None
 
-    if verification_run_id is not None:
-        run = VerificationRun.objects.filter(
-            pk=verification_run_id,
-            claim_id=claim_id,
-        ).first()
-        if run is None:
-            raise ValueError("Verification run does not belong to the queued claim.")
-    else:
+    if verification_run_id is None:
         run = create_verification_run(
             run_claim,
             triggered_by=_resolve_triggered_by(triggered_by_id),
         )
+        run = start_verification_run(run)
+        bind_verification_run(run)
+        return run
+
+    run = VerificationRun.objects.filter(
+        pk=verification_run_id,
+        claim_id=claim_id,
+    ).first()
+    if run is None:
+        raise ValueError("Verification run does not belong to the queued claim.")
 
     if run.status == VerificationRun.Status.CANCELLED:
         return run
