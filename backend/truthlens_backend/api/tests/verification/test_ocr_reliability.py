@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 from django.test import SimpleTestCase, TestCase
 
 from api import ocr_adapter, ocr_service, tasks
-from api.models import Claim
+from api.models import Claim, VerificationRun
 from api.ocr_adapter import OCRProviderUnavailableError
 
 
@@ -164,7 +164,10 @@ class SnippetOCRReliabilityTests(TestCase):
             "api.tasks._save_claim", wraps=tasks._save_claim,
         ))
         self.core_pipeline = self.enterContext(patch("api.tasks.execute_core_text_pipeline"))
-        self.create_run = self.enterContext(patch("api.tasks.create_verification_run"))
+        self.create_run = self.enterContext(patch(
+            "api.tasks.create_verification_run",
+            wraps=tasks.create_verification_run,
+        ))
         self.stage = self.enterContext(patch("api.tasks._log_stage", wraps=tasks._log_stage))
         self.enterContext(patch("api.embedding_service.generate_embedding", return_value=None))
         self.media_fetch = self.enterContext(patch(
@@ -180,7 +183,7 @@ class SnippetOCRReliabilityTests(TestCase):
         )
         self.ocr.assert_called_once_with(b"image fixture")
         self.media_fetch.assert_not_called()
-        self.create_run.assert_not_called()
+        self.create_run.assert_called_once()
 
     def _assert_outcome(self, expected):
         terminal_calls = [
@@ -211,7 +214,8 @@ class SnippetOCRReliabilityTests(TestCase):
         self.assertEqual(self.claim.ai_verdict, "MISLEADING")
         self.assertIn("contains no verifiable text", self.claim.ai_summary)
         self.assertIsNone(self.claim.final_verdict)
-        self.assertFalse(self.claim.verification_runs.exists())
+        run = self.claim.verification_runs.get()
+        self.assertEqual(run.status, VerificationRun.Status.COMPLETED)
         self.save_claim.assert_called_once()
         self.core_pipeline.assert_not_called()
         self._assert_outcome("no_text_deepfake_verdict")
@@ -227,7 +231,9 @@ class SnippetOCRReliabilityTests(TestCase):
         self.assertIsNone(self.claim.final_verdict)
         self.assertIsNone(self.claim.ai_summary)
         self.assertIsNone(self.claim.ai_reasoning)
-        self.assertFalse(self.claim.verification_runs.exists())
+        run = self.claim.verification_runs.get()
+        self.assertEqual(run.status, VerificationRun.Status.FAILED)
+        self.assertEqual(run.failure_code, "OCR_UNAVAILABLE")
         self.save_claim.assert_not_called()
         self.core_pipeline.assert_not_called()
         self._assert_outcome("ocr_unavailable")
@@ -255,8 +261,12 @@ class SnippetOCRReliabilityTests(TestCase):
 
         self._execute()
 
+        run = self.claim.verification_runs.get()
         self.core_pipeline.assert_called_once_with(
-            "Extracted text", self.claim.pk, triggered_by_id=None,
+            "Extracted text",
+            self.claim.pk,
+            triggered_by_id=None,
+            verification_run_id=str(run.pk),
         )
         self.assertTrue(Claim.objects.filter(pk=self.claim.pk).exists())
         self.save_claim.assert_not_called()
