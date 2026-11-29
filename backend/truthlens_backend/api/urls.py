@@ -8,7 +8,11 @@ from . import organization_governance_notice_views
 from . import partnership_application_views
 from . import community_account_enforcement_views
 
+from . import legal_policy_views
+
 urlpatterns = [
+    path("legal/policies/", legal_policy_views.legal_preview_documents, name="legal_preview_documents"),
+    path("legal/acceptance/", legal_policy_views.legal_preview_acceptance, name="legal_preview_acceptance"),
     path(
         "community/guidelines/",
         views.community_guidelines,

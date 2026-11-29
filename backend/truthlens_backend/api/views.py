@@ -475,6 +475,10 @@ from allauth.socialaccount.providers.oauth2.client import OAuth2Client
 from dj_rest_auth.registration.views import SocialLoginView
 from .email_verification import send_email_verification
 from .auth_tokens import issue_refresh_token
+from .legal_policy import (
+    legal_preview_enabled, preview_documents, record_preview_acceptance,
+    validate_preview_agreement,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -1249,7 +1253,14 @@ def register_user(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    user = serializer.save()
+    if legal_preview_enabled():
+        documents = preview_documents()
+        validate_preview_agreement(request.data.get("legal_preview_agreement"), documents)
+        with transaction.atomic():
+            user = serializer.save()
+            record_preview_acceptance(user, documents, source="registration")
+    else:
+        user = serializer.save()
 
     verification_email_sent = False
 

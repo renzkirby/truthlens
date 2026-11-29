@@ -17,7 +17,10 @@
  *   - Error handling for registration failures
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import useLegalPreviewDocuments from "../hooks/useLegalPreviewDocuments";
+import LegalAgreementCheckbox from "../components/legal/LegalAgreementCheckbox";
+import { LEGAL_PREVIEW_ENABLED, agreementMatches } from "../utils/legalPolicyPreview";
 import { useAuth } from "../hooks/useAuth";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import Icons from "../components/Icons.jsx";
@@ -27,7 +30,7 @@ import { useGoogleLogin } from "@react-oauth/google";
 import AuthShell from "../components/auth/AuthShell.jsx";
 
 // ── Utilities & Constants ──
-import { resolveApiEndpoint } from "../utils/api";
+import { buildApiUrl, resolveApiEndpoint } from "../utils/api";
 import { safeUserFacingDetail, userFacingErrorMessage } from "../utils/userFacingError";
 import { resolveAuthDestination } from "../utils/authNavigation";
 
@@ -35,7 +38,11 @@ import { resolveAuthDestination } from "../utils/authNavigation";
 import "../components/account/AccountForm.css";
 
 function RegisterPage() {
-   const { login } = useAuth();
+   const { login, authFetch } = useAuth();
+   const policyPreview = useLegalPreviewDocuments();
+   const [agreement, setAgreement] = useState(null);
+   const googleAgreementRef = useRef(null);
+   const policyReady = !LEGAL_PREVIEW_ENABLED || agreementMatches(agreement, policyPreview.documents);
    const navigate = useNavigate();
    const location = useLocation();
    const from = resolveAuthDestination(location.state?.from, "/community");
@@ -55,6 +62,9 @@ function RegisterPage() {
    const loginWithGoogle = useGoogleLogin({
       onSuccess: async (tokenResponse) => {
          if (isSigningIn) return;
+         const googleAgreement = googleAgreementRef.current;
+         googleAgreementRef.current = null;
+         if (LEGAL_PREVIEW_ENABLED && !googleAgreement) return;
 
          setIsSigningIn(true);
          setError("");
@@ -93,6 +103,14 @@ function RegisterPage() {
                throw new Error("Unable to load the authenticated user.");
             }
 
+            if (LEGAL_PREVIEW_ENABLED && googleAgreement) {
+               try {
+                  await authFetch(buildApiUrl("legal/acceptance/"), { method: "POST", body: googleAgreement }, data.access);
+               } catch {
+                  // The protected-route preview gate will require a fresh agreement if recording failed.
+               }
+            }
+
             if (authenticatedUser.has_completed_onboarding === false) {
                navigate("/onboarding", {
                   replace: true,
@@ -121,6 +139,7 @@ function RegisterPage() {
       },
 
       onError: () => {
+         googleAgreementRef.current = null;
          console.error("Google Sign-In Error");
 
          setError("Google sign-in could not be completed. Start the Google sign-in again.");
@@ -220,7 +239,7 @@ function RegisterPage() {
     * Posts credentials to backend, stores tokens, redirects on success
     */
    const handleSubmit = async () => {
-      if (isSigningIn) return;
+      if (isSigningIn || !policyReady) return;
 
       const username = formValues.username.trim();
       const email = formValues.email.trim().toLowerCase();
@@ -262,12 +281,17 @@ function RegisterPage() {
                username,
                email,
                password: formValues.password,
+               ...(LEGAL_PREVIEW_ENABLED ? { legal_preview_agreement: agreement } : {}),
             }),
          });
 
          const data = await response.json().catch(() => ({}));
 
          if (!response.ok) {
+            if (LEGAL_PREVIEW_ENABLED && response.status === 400 && data?.detail) {
+               setAgreement(null);
+               policyPreview.retry();
+            }
             if ([400, 422].includes(response.status)) {
                const normalized = normalizeRegistrationErrors(data);
                setFieldErrors(normalized.fields);
@@ -459,6 +483,14 @@ function RegisterPage() {
                   )}
                </div>
 
+               {LEGAL_PREVIEW_ENABLED && (
+                  <div className="legal-registration-agreement">
+                     <p className="legal-preview-note">Draft documents — acknowledgment is not legal agreement or consent to data processing.</p>
+                     {policyPreview.loading && <p role="status">Loading legal documents…</p>}
+                     {policyPreview.error && <p role="alert">Legal documents are unavailable. <button type="button" onClick={policyPreview.retry}>Try again</button></p>}
+                     {policyPreview.documents && <LegalAgreementCheckbox documents={policyPreview.documents} agreement={agreement} onChange={setAgreement} disabled={isSigningIn} />}
+                  </div>
+               )}
                <Button
                   type="submit"
                   variant="primary"
@@ -467,7 +499,7 @@ function RegisterPage() {
                   loadingLabel="Creating account…"
                   trailingIcon={<Icons name="arrow-right" size={18} aria-hidden="true" />}
                   fullWidth
-                  disabled={isSigningIn}
+                  disabled={isSigningIn || !policyReady}
                >
                   Create account
                </Button>
@@ -492,8 +524,12 @@ function RegisterPage() {
             <button
                type="button"
                className="account-google-button"
-               onClick={() => loginWithGoogle()}
-               disabled={isSigningIn}
+               onClick={() => {
+                  if (!policyReady || isSigningIn) return;
+                  googleAgreementRef.current = LEGAL_PREVIEW_ENABLED ? agreement : null;
+                  loginWithGoogle();
+               }}
+               disabled={isSigningIn || !policyReady}
                aria-label="Continue with Google"
             >
                <div className="account-google-button__state" />

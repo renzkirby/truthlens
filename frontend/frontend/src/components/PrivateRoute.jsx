@@ -1,6 +1,8 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import AuthRouteLoader from "./AuthRouteLoader";
+import LegalPolicyGate from "./legal/LegalPolicyGate";
+import { LEGAL_PREVIEW_ENABLED } from "../utils/legalPolicyPreview";
 import { canAccessWorkspace } from "../utils/workspace";
 
 function PrivateRoute({ requireWorkspace = false }) {
@@ -24,6 +26,10 @@ function PrivateRoute({ requireWorkspace = false }) {
       return <Navigate to="/dashboard" state={{ from: location }} replace />;
    }
 
+   if (LEGAL_PREVIEW_ENABLED && !requireWorkspace) {
+      if (user?.id == null) return <AuthRouteLoader error={sessionRestoreError} onRetry={retrySessionRestore} />;
+      return <LegalPolicyGate key={user.id}><Outlet /></LegalPolicyGate>;
+   }
    return <Outlet />;
 }
 

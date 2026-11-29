@@ -1,3 +1,4 @@
+import LegalPolicyLinks from "../components/legal/LegalPolicyLinks";
 /**
  * Login Page (Authentication)
  *
@@ -393,6 +394,8 @@ function LoginPage() {
                      Create Account
                   </Link>
                </div>
+
+               <LegalPolicyLinks newTab />
 
                <div className="account-form__divider">
                   <span>OR</span>

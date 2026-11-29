@@ -7285,3 +7285,27 @@ class InvestigationClassificationAssessment(models.Model):
 
     def __str__(self):
         return f"Automatic classification assessment for {self.claim_id}"
+
+
+class LegalPolicyPreviewAcceptance(models.Model):
+    """Draft document review records; never evidence of effective terms acceptance."""
+
+    id = models.BigAutoField(primary_key=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="legal_policy_preview_acceptances",
+    )
+    document = models.CharField(max_length=16)
+    version = models.CharField(max_length=20)
+    digest = models.CharField(max_length=64)
+    action = models.CharField(max_length=20)
+    source = models.CharField(max_length=20)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "document", "version", "digest"],
+                name="unique_legal_preview_acceptance",
+            ),
+        ]

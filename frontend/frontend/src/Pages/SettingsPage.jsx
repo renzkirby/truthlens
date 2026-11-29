@@ -1,3 +1,4 @@
+import LegalPolicyLinks from "../components/legal/LegalPolicyLinks";
 import { useEffect, useRef, useState } from "react";
 
 import Icons from "../components/Icons";
@@ -316,6 +317,7 @@ function SettingsPage() {
                      <Icons name="lock" size={18} aria-hidden="true" />
                      <span>Account &amp; security</span>
                   </button>
+                  <LegalPolicyLinks />
                </nav>
 
                <div className="settings-content">

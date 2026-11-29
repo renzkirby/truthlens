@@ -1,3 +1,4 @@
+import LegalPolicyLinks from "../legal/LegalPolicyLinks";
 import { Link, useLocation } from "react-router-dom";
 import LogoImage from "../../assets/truthlens_logo.png";
 import "./PublicSiteFooter.css";
@@ -63,6 +64,7 @@ function PublicSiteFooter() {
                      <h3>Policies</h3>
 
                      <Link to="/community-guidelines">Community Guidelines</Link>
+                     <LegalPolicyLinks />
                   </div>
                </div>
             </div>

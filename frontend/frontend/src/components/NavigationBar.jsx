@@ -1,3 +1,4 @@
+import { LEGAL_PREVIEW_ENABLED } from "../utils/legalPolicyPreview";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import LogoImage from "../assets/truthlens_logo.png";
@@ -252,6 +253,10 @@ function NavigationBar() {
                                  Partner Guidelines
                               </Link>
                            )}
+                           {LEGAL_PREVIEW_ENABLED && <>
+                              <Link to="/terms-of-use" className="tl-app-nav__account-link" onClick={() => setIsOpen(false)}><Icons name="book-open" />Terms of Use</Link>
+                              <Link to="/privacy-policy" className="tl-app-nav__account-link" onClick={() => setIsOpen(false)}><Icons name="lock" />Privacy Policy</Link>
+                           </>}
                            <Link
                               to="/settings"
                               className={`tl-app-nav__account-link ${location.pathname === "/settings" ? "active" : ""}`}
