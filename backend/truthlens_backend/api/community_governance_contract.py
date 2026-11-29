@@ -20,7 +20,7 @@ COMMUNITY_RESTRICTION_CAPABILITIES = {
         ("CREATE_DISCUSSION", "Create a discussion"),
         ("COMMENT_REPLY", "Comment or reply"),
         ("SUBMIT_EVIDENCE", "Submit evidence"),
-        ("EDIT_CONTRIBUTION", "Edit Community contributions"),
+        ("EDIT_CONTRIBUTION", "Edit Community content"),
         ("ADD_OR_CHANGE_VOTE", "Add or change a vote"),
         ("LIKE", "Add a like"),
         ("FOLLOW", "Follow users or Partners"),
