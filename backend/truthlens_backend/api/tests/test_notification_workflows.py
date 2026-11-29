@@ -1019,10 +1019,15 @@ class MembershipNotificationTests(TestCase):
             (remove_organization_membership, {}, "removed"),
         )
         for index, (service, kwargs, message) in enumerate(transitions):
+            # Rapid deliveries can share a created_at timestamp. The inbox's
+            # UUID tie-breaker is deterministic, but not insertion order.
+            # Identify this transition's notification independently of ordering.
+            previous_ids = list(Notification.objects.values_list("pk", flat=True))
             with self.captureOnCommitCallbacks(execute=True):
                 self.change(service, **kwargs)
                 self.assertEqual(Notification.objects.count(), index)
-            row = Notification.objects.first()
+            self.assertEqual(Notification.objects.count(), index + 1)
+            row = Notification.objects.exclude(pk__in=previous_ids).get()
             self.assertEqual(row.recipient, self.user)
             self.assertEqual(row.actor, self.owner)
             self.assertEqual(row.organization, self.organization)
