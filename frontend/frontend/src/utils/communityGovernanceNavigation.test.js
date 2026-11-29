@@ -4,6 +4,10 @@ import assert from "node:assert/strict";
 import {
    ACCOUNT_ACTION_ANCHOR,
    accountDecisionHref,
+   activePolicySection,
+   communityAccessLabel,
+   communityActionSubject,
+   communityReviewLabel,
    normalizePolicyHash,
    policyHref,
    policyLoadErrorKind,
@@ -49,4 +53,32 @@ test("unknown version is distinct from a network or server failure", () => {
    assert.equal(policyLoadErrorKind(404, ""), "load_failed");
    assert.equal(policyLoadErrorKind(503, "1.1"), "load_failed");
    assert.equal(policyLoadErrorKind(undefined, "1.1"), "load_failed");
+});
+
+test("active policy section follows the reading position in document order", () => {
+   const sections = [{ id: "first", top: -200 }, { id: "rule", top: 96 }, { id: "reviews", top: 350 }];
+   assert.equal(activePolicySection(sections), "rule");
+   assert.equal(activePolicySection(sections, 400), "reviews");
+   assert.equal(activePolicySection(sections, -300), "first");
+   assert.equal(activePolicySection([]), "");
+});
+
+test("access labels require a recognized and consistent backend status", () => {
+   for (const access of [undefined, {}, { status: "UNKNOWN" }, { status: "toString" }, { status: "FULL_ACCESS" }, { status: "FULL_ACCESS", can_contribute: false }]) {
+      assert.equal(communityAccessLabel(access), null);
+   }
+   assert.equal(communityAccessLabel({ status: "FULL_ACCESS", can_contribute: true }), "Full access");
+   assert.equal(communityAccessLabel({ status: "TEMPORARILY_RESTRICTED", can_contribute: false }), "Temporarily restricted");
+   assert.equal(communityAccessLabel({ status: "INDEFINITELY_RESTRICTED", can_contribute: false }), "Restricted — no automatic end date");
+});
+
+test("review labels distinguish requests, active review, and final outcomes", () => {
+   assert.equal(communityActionSubject("WARNING"), "warning");
+   assert.equal(communityActionSubject("INDEFINITE_RESTRICTION"), "restriction");
+   assert.equal(communityReviewLabel(null, "WARNING"), null);
+   assert.equal(communityReviewLabel({ status: "SUBMITTED" }, "WARNING"), "Review requested");
+   assert.equal(communityReviewLabel({ status: "UNDER_REVIEW" }, "WARNING"), "Under review");
+   assert.equal(communityReviewLabel({ outcome: "UPHELD" }, "WARNING"), "The warning was kept");
+   assert.equal(communityReviewLabel({ outcome: "REVERSED" }, "TEMPORARY_RESTRICTION"), "The restriction was overturned");
+   assert.equal(communityReviewLabel({ status: "MOOT" }, "WARNING"), "Review closed because the original content removal was overturned");
 });
