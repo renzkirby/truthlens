@@ -259,27 +259,29 @@ _ACCOUNT_ENFORCEMENT_V1_2["actions"] = [
         "code": "WARNING",
         "title": "Warning",
         "description": (
-            "A warning does not restrict Community access. A warning that has not "
-            "been reversed may be considered by a human reviewer if a later "
-            "confirmed violation needs an account-level decision."
+            "A warning does not restrict Community access. If another violation is "
+            "confirmed later, a human reviewer may consider a warning that has not "
+            "been withdrawn."
         ),
     },
     {
         "code": "TEMPORARY_RESTRICTION",
         "title": "Temporary Community restriction",
         "description": (
-            "Temporarily blocks new or edited Community contributions. You can still "
-            "read Community content, use Verify, report unsafe content, ask for an "
-            "eligible review, and remove eligible existing participation."
+            "Temporarily prevents you from creating or editing Community content. "
+            "You can still read discussions, use Verify, report unsafe content, "
+            "and ask for a review when available. See the list below for other "
+            "actions you can still take."
         ),
     },
     {
         "code": "INDEFINITE_RESTRICTION",
         "title": "Indefinite Community restriction",
         "description": (
-            "Blocks new or edited Community contributions with no automatic end date. "
-            "It does not disable your whole TruthLens account, Verify, reporting, or "
-            "separately authorized Partner Workspace access."
+            "Prevents you from creating or editing Community content with no automatic "
+            "end date. You can still use Verify, read discussions, report content, "
+            "and use any Partner Workspace access you already have. Platform Safety "
+            "can review or lift this restriction."
         ),
     },
 ]
@@ -292,15 +294,16 @@ _ACCOUNT_ENFORCEMENT_V1_2.update(
         ),
         "decision_factors": (
             "Platform Safety may consider how serious the confirmed violation was, "
-            "its context, and relevant past Safety decisions that were upheld. "
-            "TruthLens does not use a fixed strike count or automatic escalation ladder."
+            "its context, and relevant past Safety decisions that remain in effect. "
+            "There is no fixed number of violations that automatically triggers "
+            "a restriction, and penalties do not automatically increase."
         ),
         "automation_boundary": (
-            "Report counts, Trust Score, Community votes, AI verdicts, and AI "
-            "recommendations do not automatically issue account restrictions."
+            "The number of reports, Trust Score, Community votes, AI verdicts, and AI "
+            "recommendations do not automatically trigger account restrictions."
         ),
         "review_right": (
-            "The affected user can ask for one review of an eligible account action. "
+            "You can ask for one review of your warning or restriction when available. "
             "An active restriction stays in place while the review is pending. "
             "Eligible warnings and expired temporary restrictions can also be reviewed."
         ),
@@ -345,12 +348,13 @@ _PUBLIC_EXPLANATION_V1_2 = {
         },
     ],
     "content_reconsideration": (
-        "The content owner can ask Platform Safety to review an eligible removal once. "
-        "The content stays removed while the review is pending."
+        "If you believe your content was removed by mistake, you can ask Platform "
+        "Safety to review an eligible removal once. The content stays removed "
+        "while the review is pending."
     ),
     "account_action_review": (
-        "This review is separate from the content decision: it checks the warning "
-        "or restriction itself, not whether the content should be restored."
+        "If you disagree with a warning or restriction, you can ask Platform Safety "
+        "to review it. This is separate from asking for your content to be restored."
     ),
     "immediate_safety_note": (
         "If someone is in immediate danger, contact local emergency services or appropriate authorities. "
@@ -372,7 +376,7 @@ _PUBLIC_EXPLANATION_V1_2 = {
             {"code": "CREATE_DISCUSSION", "label": "Create a discussion"},
             {"code": "COMMENT_REPLY", "label": "Comment or reply"},
             {"code": "SUBMIT_EVIDENCE", "label": "Submit evidence"},
-            {"code": "EDIT_CONTRIBUTION", "label": "Edit Community contributions"},
+            {"code": "EDIT_CONTRIBUTION", "label": "Edit Community content"},
             {"code": "ADD_OR_CHANGE_VOTE", "label": "Add or change a vote"},
             {"code": "LIKE", "label": "Add a like"},
             {"code": "FOLLOW", "label": "Follow users or Partners"},
