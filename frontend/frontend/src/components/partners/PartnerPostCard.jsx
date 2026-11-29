@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { MessageCircle, ArrowUpRight } from "lucide-react";
+import { MessageCircle, ArrowUpRight, Share2 } from "lucide-react";
+import { useNotification } from "../../hooks/useNotification";
 import PartnerLogo from "./PartnerLogo";
 import { buildApiUrl } from "../../utils/api";
 import timeAgo from "../../utils/timeAgo";
@@ -7,7 +8,14 @@ import { categoryLabel, publicationLabel } from "../../utils/partnerPublishing";
 import "./PartnerPublishing.css";
 
 export default function PartnerPostCard({ post, isCommunity = false }) {
-   const path = `/partner-posts/${post.id}`;
+   const { addToast } = useNotification();
+   const path = `${isCommunity ? "/community" : ""}/partner-posts/${post.id}`;
+   async function share() {
+      try {
+         await navigator.clipboard.writeText(new URL(`/partner-posts/${post.id}`, window.location.origin).href);
+         addToast({ type: "success", message: "Link copied." });
+      } catch { addToast({ type: "error", message: "Open the publication to copy its link." }); }
+   }
    const organization = post.organization;
    const category = categoryLabel(post.category);
    return (
@@ -26,6 +34,7 @@ export default function PartnerPostCard({ post, isCommunity = false }) {
          {post.article_origin === "REPUBLISHED" && <p className="partner-post-meta">{post.republication_mode === "EXCERPT" ? "Excerpt from an earlier publication" : "Republished article"}</p>}
          <footer className="partner-post-actions">
             <Link to={path}><MessageCircle size={16} aria-hidden="true" /> {post.comment_count || 0} comments</Link>
+            <button type="button" onClick={share}><Share2 size={14} aria-hidden="true" /> Share</button>
             <Link to={path}>{post.content_type === "ARTICLE" ? "Read article" : "View post"} <ArrowUpRight size={16} aria-hidden="true" /></Link>
          </footer>
       </article>

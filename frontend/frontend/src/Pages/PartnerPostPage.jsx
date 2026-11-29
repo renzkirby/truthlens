@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useCommunityAccess } from "../hooks/useCommunityAccess";
 import { useNotification } from "../hooks/useNotification";
@@ -17,10 +17,13 @@ import "../components/partners/PartnerPublishing.css";
 
 export default function PartnerPostPage() {
    const { postId } = useParams();
-   return <PartnerPostContent key={postId} postId={postId} />;
+   const { user } = useAuth();
+   const { pathname } = useLocation();
+   const isCommunity = pathname.startsWith("/community/");
+   return <PartnerPostContent key={`${postId}:${user?.id || "guest"}`} postId={postId} isCommunity={isCommunity} />;
 }
 
-function PartnerPostContent({ postId }) {
+function PartnerPostContent({ postId, isCommunity }) {
    const { user, authFetch } = useAuth();
    const { canContribute, canReport } = useCommunityAccess();
    const { addToast } = useNotification();
@@ -108,24 +111,24 @@ function PartnerPostContent({ postId }) {
    }
 
    async function share() {
-      try { await navigator.clipboard.writeText(window.location.href); addToast({ type: "success", message: "Link copied." }); }
+      try { await navigator.clipboard.writeText(new URL(`/partner-posts/${postId}`, window.location.origin).href); addToast({ type: "success", message: "Link copied." }); }
       catch { addToast({ type: "error", message: "Copy the link from your browser address bar." }); }
    }
 
-   if (!post) return <main className="partner-publication-page"><Link to="/partners">← Partners</Link>{error ? <div role="alert"><p>{error}</p><button type="button" onClick={() => setVersion(v => v+1)}>Try again</button></div> : <p role="status">Loading publication…</p>}</main>;
+   if (!post) return <section className="partner-publication-page" aria-label="Partner publication"><Link to={isCommunity ? "/community" : "/partners"}>← {isCommunity ? "Community" : "Partners"}</Link>{error ? <div role="alert"><p>{error}</p><button type="button" onClick={() => setVersion(v => v+1)}>Try again</button></div> : <p role="status">Loading publication…</p>}</section>;
    const source = safeRichTextHref(post.original_source_url);
    const kind = publicationLabel(post);
    const roots = comments.filter(row => !row.parent_id);
    const parentIds = new Set(roots.map(row => row.id));
    const ordered = roots.flatMap(root => [root, ...comments.filter(row => row.parent_id === root.id)]);
    ordered.push(...comments.filter(row => row.parent_id && !parentIds.has(row.parent_id)));
-   return <main className="partner-publication-page">
-      <Link to={`/partners/${post.organization.slug}`}>← {post.organization.name}</Link>
+   return <section className="partner-publication-page" aria-label="Partner publication">
+      <Link to={`${isCommunity ? "/community" : ""}/partners/${post.organization.slug}`}>← {post.organization.name}</Link>
       <article className="partner-publication-body">
          <p className="partner-post-category">{[kind, categoryLabel(post.category)].filter(Boolean).join(" · ")}</p>
          <h1>{post.title || "Partner post"}</h1>
          <header className="partner-post-identity"><PartnerLogo logoUrl={post.organization.logo_url} organizationName={post.organization.name} />
-            <div><Link className="partner-post-name" to={`/partners/${post.organization.slug}`}>{post.organization.name}</Link>
+            <div><Link className="partner-post-name" to={`${isCommunity ? "/community" : ""}/partners/${post.organization.slug}`}>{post.organization.name}</Link>
             <div className="partner-post-meta"><time dateTime={post.published_at}>{new Date(post.published_at).toLocaleString()}</time>{post.edited_at ? " · Edited" : ""}</div></div>
          </header>
          {post.byline && <p>By {post.byline}</p>}
@@ -150,8 +153,8 @@ function PartnerPostContent({ postId }) {
                <RichTextRenderer value={row.comment_rich} fallbackText={row.comment_text} profile="comment" />
                <div className="partner-post-actions">
                   {user && canContribute && !row.parent_id && <button type="button" disabled={busy} onClick={() => {setReply(row); setEditing(null); setBody(null); document.getElementById("partner-comment-composer")?.scrollIntoView({block:"nearest"});}}>Reply</button>}
-                  {row.can_edit && canContribute && <button type="button" disabled={busy} onClick={() => {setEditing(row);setReply(null);setBody(row.comment_rich);document.getElementById("partner-comment-composer")?.scrollIntoView({block:"nearest"});}}>Edit</button>}
-                  {row.can_withdraw && <button type="button" disabled={busy} onClick={() => withdraw(row)}>Remove</button>}
+                  {user && row.can_edit && canContribute && <button type="button" disabled={busy} onClick={() => {setEditing(row);setReply(null);setBody(row.comment_rich);document.getElementById("partner-comment-composer")?.scrollIntoView({block:"nearest"});}}>Edit</button>}
+                  {user && row.can_withdraw && <button type="button" disabled={busy} onClick={() => withdraw(row)}>Remove</button>}
                   {user && canReport && user.username !== row.commenter.username && <button type="button" onClick={() => setReport({label:"comment",commentId:row.id})}>Report</button>}
                </div>
             </>}
@@ -165,5 +168,5 @@ function PartnerPostContent({ postId }) {
          </form> : <p className="partner-post-meta">{user ? "Your account cannot currently contribute to Community." : <Link to="/login">Sign in to comment or report.</Link>}</p>}
       </section>
       {report && <CommunityReportDialog key={report.commentId || post.id} open busy={busy} targetLabel={report.label} onClose={() => setReport(null)} onSubmit={submitReport} />}
-   </main>;
+   </section>;
 }

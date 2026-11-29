@@ -37,5 +37,7 @@
 .partner-publication-comments form { display:grid; gap:10px; }
 .partner-primary-button { justify-self:end; padding:8px 16px; border:0; border-radius:8px; background:var(--tl-color-brand-primary); color:var(--tl-color-text-inverse,#fff); }
 .partner-primary-button:disabled { opacity:.5; cursor:not-allowed; }
-.partner-publishing-feed--posts .feed-toolbar-topic, .partner-publishing-feed--posts .feed-toolbar-assessment, .partner-publishing-feed--posts .feed-toolbar-filter { display:none; }
-.partner-publishing-feed--posts .feed-mobile-section:has(.feed-popup-section-label):not(:has(button[data-partner-sort])) { display:none; }
+.partner-publishing-feed--posts .feed-toolbar-topic, .partner-publishing-feed--posts .feed-toolbar-review, .partner-publishing-feed--posts .feed-toolbar-filter { display:none; }
+.partner-publishing-feed--posts .partner-claim-filter { display:none; }
+
+.partner-post-actions button { display:inline-flex; align-items:center; gap:6px; }

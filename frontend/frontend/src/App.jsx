@@ -159,6 +159,7 @@ function App() {
                   <Route element={<AppShell />}>
                      <Route path="/community" element={<CommunityFeed />} />
                      <Route path="/community/partners/:slug" element={<PartnerProfilePage />} />
+                     {PARTNER_PUBLISHING_ENABLED && <Route path="/community/partner-posts/:postId" element={<PartnerPostPage />} />}
                      <Route
                         path="/community/partners/:slug/fact-checks/:publicationId"
                         element={<CommunityFactCheckPage />}

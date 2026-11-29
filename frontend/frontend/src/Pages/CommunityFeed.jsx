@@ -487,7 +487,7 @@ function CommunityFeed() {
          });
          setThreads((currentThreads) =>
             currentThreads.map((thread) =>
-               thread.id === threadId
+               thread.item_type !== "ORGANIZATION_POST" && thread.id === threadId
                   ? {
                        ...thread,
                        caption: updated?.caption ?? editingCaption.trim(),
@@ -523,7 +523,7 @@ function CommunityFeed() {
       try {
          setDeletingThreadId(threadId);
          await authFetch(threadDetailUrl(threadId), { method: "DELETE" });
-         setThreads((currentThreads) => currentThreads.filter((thread) => thread.id !== threadId));
+         setThreads((currentThreads) => currentThreads.filter((thread) => thread.item_type === "ORGANIZATION_POST" || thread.id !== threadId));
          setDeleteDialog({ open: false, threadId: null, caption: "" });
          restoreDialogFocus(true);
          addToast({ type: "success", message: "Discussion deleted." });
@@ -915,7 +915,6 @@ function CommunityFeed() {
                                  type="button"
                                  role="menuitemradio"
                                  aria-checked={sortOrder === option.value}
-                                    data-partner-sort="true"
                                  className="feed-popup-item"
                                  onClick={() => selectSortOrder(option.value)}
                               >
@@ -1025,7 +1024,7 @@ function CommunityFeed() {
                            aria-label="Sort and filter discussions"
                            onKeyDown={(event) => moveMenuFocus(event, closeMobileControls)}
                         >
-                           <div className="feed-mobile-section">
+                           <div className="feed-mobile-section partner-claim-filter">
                               <span className="feed-popup-section-label">Review</span>
                               {ASSESSMENT_FILTERS.map((source) => (
                                  <button
@@ -1054,7 +1053,6 @@ function CommunityFeed() {
                                     type="button"
                                     role="menuitemradio"
                                     aria-checked={sortOrder === option.value}
-                                    data-partner-sort="true"
                                     className="feed-popup-item"
                                     onClick={() => setSortOrder(option.value)}
                                  >
@@ -1068,7 +1066,7 @@ function CommunityFeed() {
 
                            <div className="feed-popup-divider" role="separator" />
 
-                           <div className="feed-mobile-section">
+                           <div className="feed-mobile-section partner-claim-filter">
                               <span className="feed-popup-section-label">Content format</span>
                               {CATEGORY_FILTERS.map((category) => (
                                  <button
@@ -1171,7 +1169,7 @@ function CommunityFeed() {
                      const menuIsOpen = openMenuThreadId === thread.id;
 
                      return (
-                        <article key={thread.id} className="feed-card" aria-label={`Discussion by ${thread.author.username}`}>
+                        <article key={feedItemKey(thread)} className="feed-card" aria-label={`Discussion by ${thread.author.username}`}>
                            <header className="feed-card-header">
                               <div className="feed-author-identity">
                                  <Link className="feed-author-link" to={`/user/${thread.author.username}`}>
