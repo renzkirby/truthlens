@@ -142,6 +142,39 @@ class VerificationRunLifecycleTests(TestCase):
         self.assertIsNone(self.claim.ai_verdict)
         self.assertIsNone(self.claim.ai_summary)
 
+    def test_requested_cancellation_wins_terminal_transition_race(self):
+        transitions = (
+            ("complete", lambda run: complete_verification_run(run)),
+            (
+                "abstain",
+                lambda run: abstain_verification_run(
+                    run,
+                    abstention_reason=VerificationRun.AbstentionReason.OUT_OF_SCOPE,
+                ),
+            ),
+            (
+                "fail",
+                lambda run: fail_verification_run(
+                    run,
+                    failure_stage="runtime",
+                    failure_code="TEST_FAILURE",
+                ),
+            ),
+        )
+
+        for name, transition in transitions:
+            with self.subTest(transition=name):
+                run = start_verification_run(create_verification_run(self.claim))
+                run = request_verification_cancellation(run)
+
+                run = transition(run)
+
+                self.assertEqual(run.status, VerificationRun.Status.CANCELLED)
+                self.assertIsNotNone(run.cancel_requested_at)
+                self.assertIsNotNone(run.completed_at)
+                self.assertIsNone(run.failure_code)
+                self.assertIsNone(run.abstention_reason)
+
     def test_cancel_request_is_idempotent_after_pending_run_cancelled(self):
         run = request_verification_cancellation(
             create_verification_run(self.claim)
