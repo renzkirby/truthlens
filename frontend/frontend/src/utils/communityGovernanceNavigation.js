@@ -46,3 +46,16 @@ export function activePolicySection(sections, readingLine = 120) {
    }
    return active;
 }
+
+// Display only an explicit, recognized access state; missing data is not full access.
+export function communityAccessLabel(access) {
+   return ({
+      FULL_ACCESS: "Full access",
+      TEMPORARILY_RESTRICTED: "Temporarily restricted",
+      INDEFINITELY_RESTRICTED: "Restricted — no automatic end date",
+   })[access?.status] || null;
+}
+
+export function communityActionSubject(action) {
+   return action === "WARNING" ? "warning" : "restriction";
+}
