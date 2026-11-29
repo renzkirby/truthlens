@@ -102,6 +102,7 @@ from .verification.runs import (
 )
 from .verification.telemetry import (
     bind_verification_run,
+    discard_current_verification_telemetry,
     record_pipeline_stage,
     verification_telemetry_scope,
 )
@@ -1892,6 +1893,7 @@ def snippet_fact_check_process(
             if not _verification_checkpoint(run):
                 outcome = "cancelled"
                 return
+            discard_current_verification_telemetry()
             Claim.objects.filter(id=claim_id).delete()
             outcome = "no_text_deleted"
 
