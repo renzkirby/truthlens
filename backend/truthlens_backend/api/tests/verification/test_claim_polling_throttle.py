@@ -113,7 +113,7 @@ class ClaimPollingThrottleTests(APITestCase):
             status.HTTP_429_TOO_MANY_REQUESTS,
         )
 
-    def test_pending_response_is_unchanged(self):
+    def test_pending_response_includes_safe_default_progress(self):
         with patch(
             "api.views.get_published_fact_check_resolution_for_claim",
             return_value=None,
@@ -121,11 +121,25 @@ class ClaimPollingThrottleTests(APITestCase):
             response = APIClient().get(self.polling_url)
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.json(), {"verdict": "PENDING"})
+        self.assertEqual(
+            response.json(),
+            {
+                "id": str(self.claim.pk),
+                "verdict": "PENDING",
+                "run_status": "PENDING",
+                "cancel_requested": False,
+                "progress": {
+                    "phase": "UNDERSTAND",
+                    "label": "Starting verification",
+                    "step": 1,
+                    "total_steps": 4,
+                },
+            },
+        )
         published_resolution.assert_called_once_with(self.claim)
         match_result.assert_not_called()
 
-    def test_pending_and_running_runs_keep_exact_pending_contract(self):
+    def test_pending_and_running_runs_expose_reader_facing_progress(self):
         for run_status in (
             VerificationRun.Status.PENDING,
             VerificationRun.Status.RUNNING,
@@ -135,9 +149,133 @@ class ClaimPollingThrottleTests(APITestCase):
                 VerificationRun.objects.create(
                     claim=self.claim,
                     status=run_status,
+                    progress_stage=VerificationRun.ProgressStage.SEARCHING_SOURCES,
                 )
                 response = APIClient().get(self.polling_url)
-                self.assertEqual(response.json(), {"verdict": "PENDING"})
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertEqual(
+                    response.json(),
+                    {
+                        "id": str(self.claim.pk),
+                        "verdict": "PENDING",
+                        "run_status": run_status,
+                        "cancel_requested": False,
+                        "progress": {
+                            "phase": "SEARCH",
+                            "label": "Searching for reliable sources",
+                            "step": 2,
+                            "total_steps": 4,
+                        },
+                    },
+                )
+
+    @patch("api.views.text_fact_check_process.delay")
+    def test_new_verification_returns_scoped_cancel_token(self, enqueue):
+        response = APIClient().post(
+            reverse("verify_text"),
+            {"text": "A specific public claim for cancellation testing."},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        payload = response.json()
+        self.assertFalse(payload["cached"])
+        self.assertTrue(payload["cancel_token"])
+
+        run = VerificationRun.objects.get(claim_id=payload["claim_id"])
+        self.assertEqual(run.status, VerificationRun.Status.PENDING)
+        self.assertEqual(run.progress_stage, VerificationRun.ProgressStage.QUEUED)
+        enqueue.assert_called_once()
+        self.assertEqual(
+            enqueue.call_args.kwargs["verification_run_id"],
+            str(run.pk),
+        )
+
+        cancel_response = APIClient().post(
+            reverse("claim_cancel", kwargs={"claim_id": run.claim_id}),
+            {"cancel_token": payload["cancel_token"]},
+            format="json",
+        )
+
+        self.assertEqual(cancel_response.status_code, status.HTTP_200_OK)
+        run.refresh_from_db()
+        self.assertEqual(run.status, VerificationRun.Status.CANCELLED)
+        self.assertIsNotNone(run.cancel_requested_at)
+        self.assertEqual(cancel_response.json()["run_status"], "CANCELLED")
+
+    @patch("api.views.text_fact_check_process.delay")
+    def test_running_cancel_request_is_cooperative(self, enqueue):
+        response = APIClient().post(
+            reverse("verify_text"),
+            {"text": "A running claim that should stop cooperatively."},
+            format="json",
+        )
+        payload = response.json()
+        run = VerificationRun.objects.get(claim_id=payload["claim_id"])
+        run.status = VerificationRun.Status.RUNNING
+        run.progress_stage = VerificationRun.ProgressStage.REVIEWING_EVIDENCE
+        run.save(update_fields=["status", "progress_stage"])
+
+        cancel_response = APIClient().post(
+            reverse("claim_cancel", kwargs={"claim_id": run.claim_id}),
+            {"cancel_token": payload["cancel_token"]},
+            format="json",
+        )
+
+        self.assertEqual(cancel_response.status_code, status.HTTP_200_OK)
+        run.refresh_from_db()
+        self.assertEqual(run.status, VerificationRun.Status.RUNNING)
+        self.assertIsNotNone(run.cancel_requested_at)
+        self.assertTrue(cancel_response.json()["cancel_requested"])
+        self.assertEqual(
+            cancel_response.json()["progress"]["label"],
+            "Stopping verification",
+        )
+
+        poll_response = APIClient().get(
+            reverse("claim_status", kwargs={"claim_id": run.claim_id})
+        )
+        self.assertEqual(poll_response.json()["run_status"], "RUNNING")
+        self.assertTrue(poll_response.json()["cancel_requested"])
+        self.assertEqual(
+            poll_response.json()["progress"]["phase"],
+            "CANCELLING",
+        )
+
+    @patch("api.views.text_fact_check_process.delay")
+    def test_cancel_token_cannot_cancel_another_claim(self, enqueue):
+        response = APIClient().post(
+            reverse("verify_text"),
+            {"text": "A claim with a scoped cancellation capability."},
+            format="json",
+        )
+        other_claim = Claim.objects.create(
+            claim_type=Claim.ClaimType.TEXT,
+            context_text="A different claim.",
+        )
+        other_run = VerificationRun.objects.create(claim=other_claim)
+
+        cancel_response = APIClient().post(
+            reverse("claim_cancel", kwargs={"claim_id": other_claim.pk}),
+            {"cancel_token": response.json()["cancel_token"]},
+            format="json",
+        )
+
+        self.assertEqual(cancel_response.status_code, status.HTTP_403_FORBIDDEN)
+        other_run.refresh_from_db()
+        self.assertEqual(other_run.status, VerificationRun.Status.PENDING)
+
+    def test_invalid_cancel_token_is_rejected(self):
+        run = VerificationRun.objects.create(claim=self.claim)
+        response = APIClient().post(
+            reverse("claim_cancel", kwargs={"claim_id": self.claim.pk}),
+            {"cancel_token": "not-a-valid-token"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        run.refresh_from_db()
+        self.assertEqual(run.status, VerificationRun.Status.PENDING)
 
     def test_failed_run_returns_safe_terminal_contract(self):
         VerificationRun.objects.create(
@@ -218,6 +356,23 @@ class ClaimPollingThrottleTests(APITestCase):
         self.assertEqual(response.json()["verdict"], "PENDING")
         self.assertEqual(response.json()["run_status"], "CANCELLED")
         self.assertEqual(response.json()["detail"], "This analysis was cancelled.")
+
+    def test_cancelled_run_overrides_late_ai_result(self):
+        self.claim.ai_verdict = "FACT"
+        self.claim.ai_summary = "A late evaluator result that must stay hidden."
+        self.claim.save(update_fields=["ai_verdict", "ai_summary"])
+        VerificationRun.objects.create(
+            claim=self.claim,
+            status=VerificationRun.Status.CANCELLED,
+        )
+
+        response = APIClient().get(self.polling_url)
+        payload = response.json()
+
+        self.assertEqual(payload["run_status"], "CANCELLED")
+        self.assertEqual(payload["verdict"], "PENDING")
+        self.assertIsNone(payload["ai_verdict"])
+        self.assertNotIn("late evaluator", str(payload))
 
     def test_out_of_scope_abstention_is_terminal_without_ai_verdict(self):
         VerificationRun.objects.create(
