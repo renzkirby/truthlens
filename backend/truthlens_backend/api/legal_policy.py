@@ -14,7 +14,7 @@ def legal_preview_enabled():
     return (
         getattr(settings, "LEGAL_POLICY_PREVIEW_ENABLED", False) is True
         and settings.DEBUG
-        and getattr(settings, "APP_ENV", None) == "local"
+        and getattr(settings, "APP_ENV", None) == "development"
     )
 
 
@@ -60,3 +60,4 @@ def record_preview_acceptance(user, documents, *, source):
             digest=document["digest"],
             defaults={"action": document["action"], "source": source},
         )
+

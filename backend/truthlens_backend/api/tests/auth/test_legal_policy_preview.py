@@ -8,7 +8,7 @@ from api.legal_policy import expected_agreement, preview_documents
 from api.models import LegalPolicyPreviewAcceptance
 
 
-@override_settings(APP_ENV="local", DEBUG=True, LEGAL_POLICY_PREVIEW_ENABLED=True)
+@override_settings(APP_ENV="development", DEBUG=True, LEGAL_POLICY_PREVIEW_ENABLED=True)
 class LegalPolicyPreviewTests(APITestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(
@@ -81,3 +81,4 @@ class LegalPolicyPreviewTests(APITestCase):
     @override_settings(DEBUG=False)
     def test_non_debug_cannot_enable_preview(self):
         self.assertEqual(self.client.get("/api/legal/policies/").status_code, 404)
+
