@@ -17,7 +17,8 @@ export function safetyContentLabel(type) {
    return CONTENT_TYPES[type] || "Content";
 }
 
-export function safetyCaseStatusLabel(status) {
+export function safetyCaseStatusLabel(status, removalReviewRequested = false) {
+   if (status === "REOPENED" && removalReviewRequested) return "Review requested";
    return CASE_STATUS_LABELS[status] || "Status unavailable";
 }
 

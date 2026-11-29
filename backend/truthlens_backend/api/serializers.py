@@ -2172,6 +2172,12 @@ class SafetyCaseSummarySerializer(serializers.ModelSerializer):
     target = serializers.SerializerMethodField()
     report_count = serializers.SerializerMethodField()
     report_reason_summary = serializers.SerializerMethodField()
+    removal_review_requested = serializers.SerializerMethodField()
+
+    def get_removal_review_requested(self, obj):
+        decision = getattr(obj, "community_safety_decision", None)
+        review = getattr(decision, "reconsideration", None)
+        return review is not None and not review.outcome
 
     @staticmethod
     def _reports(obj):
@@ -2258,6 +2264,7 @@ class SafetyCaseSummarySerializer(serializers.ModelSerializer):
             "assigned_to",
             "report_count",
             "report_reason_summary",
+            "removal_review_requested",
             "thread",
             "safety_target_type",
             "target",
