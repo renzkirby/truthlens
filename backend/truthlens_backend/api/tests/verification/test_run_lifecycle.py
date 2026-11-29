@@ -12,7 +12,10 @@ from api.verification.runs import (
     complete_verification_run,
     create_verification_run,
     fail_verification_run,
+    request_verification_cancellation,
     start_verification_run,
+    update_verification_progress,
+    verification_cancellation_requested,
 )
 
 
@@ -62,6 +65,56 @@ class VerificationRunLifecycleTests(TestCase):
             run.pipeline_version,
             CURRENT_VERIFICATION_PIPELINE_VERSION,
         )
+
+    def test_create_verification_run_starts_with_reader_progress_queued(self):
+        run = create_verification_run(self.claim)
+
+        self.assertEqual(
+            run.progress_stage,
+            VerificationRun.ProgressStage.QUEUED,
+        )
+        self.assertIsNone(run.cancel_requested_at)
+
+    def test_progress_stage_can_advance_while_run_is_active(self):
+        run = start_verification_run(create_verification_run(self.claim))
+
+        run = update_verification_progress(
+            run,
+            VerificationRun.ProgressStage.REVIEWING_EVIDENCE,
+        )
+
+        self.assertEqual(
+            run.progress_stage,
+            VerificationRun.ProgressStage.REVIEWING_EVIDENCE,
+        )
+
+    def test_pending_cancellation_request_cancels_immediately(self):
+        run = create_verification_run(self.claim)
+
+        run = request_verification_cancellation(run)
+
+        self.assertEqual(run.status, VerificationRun.Status.CANCELLED)
+        self.assertIsNotNone(run.cancel_requested_at)
+        self.assertTrue(verification_cancellation_requested(run))
+
+    def test_running_cancellation_request_is_cooperative(self):
+        run = start_verification_run(create_verification_run(self.claim))
+
+        run = request_verification_cancellation(run)
+
+        self.assertEqual(run.status, VerificationRun.Status.RUNNING)
+        self.assertIsNotNone(run.cancel_requested_at)
+        self.assertTrue(verification_cancellation_requested(run))
+
+    def test_cancel_request_is_idempotent_after_pending_run_cancelled(self):
+        run = request_verification_cancellation(
+            create_verification_run(self.claim)
+        )
+
+        repeated = request_verification_cancellation(run)
+
+        self.assertEqual(repeated.status, VerificationRun.Status.CANCELLED)
+        self.assertEqual(repeated.cancel_requested_at, run.cancel_requested_at)
 
     def test_start_transitions_pending_to_running(
         self,
