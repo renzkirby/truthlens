@@ -1,12 +1,12 @@
 # Legal policy foundations — release plan
 
-Status: internal drafts and isolated local legal UX preview. Baseline c239e2c6. The preview implementation is described in LEGAL_POLICY_PREVIEW.md; the release sequence below still applies to actual public adoption. Contact supplied by project team: truthlens.dev@gmail.com. Mailbox ownership/monitoring and responsible operator are not independently verified.
+Status: automatic public draft review interfaces in development, staging and production. Baseline c239e2c6. The implementation and coordinated deployment instructions are described in LEGAL_POLICY_PREVIEW.md; formal adoption and effective contractual acceptance remain separate. Contact supplied by project team: truthlens.dev@gmail.com. Mailbox ownership/monitoring and responsible operator are not independently verified.
 
 ## Approved presentation
 
 - Terms of Use and Privacy Policy as separate documents, linked to existing Community and Partner Guidelines, consistent with existing documentation layout.
 - Version and effective date at the bottom of each document, historical versions accessible when they exist.
-- No version number on acceptance screens. Present clear links to exact immutable versions. Record Terms agreement and privacy notice acknowledgment separately; neither implies blanket consent.
+- No version number on review screens. Present clear links to exact document digests. Record draft acknowledgment separately for each document; neither constitutes effective contractual acceptance or blanket consent. Adopted Terms agreement and privacy notice acknowledgment will be separate future actions.
 - One shared contact mailbox. No invented company, DPO, or university responsibility. No dedicated privacy dashboard or CMS.
 - Formal organizational expansion can be deferred, not legal duties applicable to current processing.
 
@@ -21,11 +21,11 @@ Status: internal drafts and isolated local legal UX preview. Baseline c239e2c6. 
 
 ## Implementation sequence
 
-A. Documentation only (this commit): working drafts. No production routes, policy acceptance, flags or migrations.
+A. Draft documentation and review: production routes, draft-only acknowledgment records and review UI. No formal adoption, blanket consent or provider/storage modifications.
 
 B. Technical privacy foundations: design and test private access and sharing, guest capability/authorization lifecycle, storage separation and legacy migration, guest import and provider eligibility. Scope and approve separately before production changes. Preserve existing adjudication, published knowledge, governance and history integrity. If privacy cannot be established, use synthetic/public non-personal test material only in a restricted development/demo environment and do not assume that draft documents cure existing live exposure.
 
-C. Legal integration after foundations: immutable backend registry with canonical versions and digest, draft versus effective status, public legal routes only for approved text, registration and Google signup, existing account and invitation paths, guest/extension notices and specific consent as required. Backend authoritative acceptance; stale version rejection; transactional append-only records for actual actions; no backfill of fictitious acceptance. Preserve sign-out, policy viewing, account recovery and privacy requests regardless of acceptance. Feature activation off by default until review. Use accessible layout, metadata footer, and simple acceptance screen without version labels. Changes affecting privacy require their own notice/consent analysis rather than forced acceptance of all processing.
+C. Legal integration after foundations: immutable backend registry with canonical versions and digest, draft versus effective status, publicly readable drafts distinguished from adopted legal text, registration and Google signup, existing account and invitation paths, guest/extension notices and specific consent as required. Backend authoritative acceptance; stale version rejection; transactional append-only records for actual actions; no backfill of fictitious acceptance. Preserve sign-out, policy viewing, account recovery and privacy requests regardless of acceptance. Mandatory effective contractual acceptance remains inactive until formal adoption. Use accessible layout, metadata footer, and simple acceptance screen without version labels. Changes affecting privacy require their own notice/consent analysis rather than forced acceptance of all processing.
 
 D. Account lifecycle and privacy rights: approved export/deletion/closure, de-identification and retention mechanisms; no cascade deletion of legitimate published knowledge without assessment. Manual rights procedure already required before activation.
 
