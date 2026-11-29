@@ -203,6 +203,15 @@ def bind_verification_run(run):
     collector.verification_run_id = run.pk
 
 
+def discard_current_verification_telemetry():
+    """Drop buffered telemetry when its verification run is intentionally deleted."""
+    collector = _current_collector.get()
+    if collector is None:
+        return
+    collector.verification_run_id = None
+    collector.events.clear()
+
+
 def flush_verification_telemetry(collector):
     if collector.verification_run_id is None or not collector.events:
         return

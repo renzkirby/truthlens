@@ -4,6 +4,7 @@ from django.utils.encoding import force_bytes, force_str
 from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core import signing
 from django.core.paginator import Paginator, EmptyPage
 from django.http import JsonResponse
 from django.core.mail import send_mail
@@ -70,7 +71,12 @@ from .profile_avatar_service import (
 )
 from .claim_matching import compute_fingerprint, find_matching_claim, get_match_result
 from .knowledge_reuse_service import get_published_fact_check_resolution_for_claim
-from .verification.runs import has_current_completed_verification_run
+from .verification.runs import (
+    InvalidVerificationRunTransition,
+    create_verification_run,
+    has_current_completed_verification_run,
+    request_verification_cancellation,
+)
 from .tasks import (
     snippet_fact_check_process,
     url_fact_check_process,
@@ -700,6 +706,83 @@ def _should_retry_unresolved_cached_claim(matched_claim):
     return True
 
 
+_VERIFICATION_CANCEL_TOKEN_SALT = "truthlens.verification.cancel.v1"
+_VERIFICATION_CANCEL_TOKEN_MAX_AGE_SECONDS = 30 * 60
+_VERIFICATION_PROGRESS_TOTAL_STEPS = 4
+_VERIFICATION_PROGRESS_PRESENTATION = {
+    VerificationRun.ProgressStage.QUEUED: {
+        "phase": "UNDERSTAND",
+        "label": "Starting verification",
+        "step": 1,
+    },
+    VerificationRun.ProgressStage.UNDERSTANDING_CLAIM: {
+        "phase": "UNDERSTAND",
+        "label": "Analyzing the claim",
+        "step": 1,
+    },
+    VerificationRun.ProgressStage.CHECKING_FACT_CHECKS: {
+        "phase": "SEARCH",
+        "label": "Checking published fact-checks",
+        "step": 2,
+    },
+    VerificationRun.ProgressStage.SEARCHING_SOURCES: {
+        "phase": "SEARCH",
+        "label": "Searching for reliable sources",
+        "step": 2,
+    },
+    VerificationRun.ProgressStage.REVIEWING_EVIDENCE: {
+        "phase": "REVIEW",
+        "label": "Reviewing the evidence we found",
+        "step": 3,
+    },
+    VerificationRun.ProgressStage.FINALIZING_RESULT: {
+        "phase": "FINALIZE",
+        "label": "Preparing the verification result",
+        "step": 4,
+    },
+}
+
+
+def _verification_progress_payload(run=None):
+    if run is not None and run.cancel_requested_at is not None:
+        return {
+            "phase": "CANCELLING",
+            "label": "Stopping verification",
+            "step": None,
+            "total_steps": _VERIFICATION_PROGRESS_TOTAL_STEPS,
+        }
+
+    progress_stage = (
+        run.progress_stage
+        if run is not None
+        else VerificationRun.ProgressStage.QUEUED
+    )
+    presentation = _VERIFICATION_PROGRESS_PRESENTATION.get(
+        progress_stage,
+        _VERIFICATION_PROGRESS_PRESENTATION[VerificationRun.ProgressStage.QUEUED],
+    )
+    return {
+        **presentation,
+        "total_steps": _VERIFICATION_PROGRESS_TOTAL_STEPS,
+    }
+
+
+def _verification_cancel_token(claim, run):
+    return signing.dumps(
+        {
+            "claim_id": str(claim.pk),
+            "run_id": str(run.pk),
+        },
+        salt=_VERIFICATION_CANCEL_TOKEN_SALT,
+        compress=True,
+    )
+
+
+def _prepare_verification_run(claim, triggered_by):
+    run = create_verification_run(claim, triggered_by=triggered_by)
+    return run, _verification_cancel_token(claim, run)
+
+
 # Create your views here.
 @csrf_exempt
 @api_view(["POST"])
@@ -762,14 +845,23 @@ def receive_snippet(request):
     )
     _record_authenticated_claim_check(authenticated_user, claim)
     claim_id = claim.id  # Get the ID of the saved claim
+    verification_run, cancel_token = _prepare_verification_run(
+        claim,
+        authenticated_user,
+    )
 
     snippet_fact_check_process.delay(
         image_hash, str(claim_id), check_deepfake, base64_string,
         triggered_by_id=authenticated_user.pk if authenticated_user else None,
+        verification_run_id=str(verification_run.pk),
     )
 
     return JsonResponse(
-        {"claim_id": str(claim_id), "cached": False},
+        {
+            "claim_id": str(claim_id),
+            "cached": False,
+            "cancel_token": cancel_token,
+        },
         status=200,
     )
 
@@ -789,90 +881,151 @@ def claim_polling_endpoint(request, claim_id):
             status=404,
         )
 
+    latest_run = claim.verification_runs.only(
+        "status",
+        "progress_stage",
+        "cancel_requested_at",
+        "failure_code",
+        "abstention_reason",
+    ).first()
+
     ai_verdict = claim.ai_verdict
+    published_resolution = None
     if ai_verdict is None:
         published_resolution = get_published_fact_check_resolution_for_claim(claim)
-        if published_resolution is None:
-            latest_run = claim.verification_runs.only(
-                "status",
-                "failure_code",
-                "abstention_reason",
-            ).first()
-            if latest_run is None or latest_run.status in {
+
+    # A published institutional resolution outranks the automated run lifecycle.
+    # Cancellation remains authoritative over late automated output when there is
+    # no published resolution to present.
+    if published_resolution is None:
+        if (
+            latest_run is not None
+            and latest_run.status == VerificationRun.Status.CANCELLED
+        ):
+            return JsonResponse(
+                {
+                    "id": str(claim_id),
+                    "verdict": "PENDING",
+                    "ai_verdict": None,
+                    "final_verdict": None,
+                    "run_status": VerificationRun.Status.CANCELLED,
+                    "claimability_status": claim.claimability_status,
+                    "detail": "This analysis was cancelled.",
+                },
+                status=200,
+            )
+
+        if (
+            latest_run is not None
+            and latest_run.status in {
                 VerificationRun.Status.PENDING,
                 VerificationRun.Status.RUNNING,
-            }:
-                return JsonResponse({"verdict": "PENDING"}, status=200)
-
-            terminal_payload = {
-                "id": str(claim_id),
-                "verdict": "PENDING",
-                "ai_verdict": None,
-                "final_verdict": None,
-                "run_status": latest_run.status,
-                "claimability_status": claim.claimability_status,
             }
-            if latest_run.status == VerificationRun.Status.FAILED:
-                if latest_run.failure_code == "URL_KNOWN_THREAT":
-                    failure_detail = (
-                        "This URL was flagged for a known security threat and "
-                        "cannot be analyzed."
-                    )
-                elif latest_run.failure_code == "URL_POLICY_BLOCKED":
-                    failure_detail = (
-                        "This URL does not meet TruthLens URL safety requirements "
-                        "and cannot be analyzed."
-                    )
-                elif latest_run.failure_code in {
-                    "URL_EXTRACTION_EMPTY",
-                    "URL_EXTRACTION_FAILED",
-                }:
-                    failure_detail = (
-                        "TruthLens couldn't extract enough article content from this "
-                        "URL to verify it."
-                    )
-                else:
-                    failure_detail = (
-                        "TruthLens couldn't complete this analysis. Please try again."
-                    )
-                terminal_payload.update({
-                    "failure_code": latest_run.failure_code,
-                    "detail": failure_detail,
-                })
-            elif latest_run.status == VerificationRun.Status.CANCELLED:
-                terminal_payload["detail"] = "This analysis was cancelled."
-            elif latest_run.status == VerificationRun.Status.ABSTAINED:
-                terminal_payload["abstention_reason"] = (
-                    latest_run.abstention_reason
+            and latest_run.cancel_requested_at is not None
+        ):
+            return JsonResponse(
+                {
+                    "id": str(claim_id),
+                    "verdict": "PENDING",
+                    "run_status": latest_run.status,
+                    "cancel_requested": True,
+                    "progress": _verification_progress_payload(latest_run),
+                },
+                status=200,
+            )
+
+    if ai_verdict is None and published_resolution is None:
+        if latest_run is None:
+            return JsonResponse(
+                {
+                    "id": str(claim_id),
+                    "verdict": "PENDING",
+                    "run_status": "PENDING",
+                    "cancel_requested": False,
+                    "progress": _verification_progress_payload(),
+                },
+                status=200,
+            )
+        if latest_run.status in {
+            VerificationRun.Status.PENDING,
+            VerificationRun.Status.RUNNING,
+        }:
+            return JsonResponse(
+                {
+                    "id": str(claim_id),
+                    "verdict": "PENDING",
+                    "run_status": latest_run.status,
+                    "cancel_requested": False,
+                    "progress": _verification_progress_payload(latest_run),
+                },
+                status=200,
+            )
+
+        terminal_payload = {
+            "id": str(claim_id),
+            "verdict": "PENDING",
+            "ai_verdict": None,
+            "final_verdict": None,
+            "run_status": latest_run.status,
+            "claimability_status": claim.claimability_status,
+        }
+        if latest_run.status == VerificationRun.Status.FAILED:
+            if latest_run.failure_code == "URL_KNOWN_THREAT":
+                failure_detail = (
+                    "This URL was flagged for a known security threat and "
+                    "cannot be analyzed."
                 )
-                if (
-                    latest_run.abstention_reason
-                    == VerificationRun.AbstentionReason.OUT_OF_SCOPE
-                ):
-                    terminal_payload.update({
-                        "verdict": "OUT_OF_SCOPE",
-                        "summary": (
-                            "This input does not contain a sufficiently verifiable "
-                            "public factual claim for automated fact-checking."
-                        ),
-                    })
-                elif (
-                    latest_run.abstention_reason
-                    == VerificationRun.AbstentionReason.INSUFFICIENT_CONTEXT
-                ):
-                    terminal_payload["detail"] = (
-                        "TruthLens needs more context before it can reliably "
-                        "identify the factual claim to verify."
-                    )
-                else:
-                    terminal_payload["detail"] = (
-                        "Analysis finished without a supported automated conclusion."
-                    )
+            elif latest_run.failure_code == "URL_POLICY_BLOCKED":
+                failure_detail = (
+                    "This URL does not meet TruthLens URL safety requirements "
+                    "and cannot be analyzed."
+                )
+            elif latest_run.failure_code in {
+                "URL_EXTRACTION_EMPTY",
+                "URL_EXTRACTION_FAILED",
+            }:
+                failure_detail = (
+                    "TruthLens couldn't extract enough article content from this "
+                    "URL to verify it."
+                )
+            else:
+                failure_detail = (
+                    "TruthLens couldn't complete this analysis. Please try again."
+                )
+            terminal_payload.update({
+                "failure_code": latest_run.failure_code,
+                "detail": failure_detail,
+            })
+        elif latest_run.status == VerificationRun.Status.ABSTAINED:
+            terminal_payload["abstention_reason"] = latest_run.abstention_reason
+            if (
+                latest_run.abstention_reason
+                == VerificationRun.AbstentionReason.OUT_OF_SCOPE
+            ):
+                terminal_payload.update({
+                    "verdict": "OUT_OF_SCOPE",
+                    "summary": (
+                        "This input does not contain a sufficiently verifiable "
+                        "public factual claim for automated fact-checking."
+                    ),
+                })
+            elif (
+                latest_run.abstention_reason
+                == VerificationRun.AbstentionReason.INSUFFICIENT_CONTEXT
+            ):
+                terminal_payload["detail"] = (
+                    "TruthLens needs more context before it can reliably "
+                    "identify the factual claim to verify."
+                )
             else:
                 terminal_payload["detail"] = (
-                    "Analysis finished, but no automated verdict is available."
+                    "Analysis finished without a supported automated conclusion."
                 )
-            return JsonResponse(terminal_payload, status=200)
+        else:
+            terminal_payload["detail"] = (
+                "Analysis finished, but no automated verdict is available."
+            )
+        return JsonResponse(terminal_payload, status=200)
 
     match_result = get_match_result(claim)
     return JsonResponse(
@@ -904,6 +1057,90 @@ def claim_polling_endpoint(request, claim_id):
             "related_fact_checks": match_result["related_fact_checks"],
         },
         status=200,
+    )
+
+
+@csrf_exempt
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([ClaimPollingRateThrottle])
+def cancel_claim_verification(request, claim_id):
+    cancel_token = request.data.get("cancel_token")
+    if not isinstance(cancel_token, str) or not cancel_token.strip():
+        return Response(
+            {"detail": "A cancellation token is required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        payload = signing.loads(
+            cancel_token.strip(),
+            salt=_VERIFICATION_CANCEL_TOKEN_SALT,
+            max_age=_VERIFICATION_CANCEL_TOKEN_MAX_AGE_SECONDS,
+        )
+    except signing.SignatureExpired:
+        return Response(
+            {"detail": "This cancellation request has expired."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    except signing.BadSignature:
+        return Response(
+            {"detail": "This cancellation request is not valid."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    if (
+        not isinstance(payload, dict)
+        or payload.get("claim_id") != str(claim_id)
+        or not payload.get("run_id")
+    ):
+        return Response(
+            {"detail": "This cancellation request is not valid for this claim."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    try:
+        run_id = uuid.UUID(str(payload["run_id"]))
+    except (TypeError, ValueError, AttributeError):
+        return Response(
+            {"detail": "This cancellation request is not valid."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    run = VerificationRun.objects.filter(
+        pk=run_id,
+        claim_id=claim_id,
+    ).first()
+    if run is None:
+        return Response(
+            {"detail": "Verification run not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    try:
+        run = request_verification_cancellation(run)
+    except InvalidVerificationRunTransition:
+        run.refresh_from_db(fields=["status"])
+        return Response(
+            {
+                "detail": "This verification has already finished.",
+                "run_status": run.status,
+            },
+            status=status.HTTP_409_CONFLICT,
+        )
+
+    return Response(
+        {
+            "run_status": run.status,
+            "cancel_requested": run.cancel_requested_at is not None,
+            "progress": _verification_progress_payload(run),
+            "detail": (
+                "Verification cancelled."
+                if run.status == VerificationRun.Status.CANCELLED
+                else "Cancellation requested."
+            ),
+        },
+        status=status.HTTP_200_OK,
     )
 
 
@@ -968,14 +1205,24 @@ def verify_url(request):
     )
     _record_authenticated_claim_check(authenticated_user, claim)
     claim_id = claim.id
+    verification_run, cancel_token = _prepare_verification_run(
+        claim,
+        authenticated_user,
+    )
 
     url_fact_check_process.delay(
         safe_url, claim_id,
         triggered_by_id=authenticated_user.pk if authenticated_user else None,
+        verification_run_id=str(verification_run.pk),
     )
 
     return JsonResponse(
-        {"claim_id": str(claim_id), "url_safety": url_safety, "cached": False},
+        {
+            "claim_id": str(claim_id),
+            "url_safety": url_safety,
+            "cached": False,
+            "cancel_token": cancel_token,
+        },
         status=200,
     )
 
@@ -4444,15 +4691,24 @@ def verify_text(request):
     )
     _record_authenticated_claim_check(authenticated_user, claim)
     claim_id = claim.id
+    verification_run, cancel_token = _prepare_verification_run(
+        claim,
+        authenticated_user,
+    )
 
     # Send the raw text to the Celery worker
     text_fact_check_process.delay(
         text_content, claim_id,
         triggered_by_id=authenticated_user.pk if authenticated_user else None,
+        verification_run_id=str(verification_run.pk),
     )
 
     return JsonResponse(
-        {"claim_id": str(claim_id), "cached": False},
+        {
+            "claim_id": str(claim_id),
+            "cached": False,
+            "cancel_token": cancel_token,
+        },
         status=200,
     )
 
@@ -5185,15 +5441,24 @@ def verify_file(request):
         )
         _record_authenticated_claim_check(authenticated_user, claim)
         claim_id = claim.id
+        verification_run, cancel_token = _prepare_verification_run(
+            claim,
+            authenticated_user,
+        )
 
         # Send the extracted text to your existing Celery worker
         text_fact_check_process.delay(
             extracted_text, claim_id,
             triggered_by_id=authenticated_user.pk if authenticated_user else None,
+            verification_run_id=str(verification_run.pk),
         )
 
         return JsonResponse(
-            {"claim_id": str(claim_id), "cached": False},
+            {
+                "claim_id": str(claim_id),
+                "cached": False,
+                "cancel_token": cancel_token,
+            },
             status=200,
         )
 

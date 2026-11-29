@@ -35,7 +35,6 @@ function TextVerify() {
 
          chrome.tabs.sendMessage(tab.id, {
             type: "DISPLAY_URL_LOADING",
-            customMsg: "Analyzing the submitted text claim...",
          });
 
          chrome.runtime.sendMessage(

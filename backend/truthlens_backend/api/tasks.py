@@ -89,15 +89,20 @@ from .verification.providers.tavily import (
     TavilyProvider,
 )
 from .verification.runs import (
+    InvalidVerificationRunTransition,
     abstain_verification_run,
+    cancel_verification_run,
     complete_verification_run,
     create_verification_run,
     fail_verification_run,
     has_current_completed_verification_run,
     start_verification_run,
+    update_verification_progress,
+    verification_cancellation_requested,
 )
 from .verification.telemetry import (
     bind_verification_run,
+    discard_current_verification_telemetry,
     record_pipeline_stage,
     verification_telemetry_scope,
 )
@@ -1716,7 +1721,12 @@ def _attempt_satire_provenance_enrichment(
 @shared_task
 @verification_telemetry_scope()
 def snippet_fact_check_process(
-    image_hash, claim_id, check_deepfake=False, base64_string=None, triggered_by_id=None
+    image_hash,
+    claim_id,
+    check_deepfake=False,
+    base64_string=None,
+    triggered_by_id=None,
+    verification_run_id=None,
 ):
     task_started_at = time.perf_counter()
     outcome = "completed"
@@ -1727,6 +1737,19 @@ def snippet_fact_check_process(
         outcome = "claim_missing"
         logger.warning("Claim %s not found.", claim_id)
         _log_stage(claim_id, "snippet_task_total", task_started_at, outcome=outcome)
+        return
+
+    run = _load_or_start_verification_run(
+        claim_id,
+        triggered_by_id=triggered_by_id,
+        verification_run_id=verification_run_id,
+    )
+    if run is not None and run.status == VerificationRun.Status.CANCELLED:
+        return
+    if not _verification_checkpoint(
+        run,
+        VerificationRun.ProgressStage.UNDERSTANDING_CLAIM,
+    ):
         return
 
     media_fetch_started_at = time.perf_counter()
@@ -1763,6 +1786,8 @@ def snippet_fact_check_process(
         except requests.RequestException as exc:
             outcome = "media_fetch_failed"
             logger.error("Media download failed for claim %s: %s", claim_id, exc)
+            if not _verification_checkpoint(run):
+                return
             _save_claim(
                 claim_id,
                 {
@@ -1781,7 +1806,12 @@ def snippet_fact_check_process(
                 error=str(exc)[:120],
             )
             _log_stage(claim_id, "snippet_task_total", task_started_at, outcome=outcome)
+            if run is not None and not _finalize_requested_cancellation(run):
+                abstain_verification_run(run)
             return
+
+    if not _verification_checkpoint(run):
+        return
 
     is_deepfake = False
     ai_prob = 0.0
@@ -1810,6 +1840,9 @@ def snippet_fact_check_process(
     else:
         logger.info("Skipping AI deepfake check based on user preference.")
 
+    if not _verification_checkpoint(run):
+        return
+
     # 2. PARALLEL CHECK: OCR
     ocr_started_at = time.perf_counter()
     try:
@@ -1819,8 +1852,18 @@ def snippet_fact_check_process(
         logger.warning("OCR unavailable for claim %s.", claim_id)
         _log_stage(claim_id, "ocr_failed", ocr_started_at, outcome=outcome)
         _log_stage(claim_id, "snippet_task_total", task_started_at, outcome=outcome)
+        if run is not None and not _finalize_requested_cancellation(run):
+            fail_verification_run(
+                run,
+                failure_stage="ocr",
+                failure_code="OCR_UNAVAILABLE",
+                failure_message="OCR provider was unavailable.",
+            )
         return
     _log_stage(claim_id, "ocr", ocr_started_at, text_length=len(ocr_result or ""))
+
+    if not _verification_checkpoint(run):
+        return
 
     if not ocr_result:
         # If there is no text, BUT it is an AI image, give them a verdict!
@@ -1834,12 +1877,23 @@ def snippet_fact_check_process(
                 "summary": f"This image contains no verifiable text, but forensic analysis indicates with {int(ai_prob * 100)}% confidence that the image itself is AI-generated ({fake_category}).",
                 "confidence_score": int(ai_prob * 100),
             }
+            if not _verification_checkpoint(
+                run,
+                VerificationRun.ProgressStage.FINALIZING_RESULT,
+            ):
+                return
             _save_claim(
                 claim_id, ai_verdict, "AI Deepfake Detector", "AI Generated Image"
             )
+            if run is not None and not _finalize_requested_cancellation(run):
+                complete_verification_run(run)
             outcome = "no_text_deepfake_verdict"
         else:
-            # No text and not a deepfake = delete it.
+            # No text and not a deepfake = delete it unless the user cancelled.
+            if not _verification_checkpoint(run):
+                outcome = "cancelled"
+                return
+            discard_current_verification_telemetry()
             Claim.objects.filter(id=claim_id).delete()
             outcome = "no_text_deleted"
 
@@ -1850,7 +1904,12 @@ def snippet_fact_check_process(
     logger.info("Image processed successfully. Passing to Core Text Pipeline...")
     # 3. Hand off the text to the fact-checker!
     core_pipeline_started_at = time.perf_counter()
-    execute_core_text_pipeline(ocr_result, claim_id, triggered_by_id=triggered_by_id)
+    execute_core_text_pipeline(
+        ocr_result,
+        claim_id,
+        triggered_by_id=triggered_by_id,
+        verification_run_id=(str(run.pk) if run is not None else None),
+    )
     _log_stage(claim_id, "execute_core_text_pipeline", core_pipeline_started_at)
     _log_stage(claim_id, "snippet_task_total", task_started_at, outcome=outcome)
 
@@ -1867,11 +1926,21 @@ def classify_investigation_claim_task(claim_id):
 # TEXT PIPELINE
 @shared_task
 @verification_telemetry_scope()
-def text_fact_check_process(raw_text, claim_id, triggered_by_id=None):
+def text_fact_check_process(
+    raw_text,
+    claim_id,
+    triggered_by_id=None,
+    verification_run_id=None,
+):
     task_started_at = time.perf_counter()
     logger.info("Received raw text. Passing to Core Text Pipeline...")
 
-    execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=triggered_by_id)
+    execute_core_text_pipeline(
+        raw_text,
+        claim_id,
+        triggered_by_id=triggered_by_id,
+        verification_run_id=verification_run_id,
+    )
     _log_stage(
         claim_id, "text_task_total", task_started_at, text_length=len(raw_text or "")
     )
@@ -1883,24 +1952,141 @@ def _resolve_triggered_by(triggered_by_id):
     return User.objects.filter(pk=triggered_by_id).first()
 
 
+def _load_or_start_verification_run(
+    claim_id,
+    *,
+    triggered_by_id=None,
+    verification_run_id=None,
+):
+    run_claim = Claim.objects.filter(id=claim_id).first()
+    if run_claim is None:
+        return None
+
+    if verification_run_id is None:
+        run = create_verification_run(
+            run_claim,
+            triggered_by=_resolve_triggered_by(triggered_by_id),
+        )
+        run = start_verification_run(run)
+        bind_verification_run(run)
+        return run
+
+    run = VerificationRun.objects.filter(
+        pk=verification_run_id,
+        claim_id=claim_id,
+    ).first()
+    if run is None:
+        raise ValueError("Verification run does not belong to the queued claim.")
+
+    if run.status == VerificationRun.Status.CANCELLED:
+        return run
+
+    if run.status == VerificationRun.Status.PENDING:
+        try:
+            run = start_verification_run(run)
+        except InvalidVerificationRunTransition:
+            run.refresh_from_db()
+            if run.status == VerificationRun.Status.CANCELLED:
+                return run
+            raise
+    elif run.status != VerificationRun.Status.RUNNING:
+        return run
+
+    bind_verification_run(run)
+    return run
+
+
+def _verification_checkpoint(run, progress_stage=None):
+    if run is None:
+        return True
+
+    current = VerificationRun.objects.filter(pk=run.pk).only(
+        "status",
+        "cancel_requested_at",
+        "progress_stage",
+    ).first()
+    if current is None:
+        return False
+
+    if current.status == VerificationRun.Status.CANCELLED:
+        return False
+    if current.status not in {
+        VerificationRun.Status.PENDING,
+        VerificationRun.Status.RUNNING,
+    }:
+        return False
+
+    if current.cancel_requested_at is not None:
+        if current.status in {
+            VerificationRun.Status.PENDING,
+            VerificationRun.Status.RUNNING,
+        }:
+            try:
+                cancel_verification_run(current)
+            except InvalidVerificationRunTransition:
+                pass
+        return False
+
+    if progress_stage is not None:
+        current = update_verification_progress(current, progress_stage)
+        if current.cancel_requested_at is not None:
+            try:
+                cancel_verification_run(current)
+            except InvalidVerificationRunTransition:
+                pass
+            return False
+
+    return True
+
+
+def _finalize_requested_cancellation(run):
+    if run is None or not verification_cancellation_requested(run):
+        return False
+
+    current = VerificationRun.objects.filter(pk=run.pk).first()
+    if current is None or current.status == VerificationRun.Status.CANCELLED:
+        return True
+    if current.status in {
+        VerificationRun.Status.PENDING,
+        VerificationRun.Status.RUNNING,
+    }:
+        try:
+            cancel_verification_run(current)
+        except InvalidVerificationRunTransition:
+            pass
+        return True
+    return False
+
+
 @verification_telemetry_scope()
 @llm_provider_scope()
-def execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=None):
+def execute_core_text_pipeline(
+    raw_text,
+    claim_id,
+    triggered_by_id=None,
+    verification_run_id=None,
+):
     """The shared brain for both Snippets and pure Text claims."""
 
     # --- 1. SECOND CHANCE TEXT DEDUPLICATION ---
 
     pipeline_started_at = time.perf_counter()
 
-    # Missing claims retain the existing runtime path without a lifecycle record.
+    # API-created runs let the extension cancel even before Celery starts.
+    # Direct task/test invocation still falls back to creating a run here.
     run_claim = Claim.objects.filter(id=claim_id).first()
-    run = None
-    if run_claim is not None:
-        run = create_verification_run(
-            run_claim, triggered_by=_resolve_triggered_by(triggered_by_id)
-        )
-        run = start_verification_run(run)
-        bind_verification_run(run)
+    run = _load_or_start_verification_run(
+        claim_id,
+        triggered_by_id=triggered_by_id,
+        verification_run_id=verification_run_id,
+    )
+    if run is not None and run.status == VerificationRun.Status.CANCELLED:
+        return
+    if not _verification_checkpoint(
+        run,
+        VerificationRun.ProgressStage.UNDERSTANDING_CLAIM,
+    ):
+        return
 
     selected_verdict = None
     published_resolution = False
@@ -1945,9 +2131,15 @@ def execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=None):
         # raw OCR text before any LLM ClaimGate rewriting. This preserves the
         # B.1A authority rule: AI may assist verification, but it must not be
         # required to restate a claim before deterministic identity can match.
-        if is_image_claim and _resolve_exact_published_claim(run_claim, raw_text):
-            published_resolution = True
-            return
+        if is_image_claim:
+            if not _verification_checkpoint(
+                run,
+                VerificationRun.ProgressStage.CHECKING_FACT_CHECKS,
+            ):
+                return
+            if _resolve_exact_published_claim(run_claim, raw_text):
+                published_resolution = True
+                return
 
         # Automated cache reuse is intentionally deferred until the current
         # input has passed ClaimGate. Exact published IMAGE authority above is
@@ -1965,6 +2157,9 @@ def execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=None):
                 clean_started_at,
                 text_length=len(raw_text or ""),
             )
+            if not _verification_checkpoint(run):
+                outcome = "cancelled"
+                return
 
             cleaned_claim = cleaned.get("cleaned_claim")
             search_query = cleaned.get("search_query")
@@ -2132,6 +2327,12 @@ def execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=None):
             # semantic/full-text Vault similarity only discovers candidates. A
             # publication becomes authoritative only after exact canonical identity
             # or strict proposition-equivalence validation.
+            if not _verification_checkpoint(
+                run,
+                VerificationRun.ProgressStage.CHECKING_FACT_CHECKS,
+            ):
+                outcome = "cancelled"
+                return
             vault_started_at = None
             vault_match = None
             related_candidate = None
@@ -2237,6 +2438,12 @@ def execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=None):
             # become verdict evidence. Continue with fresh GFC/Tavily retrieval.
 
             # Try GFC first — return early only for proposition-covering decisive evidence
+            if not _verification_checkpoint(
+                run,
+                VerificationRun.ProgressStage.CHECKING_FACT_CHECKS,
+            ):
+                outcome = "cancelled"
+                return
             gfc_started_at = time.perf_counter()
             gfc_claims = []
             is_relevant = False
@@ -2257,6 +2464,9 @@ def execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=None):
                     claim_id,
                     verification_run=run,
                 )
+                if not _verification_checkpoint(run):
+                    outcome = "cancelled"
+                    return
 
                 gfc_claims = gfc_data.get(
                     "claims",
@@ -2459,6 +2669,12 @@ def execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=None):
                             VerificationEvidence.EvidenceRole.FACT_CHECK,
                         )
                     if fact_check_groups and not gfc_evaluation_deferred:
+                        if not _verification_checkpoint(
+                            run,
+                            VerificationRun.ProgressStage.REVIEWING_EVIDENCE,
+                        ):
+                            outcome = "cancelled"
+                            return
                         _assess_and_persist_reasoning_evidence(
                             cleaned_claim,
                             fact_check_groups,
@@ -2470,6 +2686,9 @@ def execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=None):
                                 else {}
                             ),
                         )
+                        if not _verification_checkpoint(run):
+                            outcome = "cancelled"
+                            return
                         gfc_evidence_assessed = True
                         evidence_dossier = load_reasoning_evidence_dossier_for_run(run)
                         fact_check_groups = filter_reasoning_evidence_dossier_by_role(
@@ -2493,6 +2712,12 @@ def execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=None):
                             terminally_sufficient=gfc_terminally_sufficient,
                         )
                     elif has_persisted_evidence:
+                        if not _verification_checkpoint(
+                            run,
+                            VerificationRun.ProgressStage.FINALIZING_RESULT,
+                        ):
+                            outcome = "cancelled"
+                            return
                         try:
                             ai_verdict = _evaluate_persisted_with_official_rating_policy(
                                 cleaned_claim,
@@ -2629,6 +2854,12 @@ def execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=None):
                     )
 
             # Fallback — Tavily web search
+            if not _verification_checkpoint(
+                run,
+                VerificationRun.ProgressStage.SEARCHING_SOURCES,
+            ):
+                outcome = "cancelled"
+                return
             tavily_started_at = time.perf_counter()
             try:
                 tavily_response = _retrieve_and_ingest_tavily_queries(
@@ -2636,6 +2867,9 @@ def execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=None):
                     claim_id,
                     verification_run=run,
                 )
+                if not _verification_checkpoint(run):
+                    outcome = "cancelled"
+                    return
             except Exception as e:
                 _log_stage(
                     claim_id,
@@ -2723,6 +2957,12 @@ def execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=None):
                         else secondary_groups
                     )
                     if assessment_groups:
+                        if not _verification_checkpoint(
+                            run,
+                            VerificationRun.ProgressStage.REVIEWING_EVIDENCE,
+                        ):
+                            outcome = "cancelled"
+                            return
                         _assess_and_persist_reasoning_evidence(
                             cleaned_claim,
                             assessment_groups,
@@ -2734,6 +2974,9 @@ def execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=None):
                                 else {}
                             ),
                         )
+                        if not _verification_checkpoint(run):
+                            outcome = "cancelled"
+                            return
                         evidence_dossier = load_reasoning_evidence_dossier_for_run(run)
                         secondary_groups = filter_reasoning_evidence_dossier_by_role(
                             evidence_dossier,
@@ -2785,6 +3028,12 @@ def execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=None):
                             evaluation_groups, cleaned_claim, article_stance
                         )
                     if evidence_context:
+                        if not _verification_checkpoint(
+                            run,
+                            VerificationRun.ProgressStage.FINALIZING_RESULT,
+                        ):
+                            outcome = "cancelled"
+                            return
                         evaluator_invoked = True
                         ai_verdict = (
                             _evaluate_persisted_with_official_rating_policy(
@@ -2849,6 +3098,9 @@ def execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=None):
                         }
 
                 if run is not None:
+                    if not _verification_checkpoint(run):
+                        outcome = "cancelled"
+                        return
                     ai_verdict = _attempt_primary_source_recovery(
                         initial_result=ai_verdict,
                         cleaned_claim=cleaned_claim,
@@ -2969,7 +3221,9 @@ def execute_core_text_pipeline(raw_text, claim_id, triggered_by_id=None):
         # This is the only terminal dispatch, including for early cache returns.
         if run is not None:
             try:
-                if pipeline_error is not None:
+                if _finalize_requested_cancellation(run):
+                    pass
+                elif pipeline_error is not None:
                     if isinstance(pipeline_error, ClaimGateError):
                         fail_verification_run(
                             run,
@@ -3061,7 +3315,7 @@ def _validate_url_worker_safety(url, claim_id, run):
             safety_started_at,
             outcome="blocked_policy",
         )
-        if run is not None:
+        if run is not None and not _finalize_requested_cancellation(run):
             fail_verification_run(
                 run,
                 failure_stage="url_safety",
@@ -3093,7 +3347,7 @@ def _validate_url_worker_safety(url, claim_id, run):
             provider=provider,
             threat_types=threat_types,
         )
-        if run is not None:
+        if run is not None and not _finalize_requested_cancellation(run):
             fail_verification_run(
                 run,
                 failure_stage="url_safety",
@@ -3125,20 +3379,29 @@ def _validate_url_worker_safety(url, claim_id, run):
 @shared_task
 @verification_telemetry_scope()
 @llm_provider_scope()
-def url_fact_check_process(url, claim_id, triggered_by_id=None):
+def url_fact_check_process(
+    url,
+    claim_id,
+    triggered_by_id=None,
+    verification_run_id=None,
+):
     pipeline_started_at = time.perf_counter()
     outcome = "completed"
 
-    # Create the lifecycle record before extraction so a provider/extraction
-    # failure remains visible to polling instead of making the Claim disappear.
-    run_claim = Claim.objects.filter(id=claim_id).first()
-    run = None
-    if run_claim is not None:
-        run = create_verification_run(
-            run_claim, triggered_by=_resolve_triggered_by(triggered_by_id)
-        )
-        run = start_verification_run(run)
-        bind_verification_run(run)
+    # API-created runs let the extension cancel before extraction starts.
+    # Direct task/test invocation still falls back to creating a run here.
+    run = _load_or_start_verification_run(
+        claim_id,
+        triggered_by_id=triggered_by_id,
+        verification_run_id=verification_run_id,
+    )
+    if run is not None and run.status == VerificationRun.Status.CANCELLED:
+        return
+    if not _verification_checkpoint(
+        run,
+        VerificationRun.ProgressStage.UNDERSTANDING_CLAIM,
+    ):
+        return
 
     safe_url = _validate_url_worker_safety(url, claim_id, run)
     if safe_url is None:
@@ -3171,7 +3434,7 @@ def url_fact_check_process(url, claim_id, triggered_by_id=None):
 
         if not tavily_data.get("results"):
             outcome = "url_extract_empty_failed"
-            if run is not None:
+            if run is not None and not _finalize_requested_cancellation(run):
                 fail_verification_run(
                     run,
                     failure_stage="url_extraction",
@@ -3183,6 +3446,9 @@ def url_fact_check_process(url, claim_id, triggered_by_id=None):
 
         raw_text = tavily_data["results"][0]["raw_content"]
         cleaned_text = clean_extracted_text(raw_text)
+        if not _verification_checkpoint(run):
+            outcome = "cancelled"
+            return
 
     except Exception as e:
         logger.error("URL extraction error for claim %s: %s", claim_id, e)
@@ -3191,7 +3457,7 @@ def url_fact_check_process(url, claim_id, triggered_by_id=None):
             error=type(e).__name__,
         )
         outcome = "url_extraction_failed"
-        if run is not None:
+        if run is not None and not _finalize_requested_cancellation(run):
             fail_verification_run(
                 run,
                 failure_stage="url_extraction",
@@ -3319,6 +3585,12 @@ def url_fact_check_process(url, claim_id, triggered_by_id=None):
         target_claim = Claim.objects.filter(id=claim_id).first()
 
         # Human publication authority precedes automated SATIRE classification.
+        if not _verification_checkpoint(
+            run,
+            VerificationRun.ProgressStage.CHECKING_FACT_CHECKS,
+        ):
+            outcome = "cancelled"
+            return
         if _resolve_exact_published_claim(
             target_claim,
             cleaned_claim,
@@ -3380,6 +3652,12 @@ def url_fact_check_process(url, claim_id, triggered_by_id=None):
             return
 
         # Step 3 — Try GFC first; only proposition-covering decisive evidence is terminal
+        if not _verification_checkpoint(
+            run,
+            VerificationRun.ProgressStage.CHECKING_FACT_CHECKS,
+        ):
+            outcome = "cancelled"
+            return
         gfc_started_at = time.perf_counter()
         gfc_claims = []
         is_relevant = False
@@ -3401,6 +3679,9 @@ def url_fact_check_process(url, claim_id, triggered_by_id=None):
                 stage_prefix="url_",
                 verification_run=run,
             )
+            if not _verification_checkpoint(run):
+                outcome = "cancelled"
+                return
 
             gfc_claims = gfc_data.get(
                 "claims",
@@ -3609,12 +3890,21 @@ def url_fact_check_process(url, claim_id, triggered_by_id=None):
                         VerificationEvidence.EvidenceRole.FACT_CHECK,
                     )
                 if fact_check_groups and not gfc_evaluation_deferred:
+                    if not _verification_checkpoint(
+                        run,
+                        VerificationRun.ProgressStage.REVIEWING_EVIDENCE,
+                    ):
+                        outcome = "cancelled"
+                        return
                     _assess_and_persist_reasoning_evidence(
                         cleaned_claim,
                         fact_check_groups,
                         claim_id,
                         stage_prefix="url_gfc",
                     )
+                    if not _verification_checkpoint(run):
+                        outcome = "cancelled"
+                        return
                     gfc_evidence_assessed = True
                     evidence_dossier = load_reasoning_evidence_dossier_for_run(run)
                     fact_check_groups = filter_reasoning_evidence_dossier_by_role(
@@ -3637,6 +3927,12 @@ def url_fact_check_process(url, claim_id, triggered_by_id=None):
                         terminally_sufficient=gfc_terminally_sufficient,
                     )
                 elif evidence_context:
+                    if not _verification_checkpoint(
+                        run,
+                        VerificationRun.ProgressStage.FINALIZING_RESULT,
+                    ):
+                        outcome = "cancelled"
+                        return
                     try:
                         ai_verdict = _evaluate_persisted_with_official_rating_policy(
                             cleaned_claim,
@@ -3760,6 +4056,12 @@ def url_fact_check_process(url, claim_id, triggered_by_id=None):
                 )
 
         # Step 4 — Fallback to Tavily web search
+        if not _verification_checkpoint(
+            run,
+            VerificationRun.ProgressStage.SEARCHING_SOURCES,
+        ):
+            outcome = "cancelled"
+            return
         tavily_search_started_at = time.perf_counter()
         try:
             search_response = _retrieve_and_ingest_tavily_queries(
@@ -3768,6 +4070,9 @@ def url_fact_check_process(url, claim_id, triggered_by_id=None):
                 stage_prefix="url_",
                 verification_run=run,
             )
+            if not _verification_checkpoint(run):
+                outcome = "cancelled"
+                return
         except Exception as e:
             _log_stage(
                 claim_id,
@@ -3881,12 +4186,21 @@ def url_fact_check_process(url, claim_id, triggered_by_id=None):
                     else secondary_groups
                 )
                 if assessment_groups:
+                    if not _verification_checkpoint(
+                        run,
+                        VerificationRun.ProgressStage.REVIEWING_EVIDENCE,
+                    ):
+                        outcome = "cancelled"
+                        return
                     _assess_and_persist_reasoning_evidence(
                         cleaned_claim,
                         assessment_groups,
                         claim_id,
                         stage_prefix="url_tavily",
                     )
+                    if not _verification_checkpoint(run):
+                        outcome = "cancelled"
+                        return
                     evidence_dossier = load_reasoning_evidence_dossier_for_run(run)
                     secondary_groups = filter_reasoning_evidence_dossier_by_role(
                         evidence_dossier,
@@ -3926,6 +4240,12 @@ def url_fact_check_process(url, claim_id, triggered_by_id=None):
                         evaluation_groups, cleaned_claim, article_stance
                     )
                 if evidence_context:
+                    if not _verification_checkpoint(
+                        run,
+                        VerificationRun.ProgressStage.FINALIZING_RESULT,
+                    ):
+                        outcome = "cancelled"
+                        return
                     evaluator_invoked = True
                     ai_verdict = (
                         _evaluate_persisted_with_official_rating_policy(
@@ -3987,6 +4307,9 @@ def url_fact_check_process(url, claim_id, triggered_by_id=None):
                     }
 
             if run is not None:
+                if not _verification_checkpoint(run):
+                    outcome = "cancelled"
+                    return
                 ai_verdict = _attempt_primary_source_recovery(
                     initial_result=ai_verdict,
                     cleaned_claim=cleaned_claim,
@@ -4060,7 +4383,9 @@ def url_fact_check_process(url, claim_id, triggered_by_id=None):
         # Finalize once, outside provider fallback handlers and across early returns.
         if run is not None:
             try:
-                if pipeline_error is not None:
+                if _finalize_requested_cancellation(run):
+                    pass
+                elif pipeline_error is not None:
                     if isinstance(pipeline_error, ClaimGateError):
                         fail_verification_run(
                             run,
@@ -4134,6 +4459,20 @@ def _save_claim(claim_id, verdict, source_type, context_text, source_urls=None, 
                 related_proposition=None, related_candidate=None):
     """Save AI analysis output to the Claim record without setting final moderator verdict."""
     from .claim_matching import compute_fingerprint
+
+    latest_run = VerificationRun.objects.filter(claim_id=claim_id).only(
+        "status",
+        "cancel_requested_at",
+    ).first()
+    if latest_run is not None and (
+        latest_run.status == VerificationRun.Status.CANCELLED
+        or latest_run.cancel_requested_at is not None
+    ):
+        logger.info(
+            "Skipping claim persistence for cancelled verification run %s.",
+            latest_run.pk,
+        )
+        return None
 
     try:
         if not isinstance(verdict, dict):

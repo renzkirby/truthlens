@@ -216,7 +216,14 @@ class UnresolvedCachedSubmissionRetryTests(APITestCase):
             fresh.claimability_status,
             Claim.ClaimabilityStatus.PENDING,
         )
-        enqueue.assert_called_once_with(text, fresh.pk, triggered_by_id=None)
+        enqueue.assert_called_once()
+        self.assertEqual(enqueue.call_args.args, (text, fresh.pk))
+        self.assertIsNone(enqueue.call_args.kwargs["triggered_by_id"])
+        run = fresh.verification_runs.get()
+        self.assertEqual(
+            enqueue.call_args.kwargs["verification_run_id"],
+            str(run.pk),
+        )
 
     def test_unverified_terminal_ai_cache_can_be_reassessed(self):
         text = "A past unresolved fact-check should be independently rechecked."

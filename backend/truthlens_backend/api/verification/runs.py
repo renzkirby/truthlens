@@ -31,6 +31,7 @@ def create_verification_run(
         "claim": claim,
         "triggered_by": triggered_by,
         "status": VerificationRun.Status.PENDING,
+        "progress_stage": VerificationRun.ProgressStage.QUEUED,
         "pipeline_version": (
             pipeline_version or CURRENT_VERIFICATION_PIPELINE_VERSION
         ),
@@ -114,6 +115,109 @@ def start_verification_run(
 
 
 @transaction.atomic
+def update_verification_progress(
+    run: VerificationRun,
+    progress_stage: str,
+) -> VerificationRun:
+    if progress_stage not in VerificationRun.ProgressStage.values:
+        raise ValueError("Unsupported verification progress stage.")
+
+    locked = _locked_run(run)
+    if locked.status not in {
+        VerificationRun.Status.PENDING,
+        VerificationRun.Status.RUNNING,
+    }:
+        return locked
+
+    if locked.cancel_requested_at is not None:
+        return locked
+
+    if locked.progress_stage != progress_stage:
+        locked.progress_stage = progress_stage
+        locked.save(update_fields=["progress_stage"])
+
+    return locked
+
+
+def verification_cancellation_requested(run: VerificationRun) -> bool:
+    current = VerificationRun.objects.filter(pk=run.pk).values(
+        "status",
+        "cancel_requested_at",
+    ).first()
+    if current is None:
+        return True
+    return bool(
+        current["status"] == VerificationRun.Status.CANCELLED
+        or current["cancel_requested_at"] is not None
+    )
+
+
+@transaction.atomic
+def request_verification_cancellation(
+    run: VerificationRun,
+) -> VerificationRun:
+    locked = _locked_run(run)
+
+    if locked.status == VerificationRun.Status.CANCELLED:
+        return locked
+
+    _require_status(
+        locked,
+        VerificationRun.Status.PENDING,
+        VerificationRun.Status.RUNNING,
+    )
+
+    now = timezone.now()
+    if locked.cancel_requested_at is None:
+        locked.cancel_requested_at = now
+
+    update_fields = ["cancel_requested_at"]
+    if locked.status == VerificationRun.Status.PENDING:
+        locked.status = VerificationRun.Status.CANCELLED
+        locked.completed_at = now
+        locked.failure_stage = None
+        locked.failure_code = None
+        locked.failure_message = None
+        locked.abstention_reason = None
+        update_fields.extend([
+            "status",
+            "completed_at",
+            "failure_stage",
+            "failure_code",
+            "failure_message",
+            "abstention_reason",
+        ])
+
+    locked.save(update_fields=update_fields)
+    return locked
+
+
+def _resolve_requested_cancellation_locked(
+    locked: VerificationRun,
+) -> bool:
+    if locked.cancel_requested_at is None:
+        return False
+
+    locked.status = VerificationRun.Status.CANCELLED
+    locked.completed_at = timezone.now()
+    locked.failure_stage = None
+    locked.failure_code = None
+    locked.failure_message = None
+    locked.abstention_reason = None
+    locked.save(
+        update_fields=[
+            "status",
+            "completed_at",
+            "failure_stage",
+            "failure_code",
+            "failure_message",
+            "abstention_reason",
+        ]
+    )
+    return True
+
+
+@transaction.atomic
 def complete_verification_run(
     run: VerificationRun,
 ) -> VerificationRun:
@@ -123,6 +227,9 @@ def complete_verification_run(
         locked,
         VerificationRun.Status.RUNNING,
     )
+
+    if _resolve_requested_cancellation_locked(locked):
+        return locked
 
     locked.status = VerificationRun.Status.COMPLETED
     locked.completed_at = timezone.now()
@@ -158,6 +265,9 @@ def abstain_verification_run(
         locked,
         VerificationRun.Status.RUNNING,
     )
+
+    if _resolve_requested_cancellation_locked(locked):
+        return locked
 
     locked.status = VerificationRun.Status.ABSTAINED
     locked.completed_at = timezone.now()
@@ -196,6 +306,9 @@ def fail_verification_run(
         VerificationRun.Status.RUNNING,
     )
 
+    if _resolve_requested_cancellation_locked(locked):
+        return locked
+
     locked.status = VerificationRun.Status.FAILED
     locked.completed_at = timezone.now()
     locked.failure_stage = failure_stage
@@ -231,6 +344,7 @@ def cancel_verification_run(
     )
 
     locked.status = VerificationRun.Status.CANCELLED
+    locked.cancel_requested_at = locked.cancel_requested_at or timezone.now()
     locked.completed_at = timezone.now()
     locked.failure_stage = None
     locked.failure_code = None
@@ -240,6 +354,7 @@ def cancel_verification_run(
     locked.save(
         update_fields=[
             "status",
+            "cancel_requested_at",
             "completed_at",
             "failure_stage",
             "failure_code",

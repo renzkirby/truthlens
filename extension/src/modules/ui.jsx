@@ -730,31 +730,233 @@ export function displayResultCard(claim) {
    });
 }
 
-export function displayLoadingCard(customMsg) {
+const verificationLoadingState = {
+   claimId: null,
+   canCancel: false,
+   cancelRequested: false,
+   lastStep: 1,
+};
+
+function updateVerificationStepPresentation(card, progress) {
+   const numericStep = Number(progress?.step);
+   if (Number.isInteger(numericStep) && numericStep >= 1 && numericStep <= 4) {
+      verificationLoadingState.lastStep = Math.max(
+         verificationLoadingState.lastStep,
+         numericStep,
+      );
+   }
+
+   const displayedStep = verificationLoadingState.lastStep;
+   const isCancelling = progress?.phase === "CANCELLING";
+   const isComplete = progress?.complete === true;
+
+   card.querySelectorAll(".truthlens-loading-step").forEach((stepNode) => {
+      const step = Number(stepNode.dataset.step);
+      const marker = stepNode.querySelector(".truthlens-loading-step-marker");
+      stepNode.classList.remove("is-complete", "is-active");
+      stepNode.removeAttribute("aria-current");
+
+      if (isComplete || step < displayedStep) {
+         stepNode.classList.add("is-complete");
+         if (marker) marker.textContent = "✓";
+      } else if (step === displayedStep && !isCancelling) {
+         stepNode.classList.add("is-active");
+         stepNode.setAttribute("aria-current", "step");
+         if (marker) marker.textContent = String(step);
+      } else if (marker) {
+         marker.textContent = String(step);
+      }
+   });
+
+   card.classList.toggle("truthlens-loading-card--cancelling", isCancelling);
+}
+
+export function updateLoadingCard({
+   claimId,
+   progress,
+   canCancel = false,
+   cancelRequested = false,
+   cancellationError = "",
+} = {}) {
+   const card = document.getElementById("truthlens-loading-card");
+   if (!card) return;
+
+   if (typeof claimId === "string" && claimId.trim()) {
+      verificationLoadingState.claimId = claimId.trim();
+   }
+   verificationLoadingState.canCancel = Boolean(canCancel);
+   verificationLoadingState.cancelRequested = Boolean(cancelRequested);
+
+   const statusNode = card.querySelector(".truthlens-loading-status");
+   if (statusNode && typeof progress?.label === "string" && progress.label.trim()) {
+      statusNode.textContent = progress.label.trim();
+   }
+
+   updateVerificationStepPresentation(card, progress);
+
+   const cancelButton = card.querySelector("#truthlens-loading-cancel-btn");
+   if (cancelButton) {
+      cancelButton.disabled =
+         !verificationLoadingState.claimId ||
+         !verificationLoadingState.canCancel ||
+         verificationLoadingState.cancelRequested;
+      cancelButton.textContent = verificationLoadingState.cancelRequested
+         ? "Cancelling…"
+         : "Cancel verification";
+   }
+
+   const errorNode = card.querySelector(".truthlens-loading-cancel-error");
+   if (errorNode) {
+      errorNode.textContent = cancellationError || "";
+      errorNode.hidden = !cancellationError;
+   }
+}
+
+function dismissLoadingCard() {
+   const loadingCard = document.getElementById("truthlens-loading-card");
+   if (!loadingCard) return;
+   loadingCard.classList.remove("show");
+   setTimeout(() => loadingCard.remove(), 300);
+}
+
+export function displayLoadingCard(customMsg = null) {
    document.querySelectorAll("#truthlens-error-card").forEach((errorCard) => {
       errorCard.remove();
    });
-   const msg = typeof customMsg === "string" ? customMsg : "Analyzing claim...";
+   document.getElementById("truthlens-loading-card")?.remove();
+
+   verificationLoadingState.claimId = null;
+   verificationLoadingState.canCancel = false;
+   verificationLoadingState.cancelRequested = false;
+   verificationLoadingState.lastStep = 1;
+
+   const standaloneMessage =
+      typeof customMsg === "string" && customMsg.trim()
+         ? customMsg.trim()
+         : null;
 
    const card = document.createElement("div");
    card.id = "truthlens-loading-card";
    card.className = "truthlens-card";
-   card.innerHTML = `
-      <button id="truthlens-load-close-btn" class="truthlens-close-btn" style="position: absolute; top: 12px; right: 12px;">&times;</button>
-      <div class="truthlens-spinner"></div>
-      <div class="truthlens-loading-title">${msg}</div>
-      <div class="truthlens-loading-progress-bar">
-         <div class="truthlens-loading-progress-fill"></div>
-      </div>
-      <div class="truthlens-loading-subtitle">
-         ${iconSearch} Querying fact-check databases
-      </div>
+   card.setAttribute("role", "region");
+   card.setAttribute(
+      "aria-label",
+      standaloneMessage ? "TruthLens analysis progress" : "TruthLens verification progress",
+   );
+   card.innerHTML = standaloneMessage
+      ? `
+      <button
+         id="truthlens-load-close-btn"
+         class="truthlens-close-btn"
+         type="button"
+         aria-label="Dismiss analysis status"
+         title="Dismiss status. Analysis will continue."
+      >&times;</button>
+
+      <div class="truthlens-spinner" aria-hidden="true"></div>
+      <div class="truthlens-loading-title">${escapeHtml(standaloneMessage)}</div>
+      <div
+         class="truthlens-loading-subtitle"
+         role="status"
+         aria-live="polite"
+         aria-atomic="true"
+      >This may take a moment.</div>
+   `
+      : `
+      <button
+         id="truthlens-load-close-btn"
+         class="truthlens-close-btn"
+         type="button"
+         aria-label="Dismiss verification status"
+         title="Dismiss status. Verification will continue."
+      >&times;</button>
+
+      <div class="truthlens-spinner" aria-hidden="true"></div>
+      <div
+         class="truthlens-loading-title truthlens-loading-status"
+         role="status"
+         aria-live="polite"
+         aria-atomic="true"
+      >Starting verification</div>
+
+      <ol class="truthlens-loading-steps" aria-label="Verification progress">
+         <li class="truthlens-loading-step is-active" data-step="1" aria-current="step">
+            <span class="truthlens-loading-step-marker" aria-hidden="true">1</span>
+            <span>Analyze</span>
+         </li>
+         <li class="truthlens-loading-step" data-step="2">
+            <span class="truthlens-loading-step-marker" aria-hidden="true">2</span>
+            <span>Find sources</span>
+         </li>
+         <li class="truthlens-loading-step" data-step="3">
+            <span class="truthlens-loading-step-marker" aria-hidden="true">3</span>
+            <span>Review</span>
+         </li>
+         <li class="truthlens-loading-step" data-step="4">
+            <span class="truthlens-loading-step-marker" aria-hidden="true">4</span>
+            <span>Finalize</span>
+         </li>
+      </ol>
+
+      <button
+         id="truthlens-loading-cancel-btn"
+         class="truthlens-loading-cancel-btn"
+         type="button"
+         disabled
+      >Cancel verification</button>
+      <p class="truthlens-loading-cancel-error" role="alert" hidden></p>
    `;
    document.body.appendChild(card);
    void card.offsetWidth;
    setTimeout(() => card.classList.add("show"), 100);
 
-   document.getElementById("truthlens-load-close-btn").addEventListener("click", removeLoadingCard);
+   card.querySelector("#truthlens-load-close-btn").addEventListener("click", () => {
+      dismissLoadingCard();
+   });
+
+   const cancelButton = card.querySelector("#truthlens-loading-cancel-btn");
+   cancelButton?.addEventListener("click", () => {
+      if (
+         !verificationLoadingState.claimId ||
+         !verificationLoadingState.canCancel ||
+         verificationLoadingState.cancelRequested
+      ) {
+         return;
+      }
+
+      verificationLoadingState.cancelRequested = true;
+      updateLoadingCard({
+         claimId: verificationLoadingState.claimId,
+         canCancel: false,
+         cancelRequested: true,
+         progress: {
+            phase: "CANCELLING",
+            label: "Stopping verification",
+            step: null,
+            total_steps: 4,
+         },
+      });
+
+      chrome.runtime.sendMessage(
+         {
+            type: "CANCEL_VERIFICATION",
+            claimId: verificationLoadingState.claimId,
+         },
+         (response) => {
+            if (chrome.runtime.lastError || !response?.accepted) {
+               verificationLoadingState.cancelRequested = false;
+               updateLoadingCard({
+                  claimId: verificationLoadingState.claimId,
+                  canCancel: true,
+                  cancelRequested: false,
+                  cancellationError:
+                     response?.error ||
+                     "Couldn't cancel yet. Verification is still running.",
+               });
+            }
+         },
+      );
+   });
 }
 
 export function displayDeepfakeResultCard(data) {
@@ -842,13 +1044,45 @@ export function displayDeepfakeResultCard(data) {
    });
 }
 
-export function removeLoadingCard() {
+export function removeLoadingCard({ waitForRemoval = false } = {}) {
    state.isAnalyzing = false;
+   verificationLoadingState.claimId = null;
+   verificationLoadingState.canCancel = false;
+   verificationLoadingState.cancelRequested = false;
+   verificationLoadingState.lastStep = 1;
+
    const loadingCard = document.getElementById("truthlens-loading-card");
-   if (loadingCard) {
-      loadingCard.classList.remove("show");
-      setTimeout(() => loadingCard.remove(), 300);
+   if (!loadingCard) {
+      return waitForRemoval ? Promise.resolve() : undefined;
    }
+
+   loadingCard.classList.remove("show");
+
+   const removal = new Promise((resolve) => {
+      let finished = false;
+
+      const finishRemoval = () => {
+         if (finished) return;
+         finished = true;
+         loadingCard.removeEventListener("transitionend", handleTransitionEnd);
+         if (loadingCard.isConnected) loadingCard.remove();
+         resolve();
+      };
+
+      const handleTransitionEnd = (event) => {
+         if (
+            event.target === loadingCard &&
+            (event.propertyName === "opacity" || event.propertyName === "transform")
+         ) {
+            finishRemoval();
+         }
+      };
+
+      loadingCard.addEventListener("transitionend", handleTransitionEnd);
+      setTimeout(finishRemoval, 450);
+   });
+
+   return waitForRemoval ? removal : undefined;
 }
 
 function displayNeedsContextCard(message) {
@@ -1025,11 +1259,28 @@ export function displayErrorCard(message, { kind = "service" } = {}) {
    const heading = presentation.heading;
    const footer = presentation.footer;
    const isNeedsContext = kind === "needs_context";
-   const badgeBackground = isNeedsContext ? "#eef2ff" : "#fef2f2";
-   const badgeColor = isNeedsContext ? "#4338ca" : "#b91c1c";
-   const iconBackground = isNeedsContext ? "#eef2ff" : "#fef2f2";
-   const iconColor = isNeedsContext ? "#4f46e5" : "#dc2626";
-   const statusIcon = isNeedsContext ? iconHelp : iconAlert;
+   const isCancelled = kind === "cancelled";
+   const badgeBackground = isNeedsContext
+      ? "#eef2ff"
+      : isCancelled
+        ? "#f1f5f9"
+        : "#fef2f2";
+   const badgeColor = isNeedsContext
+      ? "#4338ca"
+      : isCancelled
+        ? "#475569"
+        : "#b91c1c";
+   const iconBackground = isNeedsContext
+      ? "#eef2ff"
+      : isCancelled
+        ? "#f1f5f9"
+        : "#fef2f2";
+   const iconColor = isNeedsContext
+      ? "#4f46e5"
+      : isCancelled
+        ? "#64748b"
+        : "#dc2626";
+   const statusIcon = isNeedsContext ? iconHelp : isCancelled ? iconX : iconAlert;
    document.querySelectorAll("#truthlens-error-card").forEach((errorCard) => {
       errorCard.remove();
    });
@@ -1064,7 +1315,7 @@ export function displayErrorCard(message, { kind = "service" } = {}) {
             type="button"
             id="truthlens-error-close-btn"
             class="truthlens-close-btn"
-            aria-label="Dismiss error"
+            aria-label="${isCancelled ? "Dismiss cancellation notice" : "Dismiss error"}"
             title="Dismiss"
             style="
                flex-shrink: 0;
@@ -1082,7 +1333,7 @@ export function displayErrorCard(message, { kind = "service" } = {}) {
 
       <div
          class="truthlens-error"
-         role="alert"
+         role="${isCancelled ? "status" : "alert"}"
          style="
             display: flex;
             align-items: flex-start;
