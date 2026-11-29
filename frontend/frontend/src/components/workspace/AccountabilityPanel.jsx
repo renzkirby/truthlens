@@ -97,7 +97,14 @@ const CAPABILITY_LABELS = {
    MANAGE_ORGANIZATION: "Partner Organization administration",
 };
 
+const SAFETY_ACCOUNT_EVENT_LABELS = {
+   COMMUNITY_ENFORCEMENT_REVIEW_SUBMITTED: "Account review requested",
+   COMMUNITY_RESTRICTION_ISSUED: "Community restriction issued",
+   COMMUNITY_WARNING_ISSUED: "Community warning issued",
+};
+
 const EVENT_SUMMARIES = {
+   COMMUNITY_ENFORCEMENT_REVIEW_SUBMITTED: (actor) => `${actor} requested a review of their warning or restriction.`,
    SAFETY_CASE_CLAIMED: (actor) => `${actor} took responsibility for reviewing this Safety case.`,
    SAFETY_CASE_RELEASED: (actor) => `${actor} released this Safety case back to the review queue.`,
    SAFETY_CASE_ESCALATED: (actor) => `${actor} escalated this Safety case for further review.`,
@@ -131,12 +138,13 @@ function authorityLabelForEvent(event) {
    }
    if (event.authority?.scope === "PLATFORM") return "Platform Staff";
    if (event.authority?.scope === "SYSTEM") return "TruthLens system";
+   if (event.domain === "SAFETY" && event.authority?.scope === "PERSONAL") return "Personal (user request)";
    if (event.authority?.scope === "ORGANIZATION") return "Partner Organization";
    return professionalEnumLabel(event.authority?.scope);
 }
 
 function professionalResourceLabel(event) {
-   if (event.domain === "SAFETY") return "Safety case";
+   if (event.resource?.type === "MODERATION_CASE") return "Safety case";
    return {
       VERIFICATION_ASSIGNMENT: "Investigation assignment",
       EVIDENCE_SUBMISSION: "Evidence submission",
@@ -368,7 +376,7 @@ function AccountabilityEvent({ event }) {
                   <div className="accountability-badges">
                      <span>{event.domain_label || displayKey(event.domain)}</span>
                   </div>
-                  <h3>{event.action_label || displayKey(event.action_type)}</h3>
+                  <h3>{(event.domain === "SAFETY" && SAFETY_ACCOUNT_EVENT_LABELS[event.action_type]) || event.action_label || displayKey(event.action_type)}</h3>
                   {eventSummary ? <p className="accountability-event-summary">{eventSummary}</p> : null}
                </div>
                {validTimestamp ? (
@@ -796,7 +804,7 @@ function AccountabilityPanel({ scope, organizationId, organizationName }) {
                      value={draftFilters.domain}
                      onChange={(event) => updateDraftFilter("domain", event.target.value)}
                   >
-                     <option value="">All visible domains</option>
+                     <option value="">All activity areas</option>
                      {page.filter_options.domains.map((option) => (
                         <option key={option.value} value={option.value}>
                            {option.label}
@@ -820,7 +828,7 @@ function AccountabilityPanel({ scope, organizationId, organizationName }) {
                      value={draftFilters.resource_type}
                      onChange={(event) => updateDraftFilter("resource_type", event.target.value)}
                   >
-                     <option value="">All visible resources</option>
+                     <option value="">All record types</option>
                      {page.filter_options.resources.map((option) => (
                         <option key={option.value} value={option.value}>
                            {option.label}
