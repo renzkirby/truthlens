@@ -189,6 +189,31 @@ def request_verification_cancellation(
     return locked
 
 
+def _resolve_requested_cancellation_locked(
+    locked: VerificationRun,
+) -> bool:
+    if locked.cancel_requested_at is None:
+        return False
+
+    locked.status = VerificationRun.Status.CANCELLED
+    locked.completed_at = timezone.now()
+    locked.failure_stage = None
+    locked.failure_code = None
+    locked.failure_message = None
+    locked.abstention_reason = None
+    locked.save(
+        update_fields=[
+            "status",
+            "completed_at",
+            "failure_stage",
+            "failure_code",
+            "failure_message",
+            "abstention_reason",
+        ]
+    )
+    return True
+
+
 @transaction.atomic
 def complete_verification_run(
     run: VerificationRun,
@@ -199,6 +224,9 @@ def complete_verification_run(
         locked,
         VerificationRun.Status.RUNNING,
     )
+
+    if _resolve_requested_cancellation_locked(locked):
+        return locked
 
     locked.status = VerificationRun.Status.COMPLETED
     locked.completed_at = timezone.now()
@@ -234,6 +262,9 @@ def abstain_verification_run(
         locked,
         VerificationRun.Status.RUNNING,
     )
+
+    if _resolve_requested_cancellation_locked(locked):
+        return locked
 
     locked.status = VerificationRun.Status.ABSTAINED
     locked.completed_at = timezone.now()
@@ -271,6 +302,9 @@ def fail_verification_run(
         locked,
         VerificationRun.Status.RUNNING,
     )
+
+    if _resolve_requested_cancellation_locked(locked):
+        return locked
 
     locked.status = VerificationRun.Status.FAILED
     locked.completed_at = timezone.now()
