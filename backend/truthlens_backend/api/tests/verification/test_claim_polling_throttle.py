@@ -480,6 +480,48 @@ class ClaimPollingThrottleTests(APITestCase):
         published_resolution.assert_not_called()
         match_result.assert_called_once_with(self.claim)
 
+    def test_published_resolution_precedes_cancelled_run(self):
+        VerificationRun.objects.create(
+            claim=self.claim,
+            status=VerificationRun.Status.CANCELLED,
+        )
+        match_payload = {
+            "verdict": "FACT",
+            "ai_verdict": None,
+            "final_verdict": "FACT",
+            "summary": "Published resolution.",
+            "confidence_score": None,
+            "source_type": "Official Fact Check",
+            "source_url": None,
+            "sources": [],
+            "is_ai_generated": False,
+            "thread_id": None,
+            "resolution_source": "OFFICIAL_FACT_CHECK",
+            "score_context": None,
+            "adjudication_review": None,
+            "official_fact_check": {"fact_check_id": "published-id"},
+            "related_fact_checks": [],
+        }
+
+        with patch(
+            "api.views.get_published_fact_check_resolution_for_claim",
+            return_value=object(),
+        ) as published_resolution, patch(
+            "api.views.get_match_result",
+            return_value=match_payload,
+        ) as match_result:
+            response = APIClient().get(self.polling_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()["verdict"], "FACT")
+        self.assertEqual(
+            response.json()["resolution_source"],
+            "OFFICIAL_FACT_CHECK",
+        )
+        self.assertNotIn("run_status", response.json())
+        published_resolution.assert_called_once_with(self.claim)
+        match_result.assert_called_once_with(self.claim)
+
     def test_authoritative_resolution_precedes_terminal_run_probe(self):
         VerificationRun.objects.create(
             claim=self.claim,
