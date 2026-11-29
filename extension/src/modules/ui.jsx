@@ -730,31 +730,206 @@ export function displayResultCard(claim) {
    });
 }
 
-export function displayLoadingCard(customMsg) {
+const verificationLoadingState = {
+   claimId: null,
+   canCancel: false,
+   cancelRequested: false,
+   lastStep: 1,
+};
+
+function updateVerificationStepPresentation(card, progress) {
+   const numericStep = Number(progress?.step);
+   if (Number.isInteger(numericStep) && numericStep >= 1 && numericStep <= 4) {
+      verificationLoadingState.lastStep = Math.max(
+         verificationLoadingState.lastStep,
+         numericStep,
+      );
+   }
+
+   const displayedStep = verificationLoadingState.lastStep;
+   const isCancelling = progress?.phase === "CANCELLING";
+
+   card.querySelectorAll(".truthlens-loading-step").forEach((stepNode) => {
+      const step = Number(stepNode.dataset.step);
+      const marker = stepNode.querySelector(".truthlens-loading-step-marker");
+      stepNode.classList.remove("is-complete", "is-active");
+      stepNode.removeAttribute("aria-current");
+
+      if (step < displayedStep) {
+         stepNode.classList.add("is-complete");
+         if (marker) marker.textContent = "✓";
+      } else if (step === displayedStep && !isCancelling) {
+         stepNode.classList.add("is-active");
+         stepNode.setAttribute("aria-current", "step");
+         if (marker) marker.textContent = String(step);
+      } else if (marker) {
+         marker.textContent = String(step);
+      }
+   });
+
+   card.classList.toggle("truthlens-loading-card--cancelling", isCancelling);
+}
+
+export function updateLoadingCard({
+   claimId,
+   progress,
+   canCancel = false,
+   cancelRequested = false,
+   cancellationError = "",
+} = {}) {
+   const card = document.getElementById("truthlens-loading-card");
+   if (!card) return;
+
+   if (typeof claimId === "string" && claimId.trim()) {
+      verificationLoadingState.claimId = claimId.trim();
+   }
+   verificationLoadingState.canCancel = Boolean(canCancel);
+   verificationLoadingState.cancelRequested = Boolean(cancelRequested);
+
+   const statusNode = card.querySelector(".truthlens-loading-subtitle");
+   if (statusNode && typeof progress?.label === "string" && progress.label.trim()) {
+      statusNode.textContent = progress.label.trim();
+   }
+
+   updateVerificationStepPresentation(card, progress);
+
+   const cancelButton = card.querySelector("#truthlens-loading-cancel-btn");
+   if (cancelButton) {
+      cancelButton.disabled =
+         !verificationLoadingState.claimId ||
+         !verificationLoadingState.canCancel ||
+         verificationLoadingState.cancelRequested;
+      cancelButton.textContent = verificationLoadingState.cancelRequested
+         ? "Cancelling…"
+         : "Cancel verification";
+   }
+
+   const errorNode = card.querySelector(".truthlens-loading-cancel-error");
+   if (errorNode) {
+      errorNode.textContent = cancellationError || "";
+      errorNode.hidden = !cancellationError;
+   }
+}
+
+function dismissLoadingCard() {
+   const loadingCard = document.getElementById("truthlens-loading-card");
+   if (!loadingCard) return;
+   loadingCard.classList.remove("show");
+   setTimeout(() => loadingCard.remove(), 300);
+}
+
+export function displayLoadingCard() {
    document.querySelectorAll("#truthlens-error-card").forEach((errorCard) => {
       errorCard.remove();
    });
-   const msg = typeof customMsg === "string" ? customMsg : "Analyzing claim...";
+   document.getElementById("truthlens-loading-card")?.remove();
+
+   verificationLoadingState.claimId = null;
+   verificationLoadingState.canCancel = false;
+   verificationLoadingState.cancelRequested = false;
+   verificationLoadingState.lastStep = 1;
 
    const card = document.createElement("div");
    card.id = "truthlens-loading-card";
    card.className = "truthlens-card";
+   card.setAttribute("role", "region");
+   card.setAttribute("aria-label", "TruthLens verification progress");
    card.innerHTML = `
-      <button id="truthlens-load-close-btn" class="truthlens-close-btn" style="position: absolute; top: 12px; right: 12px;">&times;</button>
-      <div class="truthlens-spinner"></div>
-      <div class="truthlens-loading-title">${msg}</div>
-      <div class="truthlens-loading-progress-bar">
-         <div class="truthlens-loading-progress-fill"></div>
-      </div>
-      <div class="truthlens-loading-subtitle">
-         ${iconSearch} Querying fact-check databases
-      </div>
+      <button
+         id="truthlens-load-close-btn"
+         class="truthlens-close-btn"
+         type="button"
+         aria-label="Dismiss verification status"
+         title="Dismiss status. Verification will continue."
+      >&times;</button>
+
+      <div class="truthlens-spinner" aria-hidden="true"></div>
+      <div class="truthlens-loading-title">Checking this claim…</div>
+      <div
+         class="truthlens-loading-subtitle"
+         role="status"
+         aria-live="polite"
+         aria-atomic="true"
+      >Starting verification</div>
+
+      <ol class="truthlens-loading-steps" aria-label="Verification progress">
+         <li class="truthlens-loading-step is-active" data-step="1" aria-current="step">
+            <span class="truthlens-loading-step-marker" aria-hidden="true">1</span>
+            <span>Understand</span>
+         </li>
+         <li class="truthlens-loading-step" data-step="2">
+            <span class="truthlens-loading-step-marker" aria-hidden="true">2</span>
+            <span>Find sources</span>
+         </li>
+         <li class="truthlens-loading-step" data-step="3">
+            <span class="truthlens-loading-step-marker" aria-hidden="true">3</span>
+            <span>Review</span>
+         </li>
+         <li class="truthlens-loading-step" data-step="4">
+            <span class="truthlens-loading-step-marker" aria-hidden="true">4</span>
+            <span>Finalize</span>
+         </li>
+      </ol>
+
+      <button
+         id="truthlens-loading-cancel-btn"
+         class="truthlens-loading-cancel-btn"
+         type="button"
+         disabled
+      >Cancel verification</button>
+      <p class="truthlens-loading-dismiss-hint">Closing this card won’t stop verification.</p>
+      <p class="truthlens-loading-cancel-error" role="alert" hidden></p>
    `;
    document.body.appendChild(card);
    void card.offsetWidth;
    setTimeout(() => card.classList.add("show"), 100);
 
-   document.getElementById("truthlens-load-close-btn").addEventListener("click", removeLoadingCard);
+   card.querySelector("#truthlens-load-close-btn").addEventListener("click", () => {
+      dismissLoadingCard();
+   });
+
+   card.querySelector("#truthlens-loading-cancel-btn").addEventListener("click", () => {
+      if (
+         !verificationLoadingState.claimId ||
+         !verificationLoadingState.canCancel ||
+         verificationLoadingState.cancelRequested
+      ) {
+         return;
+      }
+
+      verificationLoadingState.cancelRequested = true;
+      updateLoadingCard({
+         claimId: verificationLoadingState.claimId,
+         canCancel: false,
+         cancelRequested: true,
+         progress: {
+            phase: "CANCELLING",
+            label: "Stopping verification",
+            step: null,
+            total_steps: 4,
+         },
+      });
+
+      chrome.runtime.sendMessage(
+         {
+            type: "CANCEL_VERIFICATION",
+            claimId: verificationLoadingState.claimId,
+         },
+         (response) => {
+            if (chrome.runtime.lastError || !response?.accepted) {
+               verificationLoadingState.cancelRequested = false;
+               updateLoadingCard({
+                  claimId: verificationLoadingState.claimId,
+                  canCancel: true,
+                  cancelRequested: false,
+                  cancellationError:
+                     response?.error ||
+                     "Couldn't cancel yet. Verification is still running.",
+               });
+            }
+         },
+      );
+   });
 }
 
 export function displayDeepfakeResultCard(data) {
@@ -844,6 +1019,10 @@ export function displayDeepfakeResultCard(data) {
 
 export function removeLoadingCard() {
    state.isAnalyzing = false;
+   verificationLoadingState.claimId = null;
+   verificationLoadingState.canCancel = false;
+   verificationLoadingState.cancelRequested = false;
+   verificationLoadingState.lastStep = 1;
    const loadingCard = document.getElementById("truthlens-loading-card");
    if (loadingCard) {
       loadingCard.classList.remove("show");
