@@ -2637,6 +2637,12 @@ def execute_core_text_pipeline(
                             VerificationEvidence.EvidenceRole.FACT_CHECK,
                         )
                     if fact_check_groups and not gfc_evaluation_deferred:
+                        if not _verification_checkpoint(
+                            run,
+                            VerificationRun.ProgressStage.REVIEWING_EVIDENCE,
+                        ):
+                            outcome = "cancelled"
+                            return
                         _assess_and_persist_reasoning_evidence(
                             cleaned_claim,
                             fact_check_groups,
@@ -2648,6 +2654,9 @@ def execute_core_text_pipeline(
                                 else {}
                             ),
                         )
+                        if not _verification_checkpoint(run):
+                            outcome = "cancelled"
+                            return
                         gfc_evidence_assessed = True
                         evidence_dossier = load_reasoning_evidence_dossier_for_run(run)
                         fact_check_groups = filter_reasoning_evidence_dossier_by_role(
@@ -2671,6 +2680,12 @@ def execute_core_text_pipeline(
                             terminally_sufficient=gfc_terminally_sufficient,
                         )
                     elif has_persisted_evidence:
+                        if not _verification_checkpoint(
+                            run,
+                            VerificationRun.ProgressStage.FINALIZING_RESULT,
+                        ):
+                            outcome = "cancelled"
+                            return
                         try:
                             ai_verdict = _evaluate_persisted_with_official_rating_policy(
                                 cleaned_claim,
@@ -2910,6 +2925,12 @@ def execute_core_text_pipeline(
                         else secondary_groups
                     )
                     if assessment_groups:
+                        if not _verification_checkpoint(
+                            run,
+                            VerificationRun.ProgressStage.REVIEWING_EVIDENCE,
+                        ):
+                            outcome = "cancelled"
+                            return
                         _assess_and_persist_reasoning_evidence(
                             cleaned_claim,
                             assessment_groups,
@@ -2921,6 +2942,9 @@ def execute_core_text_pipeline(
                                 else {}
                             ),
                         )
+                        if not _verification_checkpoint(run):
+                            outcome = "cancelled"
+                            return
                         evidence_dossier = load_reasoning_evidence_dossier_for_run(run)
                         secondary_groups = filter_reasoning_evidence_dossier_by_role(
                             evidence_dossier,
@@ -2972,6 +2996,12 @@ def execute_core_text_pipeline(
                             evaluation_groups, cleaned_claim, article_stance
                         )
                     if evidence_context:
+                        if not _verification_checkpoint(
+                            run,
+                            VerificationRun.ProgressStage.FINALIZING_RESULT,
+                        ):
+                            outcome = "cancelled"
+                            return
                         evaluator_invoked = True
                         ai_verdict = (
                             _evaluate_persisted_with_official_rating_policy(
@@ -3156,7 +3186,9 @@ def execute_core_text_pipeline(
         # This is the only terminal dispatch, including for early cache returns.
         if run is not None:
             try:
-                if pipeline_error is not None:
+                if _finalize_requested_cancellation(run):
+                    pass
+                elif pipeline_error is not None:
                     if isinstance(pipeline_error, ClaimGateError):
                         fail_verification_run(
                             run,
@@ -3818,12 +3850,21 @@ def url_fact_check_process(
                         VerificationEvidence.EvidenceRole.FACT_CHECK,
                     )
                 if fact_check_groups and not gfc_evaluation_deferred:
+                    if not _verification_checkpoint(
+                        run,
+                        VerificationRun.ProgressStage.REVIEWING_EVIDENCE,
+                    ):
+                        outcome = "cancelled"
+                        return
                     _assess_and_persist_reasoning_evidence(
                         cleaned_claim,
                         fact_check_groups,
                         claim_id,
                         stage_prefix="url_gfc",
                     )
+                    if not _verification_checkpoint(run):
+                        outcome = "cancelled"
+                        return
                     gfc_evidence_assessed = True
                     evidence_dossier = load_reasoning_evidence_dossier_for_run(run)
                     fact_check_groups = filter_reasoning_evidence_dossier_by_role(
@@ -3846,6 +3887,12 @@ def url_fact_check_process(
                         terminally_sufficient=gfc_terminally_sufficient,
                     )
                 elif evidence_context:
+                    if not _verification_checkpoint(
+                        run,
+                        VerificationRun.ProgressStage.FINALIZING_RESULT,
+                    ):
+                        outcome = "cancelled"
+                        return
                     try:
                         ai_verdict = _evaluate_persisted_with_official_rating_policy(
                             cleaned_claim,
@@ -4099,12 +4146,21 @@ def url_fact_check_process(
                     else secondary_groups
                 )
                 if assessment_groups:
+                    if not _verification_checkpoint(
+                        run,
+                        VerificationRun.ProgressStage.REVIEWING_EVIDENCE,
+                    ):
+                        outcome = "cancelled"
+                        return
                     _assess_and_persist_reasoning_evidence(
                         cleaned_claim,
                         assessment_groups,
                         claim_id,
                         stage_prefix="url_tavily",
                     )
+                    if not _verification_checkpoint(run):
+                        outcome = "cancelled"
+                        return
                     evidence_dossier = load_reasoning_evidence_dossier_for_run(run)
                     secondary_groups = filter_reasoning_evidence_dossier_by_role(
                         evidence_dossier,
@@ -4144,6 +4200,12 @@ def url_fact_check_process(
                         evaluation_groups, cleaned_claim, article_stance
                     )
                 if evidence_context:
+                    if not _verification_checkpoint(
+                        run,
+                        VerificationRun.ProgressStage.FINALIZING_RESULT,
+                    ):
+                        outcome = "cancelled"
+                        return
                     evaluator_invoked = True
                     ai_verdict = (
                         _evaluate_persisted_with_official_rating_policy(
@@ -4278,7 +4340,9 @@ def url_fact_check_process(
         # Finalize once, outside provider fallback handlers and across early returns.
         if run is not None:
             try:
-                if pipeline_error is not None:
+                if _finalize_requested_cancellation(run):
+                    pass
+                elif pipeline_error is not None:
                     if isinstance(pipeline_error, ClaimGateError):
                         fail_verification_run(
                             run,
