@@ -510,10 +510,14 @@
    display: block;
    flex: 0 0 24px;
    width: 24px;
+   min-width: 24px;
    height: 24px;
+   min-height: 24px;
+   aspect-ratio: 1 / 1;
    border: 2px solid var(--tl-color-status-info-border);
    border-top-color: var(--tl-color-brand-primary);
    border-radius: 50%;
+   box-sizing: border-box;
    animation: verify-spin 800ms linear infinite;
 }
 
@@ -522,8 +526,11 @@
 }
 
 .verify-loading-container--claim .verify-loading-spinner {
+   flex-basis: 32px;
    width: 32px;
+   min-width: 32px;
    height: 32px;
+   min-height: 32px;
    margin-bottom: var(--tl-space-3);
 }
 
