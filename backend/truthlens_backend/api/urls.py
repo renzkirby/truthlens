@@ -10,7 +10,21 @@ from . import community_account_enforcement_views
 
 from . import legal_policy_views
 
+from . import organization_post_views, mixed_community_feed_views
+
 urlpatterns = [
+    path("community-feed/", mixed_community_feed_views.community_feed, name="mixed_community_feed"),
+    path("organizations/<uuid:organization_id>/posts/", organization_post_views.manage_posts, name="manage_partner_posts"),
+    path("organizations/<uuid:organization_id>/posts/<uuid:post_id>/", organization_post_views.manage_post, name="manage_partner_post"),
+    path("organizations/<uuid:organization_id>/posts/<uuid:post_id>/publish/", organization_post_views.publish_post, name="publish_partner_post"),
+    path("organizations/<uuid:organization_id>/posts/<uuid:post_id>/image/", organization_post_views.manage_image, name="manage_partner_post_image"),
+    path("partners/<slug:slug>/posts/", organization_post_views.partner_posts, name="public_partner_posts"),
+    path("partner-posts/<uuid:post_id>/", organization_post_views.post_detail, name="partner_post_detail"),
+    path("partner-posts/<uuid:post_id>/image/", organization_post_views.public_image, name="partner_post_image"),
+    path("partner-posts/<uuid:post_id>/comments/", organization_post_views.post_comments, name="partner_post_comments"),
+    path("partner-posts/<uuid:post_id>/comments/<uuid:comment_id>/", organization_post_views.post_comment, name="partner_post_comment"),
+    path("partner-posts/<uuid:post_id>/report/", organization_post_views.post_report, name="partner_post_report"),
+    path("safety/partner-publication-image/<uuid:case_id>/", organization_post_views.safety_image, name="partner_post_safety_image"),
     path("legal/policies/", legal_policy_views.legal_preview_documents, name="legal_preview_documents"),
     path("legal/acceptance/", legal_policy_views.legal_preview_acceptance, name="legal_preview_acceptance"),
     path(

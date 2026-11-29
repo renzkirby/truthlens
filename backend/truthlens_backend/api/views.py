@@ -4380,7 +4380,7 @@ class CommunityReportViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "head", "options"]
 
     def get_queryset(self):
-        queryset = CommunityReport.objects.select_related(
+        queryset = CommunityReport.objects.filter(target_type__in=["THREAD", "COMMENT", "EVIDENCE"]).select_related(
             "thread",
             "comment",
             "evidence_submission",
