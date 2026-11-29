@@ -99,6 +99,8 @@ const CAPABILITY_LABELS = {
 };
 
 const SAFETY_ACCOUNT_EVENT_LABELS = {
+   SAFETY_CASE_CLAIMED: "Case assigned",
+   SAFETY_CASE_RELEASED: "Case unassigned",
    COMMUNITY_ENFORCEMENT_REVIEW_SUBMITTED: "Account review requested",
    COMMUNITY_RESTRICTION_ISSUED: "Community restriction issued",
    COMMUNITY_WARNING_ISSUED: "Community warning issued",
@@ -107,7 +109,7 @@ const SAFETY_ACCOUNT_EVENT_LABELS = {
 const EVENT_SUMMARIES = {
    COMMUNITY_ENFORCEMENT_REVIEW_SUBMITTED: (actor) => `${actor} requested a review of their warning or restriction.`,
    SAFETY_CASE_CLAIMED: (actor) => `${actor} took responsibility for reviewing this Safety case.`,
-   SAFETY_CASE_RELEASED: (actor) => `${actor} released this Safety case back to the review queue.`,
+   SAFETY_CASE_RELEASED: (actor) => `${actor} returned this case to the review list.`,
    SAFETY_CASE_ESCALATED: (actor) => `${actor} escalated this Safety case for further review.`,
    VERIFICATION_ASSIGNMENT_CLAIMED: (actor) => `${actor} took responsibility for this investigation.`,
    VERIFICATION_ASSIGNMENT_RELEASED: (actor) => `${actor} released this investigation back to the organization queue.`,

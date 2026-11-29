@@ -15,7 +15,7 @@ import CommunityAccountEnforcementPanel, {
 } from "./CommunityAccountEnforcementPanel.jsx";
 
 import {
-   CONTENT_TYPES, safetyContentLabel, safetyCaseStatusLabel,
+   CONTENT_TYPES, safetyContentLabel, safetyContentIcon, safetyCaseStatusLabel,
    safetyRoute, safetyViewParams, safetyCaseParams,
 } from "../../utils/safetyReviewNavigation.js";
 
@@ -56,6 +56,20 @@ const ACTION_DETAILS = {
       notesRequired: true,
    },
 };
+
+function SafetyContentType({ type, className = "safety-content-type", suffix = "" }) {
+   const iconName = safetyContentIcon(type);
+   return (
+      <span className={className}>
+         {iconName && (
+            <span className="safety-content-type-icon" aria-hidden="true">
+               <Icons name={iconName} size={15} />
+            </span>
+         )}
+         <span>{safetyContentLabel(type)}{suffix}</span>
+      </span>
+   );
+}
 
 function formatLabel(value, fallback = "Unknown") {
    if (!value) {
@@ -1127,7 +1141,7 @@ function SafetyReviewPanel() {
                                  onClick={() => handleSelectCase(caseItem.id)}
                               >
                                  <span className="safety-case-row-top">
-                                    <span className="safety-content-type">{safetyContentLabel(caseItem.safety_target_type || caseItem.target?.type)}</span>
+                                    <SafetyContentType type={caseItem.safety_target_type || caseItem.target?.type} />
                                     <span className={`safety-status status-${String(caseItem.status).toLowerCase()}`}>
                                        {safetyCaseStatusLabel(caseItem.status, caseItem.removal_review_requested)}
                                     </span>
@@ -1236,7 +1250,7 @@ function SafetyReviewPanel() {
                   <div className="safety-detail-content">
                      <header className="safety-detail-header">
                         <div className="safety-detail-heading-copy">
-                           <span className="safety-detail-eyebrow">{safetyContentLabel(detail.safety_target_type || detail.target?.type)} review</span>
+                           <SafetyContentType className="safety-detail-eyebrow" type={detail.safety_target_type || detail.target?.type} suffix=" review" />
                            <h3 id="safety-case-detail-heading" ref={detailHeadingRef} tabIndex="-1">
                               {getCaseTitle(detail)}
                            </h3>
@@ -1499,7 +1513,7 @@ function SafetyReviewPanel() {
                                           disabled={isBusy || confirmingRelease}
                                           onClick={() => handleOpenDecision("UPHOLD_RECONSIDERATION")}
                                        >
-                                          Uphold removal
+                                          Keep content removed
                                        </Button>
                                        <Button
                                           ref={reverseReconsiderationRef}
@@ -1509,7 +1523,7 @@ function SafetyReviewPanel() {
                                           disabled={isBusy || confirmingRelease}
                                           onClick={() => handleOpenDecision("REVERSE_RECONSIDERATION")}
                                        >
-                                          Reverse removal
+                                          Restore content
                                        </Button>
                                     </div>
                                  ) : (

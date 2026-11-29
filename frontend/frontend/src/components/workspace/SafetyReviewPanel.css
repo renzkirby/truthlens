@@ -310,7 +310,9 @@
 }
 
 .safety-detail-eyebrow {
-   display: block;
+   display: inline-flex;
+   align-items: center;
+   gap: 6px;
    margin-bottom: 5px;
    color: var(--brand-primary);
    font-size: 0.66rem;
@@ -1268,10 +1270,19 @@
    color: var(--text-muted);
 }
 .safety-content-type {
+   display: inline-flex;
+   align-items: center;
+   gap: 6px;
    color: var(--text-main);
    font-size: 0.78rem;
    font-weight: 700;
    margin-right: auto;
+}
+.safety-content-type-icon {
+   display: inline-flex;
+   align-items: center;
+   flex-shrink: 0;
+   color: var(--text-muted);
 }
 .safety-access-standalone .safety-access-panel-body { border-top: 0; }
 .safety-account-review-status { color: var(--brand-primary); font-weight: 700; }

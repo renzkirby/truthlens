@@ -14,6 +14,16 @@ export const CASE_STATUS_LABELS = {
    CANCELLED: "Cancelled",
 };
 
+const CONTENT_TYPE_ICONS = {
+   THREAD: "messages-square",
+   COMMENT: "message-square",
+   EVIDENCE: "file-text",
+};
+
+export function safetyContentIcon(type) {
+   return Object.hasOwn(CONTENT_TYPE_ICONS, type) ? CONTENT_TYPE_ICONS[type] : null;
+}
+
 export function safetyContentLabel(type) {
    return Object.hasOwn(CONTENT_TYPES, type) ? CONTENT_TYPES[type] : "Content";
 }

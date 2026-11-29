@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-   safetyContentLabel, safetyCaseStatusLabel, safetyRoute,
+   safetyContentLabel, safetyContentIcon, safetyCaseStatusLabel, safetyRoute,
    safetyViewParams, safetyCaseParams,
 } from "./safetyReviewNavigation.js";
 
@@ -37,4 +37,12 @@ test("content and status labels do not expose internal enum values", () => {
    assert.equal(safetyCaseStatusLabel("CANCELLED"), "Cancelled");
    assert.equal(safetyCaseStatusLabel("UNKNOWN"), "Status unavailable");
    assert.equal(safetyContentLabel("__proto__"), "Content");
+});
+
+test("content types have distinct supplemental icons and safe fallbacks", () => {
+   assert.equal(safetyContentIcon("THREAD"), "messages-square");
+   assert.equal(safetyContentIcon("COMMENT"), "message-square");
+   assert.equal(safetyContentIcon("EVIDENCE"), "file-text");
+   assert.equal(safetyContentIcon("UNKNOWN"), null);
+   assert.equal(safetyContentIcon("__proto__"), null);
 });
