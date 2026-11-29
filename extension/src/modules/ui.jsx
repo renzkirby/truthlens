@@ -748,6 +748,7 @@ function updateVerificationStepPresentation(card, progress) {
 
    const displayedStep = verificationLoadingState.lastStep;
    const isCancelling = progress?.phase === "CANCELLING";
+   const isComplete = progress?.complete === true;
 
    card.querySelectorAll(".truthlens-loading-step").forEach((stepNode) => {
       const step = Number(stepNode.dataset.step);
@@ -755,7 +756,7 @@ function updateVerificationStepPresentation(card, progress) {
       stepNode.classList.remove("is-complete", "is-active");
       stepNode.removeAttribute("aria-current");
 
-      if (step < displayedStep) {
+      if (isComplete || step < displayedStep) {
          stepNode.classList.add("is-complete");
          if (marker) marker.textContent = "✓";
       } else if (step === displayedStep && !isCancelling) {
