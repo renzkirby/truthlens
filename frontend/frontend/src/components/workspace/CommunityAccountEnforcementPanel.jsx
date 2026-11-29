@@ -38,7 +38,7 @@ function accountActionError(error, fallback) {
       authMessage: "Your session expired. Sign in again to continue Platform Safety review.",
       permissionMessage: "Your account does not have permission to manage Community account actions.",
       conflictMessage: "This account action changed before your request completed. Refresh and review the latest state.",
-      serviceMessage: "Community account enforcement is temporarily unavailable. Try again shortly.",
+      serviceMessage: "Warnings and restrictions are temporarily unavailable. Try again shortly.",
    });
 }
 
@@ -82,7 +82,7 @@ export function SafetyAccountActionForm({
             <div className="safety-subheading-row">
                <div>
                   <h4>Community access action</h4>
-                  <p>Account enforcement is separate from the content-removal decision.</p>
+                  <p>Warnings and restrictions are separate from the decision to remove content.</p>
                </div>
                <span className="safety-account-action-status">
                   {STATE_LABELS[enforcement.state] || enforcement.state}
@@ -124,14 +124,14 @@ export function SafetyAccountActionForm({
             <div className="safety-subheading-row">
                <div>
                   <h4>Community access action</h4>
-                  <p>Account enforcement is separate from the content-removal decision.</p>
+                  <p>Warnings and restrictions are separate from the decision to remove content.</p>
                </div>
             </div>
             <div className="safety-account-action-disabled">
                <Icons name="info" size={16} />
                <span>
                   {reconsiderationPending
-                     ? "Resolve the content reconsideration before deciding any account-level action."
+                     ? "Complete the content removal review before deciding on a warning or restriction."
                      : "This historical removal predates the Community account-enforcement policy and cannot be used to issue a new warning or restriction."}
                </span>
             </div>
@@ -247,7 +247,7 @@ export function SafetyAccountActionForm({
                   <label>
                      <span>Reason shown to the user *</span>
                      <small>
-                        Explain why this account action is proportionate. Do not include
+                        Explain why this warning or restriction is appropriate for the violation. Do not include
                         reporter identity or private information.
                      </small>
                      <Textarea
@@ -325,7 +325,7 @@ export function SafetyAccountActionForm({
                </div>
             ) : (
                <p className="safety-policy-helper">
-                  No account action is the default. Use account enforcement only when
+                  No warning or restriction is the default. Issue one only when
                   the confirmed violation and context justify a separate consequence.
                </p>
             )}
@@ -352,7 +352,7 @@ function ReviewStartForm({ enforcement, onStart, busy }) {
       >
          {requirement === "OVERRIDE_RATIONALE" ? (
             <label>
-               <span>Self-review override rationale *</span>
+               <span>Reason for reviewing your own decision *</span>
                <Textarea
                   density="standard"
                   rows={3}
@@ -367,7 +367,7 @@ function ReviewStartForm({ enforcement, onStart, busy }) {
             </label>
          ) : requirement === "UNAVAILABLE_NOTE" ? (
             <label>
-               <span>Reviewer independence note *</span>
+               <span>Why independent review is unavailable *</span>
                <Textarea
                   density="standard"
                   rows={3}
@@ -415,8 +415,8 @@ function ReviewResolveForm({ onResolve, busy }) {
                disabled={busy}
                onChange={(event) => setOutcome(event.target.value)}
             >
-               <option value="UPHELD">Uphold account action</option>
-               <option value="REVERSED">Reverse account action</option>
+               <option value="UPHELD">Keep warning or restriction</option>
+               <option value="REVERSED">Withdraw warning or restriction</option>
             </Select>
          </label>
          <label>
@@ -681,7 +681,7 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch }) {
                                     </dl>
 
                                     <div className="safety-account-action-reason">
-                                       <strong>User-facing reason</strong>
+                                       <strong>Reason shown to the user</strong>
                                        <p>{enforcement.user_rationale}</p>
                                     </div>
 
@@ -738,10 +738,10 @@ export default function CommunityAccountEnforcementPanel({ safetyFetch }) {
                                           <h5>Account-action review</h5>
                                           <p>
                                              {review.status === "MOOT"
-                                                ? "Moot because the underlying content-removal basis no longer applies."
+                                                ? "Review closed because the original content removal was overturned."
                                                 : review.outcome === "REVERSED"
-                                                  ? "Account action reversed."
-                                                  : "Account action upheld."}
+                                                  ? "The warning or restriction was overturned."
+                                                  : "The warning or restriction was kept."}
                                           </p>
                                           {review.resolution_rationale ? <p>{review.resolution_rationale}</p> : null}
                                        </div>
