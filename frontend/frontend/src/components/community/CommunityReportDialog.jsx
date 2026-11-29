@@ -188,8 +188,8 @@ export default function CommunityReportDialog({
 
             <p className="community-report-dialog-policy-note">
                {isStaffFlag
-                  ? "This flag sends the content to Platform Safety review. It does not automatically determine whether a Community Guidelines violation occurred. "
-                  : "Your selection helps Platform Safety understand the report. It does not automatically determine whether a Community Guidelines violation occurred. "}
+                  ? "Flagging starts a Safety review. It does not automatically confirm that a rule was broken. "
+                  : "Your report tells Platform Safety what concerns you. The team will review the content before deciding whether a rule was broken. "}
                <Link to="/community-guidelines" target="_blank" rel="noopener noreferrer">
                   Read Community Guidelines
                </Link>
