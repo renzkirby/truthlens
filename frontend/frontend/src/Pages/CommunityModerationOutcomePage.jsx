@@ -4,7 +4,7 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { resolveApiEndpoint } from "../utils/api";
 import { userFacingErrorMessage } from "../utils/userFacingError";
-import { ACCOUNT_ACTION_ANCHOR, communityActionSubject, policyHref } from "../utils/communityGovernanceNavigation";
+import { ACCOUNT_ACTION_ANCHOR, communityActionSubject, communityReviewLabel, policyHref } from "../utils/communityGovernanceNavigation";
 import "./CommunityModerationOutcomePage.css";
 
 const formatter = new Intl.DateTimeFormat(undefined, {
@@ -314,9 +314,7 @@ function CommunityModerationOutcomeContent({ decisionId }) {
                      <div className="community-account-review-summary">
                         <h3>Review of your {actionSubject}</h3>
                         <p>
-                           {accountReview.outcome_label ||
-                              accountReview.status_label ||
-                              "Your review request is pending."}
+                           {communityReviewLabel(accountReview, accountEnforcement.action)}
                         </p>
                         {accountReview.resolution_rationale ? (
                            <div className="community-outcome-rationale">
