@@ -35,3 +35,14 @@ export function accountDecisionHref(decisionId, { review = false } = {}) {
 export function policyLoadErrorKind(status, requestedVersion) {
    return status === 404 && requestedVersion ? "version_unavailable" : "load_failed";
 }
+
+// Sections are supplied in document order; the last section above the reading line wins.
+export function activePolicySection(sections, readingLine = 120) {
+   if (!sections.length) return "";
+   let active = sections[0].id;
+   for (const section of sections) {
+      if (section.top > readingLine) break;
+      active = section.id;
+   }
+   return active;
+}
