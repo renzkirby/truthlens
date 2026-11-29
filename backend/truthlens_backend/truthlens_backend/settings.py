@@ -52,9 +52,6 @@ SECRET_KEY = os.getenv("SECRET_KEY")
 DEBUG = os.getenv("DEBUG", "False") == "True"
 validate_debug_policy(APP_ENV, DEBUG)
 
-# Draft legal UX only. Runtime guard also requires development + DEBUG.
-LEGAL_POLICY_PREVIEW_ENABLED = os.getenv("LEGAL_POLICY_PREVIEW_ENABLED", "0") == "1"
-
 ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
 
 
@@ -450,4 +447,3 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = (
 )
 
 SECURE_HSTS_PRELOAD = os.getenv("SECURE_HSTS_PRELOAD", "False").lower() == "true"
-

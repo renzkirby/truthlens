@@ -17,19 +17,19 @@ This implementation is a **local development preview only**, not publication or 
 
 Use a development database and synthetic test accounts only. Do not use a production database or real user data.
 
-Backend environment: APP_ENV=development, DEBUG=True, LEGAL_POLICY_PREVIEW_ENABLED=1. Apply migration 0117 after checking the target database. Start the usual Django server.
+No legal-policy environment flags are required. The backend preview is automatically available under the existing development environment (APP_ENV=development and DEBUG=True). Apply migration 0117 after checking the target database, then start the usual Django server.
 
-Website: set VITE_LEGAL_POLICY_PREVIEW=1 before starting the Vite development server. A production Vite build cannot activate this preview. Both backend and frontend flags must be enabled for a successful preview.
+Website: start the usual Vite development server. A production Vite build cannot activate this preview. Use the matching development backend, not a deployed API.
 
-Extension: set VITE_LEGAL_POLICY_PREVIEW=1 and configure the local web and API base URLs; use the development build mode. The preview links and informational notice are not an extension consent or API authorization mechanism. Production extension builds remain unchanged.
+Extension: use the existing development build mode and local web and API base URLs. The preview links and informational notice are not an extension consent or API authorization mechanism. Production extension builds remain unchanged.
 
-To disable, unset the preview flags and restart the development processes. Existing test acceptance rows remain separate. No real acceptance is inferred.
+The backend preview is unavailable outside development/debug mode, including test, staging and production. Preview records remain separate. No real acceptance is inferred.
 
 ## Validation
 
 Run Django check, migration consistency, auth and relevant community/workspace tests, frontend unit tests, lint, and web/extension production builds. For a reused SQLite test database, rebuild once if the new test table is missing (do not delete or reset a development or production database).
 
-Manual preview checks: public pages without login; metadata at bottom; exact review links; no prechecked agreement; email and Google registration; existing account modal, sign-out and reload; separate accounts; stale document and offline error paths; invitation and recovery routes; mobile and dark mode; extension links; disabled flags restore previous behavior. Review the production build separately to confirm preview routes and links remain inactive.
+Manual preview checks: public pages without login; metadata at bottom; exact review links; no prechecked agreement; email and Google registration; existing account modal, sign-out and reload; separate accounts; stale document and offline error paths; invitation and recovery routes; mobile and dark mode; extension links; non-development environments retain previous behavior. Review the production build separately to confirm preview routes and links remain inactive.
 
 ## Not ready for public activation
 

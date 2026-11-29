@@ -16,7 +16,7 @@ const GUEST_SCANS_STORAGE_KEY = "guest_scans";
 const GUEST_SCANS_CAP = 3;
 const GUEST_SCAN_SYNC_STATUS_STORAGE_KEY = "guest_scan_sync_status";
 const WEB_APP_BASE_URL = state.WEB_APP_BASE_URL;
-const LEGAL_PREVIEW_ENABLED = import.meta.env.MODE === "development" && import.meta.env.VITE_LEGAL_POLICY_PREVIEW === "1" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(WEB_APP_BASE_URL);
+const LEGAL_PREVIEW_ENABLED = import.meta.env.MODE === "development" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(WEB_APP_BASE_URL);
 const GUEST_SYNC_STATUS_AUTO_DISMISS_MS = 7000;
 
 function normalizeGuestScans(rawGuestScans) {

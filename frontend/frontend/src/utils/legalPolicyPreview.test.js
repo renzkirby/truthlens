@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { agreementFor, agreementMatches, documentPath, matchesDocumentQuery, LEGAL_PREVIEW_ENABLED } from "./legalPolicyPreview.js";
 const docs = { terms: { version: "1.0", digest: "a".repeat(64) }, privacy: { version: "1.0", digest: "b".repeat(64) } };
-test("preview is disabled outside the explicit Vite development flag", () => {
+test("preview is disabled outside Vite development mode", () => {
    assert.equal(LEGAL_PREVIEW_ENABLED, false);
 });
 test("agreement includes exact versions and digests for both documents", () => {

@@ -8,7 +8,7 @@ from api.legal_policy import expected_agreement, preview_documents
 from api.models import LegalPolicyPreviewAcceptance
 
 
-@override_settings(APP_ENV="development", DEBUG=True, LEGAL_POLICY_PREVIEW_ENABLED=True)
+@override_settings(APP_ENV="development", DEBUG=True)
 class LegalPolicyPreviewTests(APITestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(
@@ -75,9 +75,9 @@ class LegalPolicyPreviewTests(APITestCase):
         send_email.assert_not_called()
         record.assert_called_once()
 
-    @override_settings(LEGAL_POLICY_PREVIEW_ENABLED=False)
+    @override_settings(APP_ENV="test")
     @patch("api.views.send_email_verification")
-    def test_disabled_preview_does_not_change_registration(self, send_email):
+    def test_test_environment_does_not_change_registration(self, send_email):
         self.assertEqual(self.client.get("/api/legal/policies/").status_code, 404)
         result = self.client.post("/api/auth/register/", {
             "username": "normal-new", "email": "normal-new@example.test", "password": "StrongPassword123!",
@@ -89,6 +89,10 @@ class LegalPolicyPreviewTests(APITestCase):
 
     @override_settings(APP_ENV="production")
     def test_production_cannot_enable_preview(self):
+        self.assertEqual(self.client.get("/api/legal/policies/").status_code, 404)
+
+    @override_settings(APP_ENV="staging")
+    def test_staging_cannot_enable_preview(self):
         self.assertEqual(self.client.get("/api/legal/policies/").status_code, 404)
 
     @override_settings(DEBUG=False)

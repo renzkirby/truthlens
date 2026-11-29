@@ -1,4 +1,4 @@
-export const LEGAL_PREVIEW_ENABLED = import.meta.env?.DEV === true && import.meta.env?.VITE_LEGAL_POLICY_PREVIEW === "1";
+export const LEGAL_PREVIEW_ENABLED = import.meta.env?.DEV === true;
 const paths = Object.freeze({ terms: "/terms-of-use", privacy: "/privacy-policy" });
 
 export function agreementFor(documents) {
