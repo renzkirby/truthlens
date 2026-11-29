@@ -22,6 +22,7 @@ const GUEST_SCAN_SYNC_ENDPOINT = "auth/guest-scan-sync/";
 const GUEST_SCAN_SYNC_STATUS_STORAGE_KEY = "guest_scan_sync_status";
 
 let isGuestScanSyncInProgress = false;
+const activeVerificationCancels = new Map();
 
 function storageLocalGet(keys) {
    return new Promise((resolve) => {
@@ -305,14 +306,36 @@ function startPollingClaim({
    successType,
    timeoutMessage,
    onResolved,
+   cancelToken = null,
    maxPolls = 20,
    pollEveryMs = 3000,
 }) {
    let pollCount = 0;
    let isPollInFlight = false;
 
+   if (cancelToken) {
+      activeVerificationCancels.set(String(claimId), {
+         cancelToken,
+         tabId,
+      });
+   }
+
+   sendTabMessage(tabId, {
+      type: "UPDATE_VERIFICATION_PROGRESS",
+      claimId: String(claimId),
+      canCancel: Boolean(cancelToken),
+      cancelRequested: false,
+      progress: {
+         phase: "UNDERSTAND",
+         label: "Starting verification",
+         step: 1,
+         total_steps: 4,
+      },
+   });
+
    const stopWithError = (message, kind = "service") => {
       clearInterval(pollInterval);
+      activeVerificationCancels.delete(String(claimId));
       sendTabMessage(tabId, {
          type: timeoutMessage,
          message,
@@ -341,6 +364,13 @@ function startPollingClaim({
          const claim = await fetchClaimResult(claimId);
 
          if (claim.run_status === "PENDING" || claim.run_status === "RUNNING") {
+            sendTabMessage(tabId, {
+               type: "UPDATE_VERIFICATION_PROGRESS",
+               claimId: String(claimId),
+               canCancel: Boolean(cancelToken),
+               cancelRequested: claim.cancel_requested === true,
+               progress: claim.progress || null,
+            });
             return;
          }
 
@@ -393,6 +423,7 @@ function startPollingClaim({
          }
 
          clearInterval(pollInterval);
+         activeVerificationCancels.delete(String(claimId));
 
          if (typeof onResolved === "function") {
             try {
@@ -471,6 +502,76 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
          .catch(() => sendResponse({ accepted: false }));
       return true;
    }
+   if (request.type === "CANCEL_VERIFICATION") {
+      const claimId = typeof request.claimId === "string" ? request.claimId.trim() : "";
+      const tabId = request.tabId ?? sender?.tab?.id;
+      const active = activeVerificationCancels.get(claimId);
+
+      if (!claimId || !active || active.tabId !== tabId) {
+         sendResponse({
+            accepted: false,
+            error: "This verification can no longer be cancelled from this card.",
+         });
+         return false;
+      }
+
+      sendResponse({ accepted: true });
+
+      sendTabMessage(tabId, {
+         type: "UPDATE_VERIFICATION_PROGRESS",
+         claimId,
+         canCancel: false,
+         cancelRequested: true,
+         progress: {
+            phase: "CANCELLING",
+            label: "Stopping verification",
+            step: null,
+            total_steps: 4,
+         },
+      });
+
+      (async () => {
+         try {
+            const response = await postJsonWithAuth(
+               `claims/${claimId}/cancel/`,
+               { cancel_token: active.cancelToken },
+            );
+            const payload = await response.json().catch(() => ({}));
+
+            if (!response.ok) {
+               throw responseVerificationError(response, payload, {
+                  fallback: "TruthLens couldn't cancel this verification.",
+               });
+            }
+
+            sendTabMessage(tabId, {
+               type: "UPDATE_VERIFICATION_PROGRESS",
+               claimId,
+               canCancel: false,
+               cancelRequested: true,
+               progress: payload.progress || {
+                  phase: "CANCELLING",
+                  label: "Stopping verification",
+                  step: null,
+                  total_steps: 4,
+               },
+            });
+         } catch (error) {
+            console.warn("Verification cancellation request failed:", error);
+            sendTabMessage(tabId, {
+               type: "UPDATE_VERIFICATION_PROGRESS",
+               claimId,
+               canCancel: true,
+               cancelRequested: false,
+               cancellationError:
+                  "Couldn't cancel yet. Verification is still running.",
+            });
+         }
+      })();
+
+      return true;
+   }
+
    if (request.type === "REQUEST_WEB_AUTH_SESSION") {
       (async () => {
          const session = await getAuthSession();
@@ -663,6 +764,7 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
                successType: "DISPLAY_SNIPPET_RESULT",
                timeoutMessage: "DISPLAY_SNIPPET_ERROR",
                onResolved: (claim) => cacheGuestScanIfCurrentGuest(claim, "SNIPPET"),
+               cancelToken: data.cancel_token || null,
                maxPolls: 50,
                pollEveryMs: 3000,
             });
@@ -730,6 +832,7 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
                successType: "DISPLAY_IMAGE_RESULT",
                timeoutMessage: "DISPLAY_IMAGE_ERROR",
                onResolved: (claim) => cacheGuestScanIfCurrentGuest(claim, "IMAGE"),
+               cancelToken: data.cancel_token || null,
                maxPolls: 50,
                pollEveryMs: 3000,
             });
@@ -832,6 +935,7 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
                successType: "DISPLAY_URL_RESULT",
                timeoutMessage: "DISPLAY_URL_ERROR",
                onResolved: (claim) => cacheGuestScanIfCurrentGuest(claim, "URL"),
+               cancelToken: data.cancel_token || null,
                // Allow bounded provider fallbacks to finish without declaring
                // failure while the backend still reports RUNNING.
                maxPolls: 80,
@@ -902,6 +1006,7 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
                successType: "DISPLAY_TEXT_RESULT",
                timeoutMessage: "DISPLAY_TEXT_ERROR",
                onResolved: (claim) => cacheGuestScanIfCurrentGuest(claim, "TEXT"),
+               cancelToken: data.cancel_token || null,
                // High-reasoning stages now have provider-level deadlines, but
                // the UI keeps a wider end-to-end safety window for fallback.
                maxPolls: 80,
@@ -968,6 +1073,7 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
                successType: "DISPLAY_SNIPPET_RESULT",
                timeoutMessage: "DISPLAY_SNIPPET_ERROR",
                onResolved: (claim) => cacheGuestScanIfCurrentGuest(claim, "FILE"),
+               cancelToken: data.cancel_token || null,
                maxPolls: 40,
                pollEveryMs: 3000,
             });
