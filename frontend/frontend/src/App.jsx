@@ -18,6 +18,8 @@ import NotificationPage from "./Pages/NotificationPage.jsx";
 import GovernanceNoticePage from "./Pages/GovernanceNoticePage.jsx";
 import PartnerOrganizationGuidelinesPage from "./Pages/PartnerOrganizationGuidelinesPage.jsx";
 import CommunityGuidelinesPage from "./Pages/CommunityGuidelinesPage.jsx";
+import LegalPolicyPage from "./Pages/LegalPolicyPage.jsx";
+import { LEGAL_PREVIEW_ENABLED } from "./utils/legalPolicyPreview";
 import CommunityStandingPage from "./Pages/CommunityStandingPage.jsx";
 import CommunityModerationOutcomePage from "./Pages/CommunityModerationOutcomePage.jsx";
 import SettingsPage from "./Pages/SettingsPage.jsx";
@@ -85,6 +87,8 @@ function App() {
                   <Route path="/partners/apply" element={<PartnershipApplicationPage />} />
                   <Route path="/partner-guidelines" element={<PartnerOrganizationGuidelinesPage />} />
                   <Route path="/community-guidelines" element={<CommunityGuidelinesPage />} />
+                  {LEGAL_PREVIEW_ENABLED && <Route path="/terms-of-use" element={<LegalPolicyPage key="terms" documentKey="terms" />} />}
+                  {LEGAL_PREVIEW_ENABLED && <Route path="/privacy-policy" element={<LegalPolicyPage key="privacy" documentKey="privacy" />} />}
                   <Route path="/partners/:slug" element={<PartnerProfilePage />} />
                   <Route path="/partners/:slug/fact-checks/:publicationId" element={<PublicFactCheckPage />} />
                </Route>
