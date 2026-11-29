@@ -743,21 +743,27 @@
 #truthlens-loading-card {
    display: flex;
    flex-direction: column;
-   align-items: center;
+   align-items: stretch;
    justify-content: center;
-   padding: 32px 20px;
+   padding: 30px 24px 22px;
    text-align: center;
    border: 1px solid #e5e7eb;
+}
+
+#truthlens-loading-card #truthlens-load-close-btn {
+   position: absolute;
+   top: 12px;
+   right: 12px;
 }
 
 .truthlens-spinner {
    width: 40px;
    height: 40px;
+   margin: 0 auto 16px;
    border: 3px solid #e5e7eb;
    border-top-color: #4f46e5;
    border-radius: 50%;
    animation: spin 1s linear infinite;
-   margin-bottom: 16px;
 }
 
 @keyframes spin {
@@ -767,54 +773,170 @@
 }
 
 .truthlens-loading-title {
-   font-size: 16px;
-   font-weight: 700;
+   margin: 0 0 7px;
    color: #111827;
-   margin-bottom: 24px;
-}
-
-.truthlens-loading-progress-bar {
-   width: 100%;
-   height: 4px;
-   background: #e5e7eb;
-   border-radius: 999px;
-   overflow: hidden;
-   position: relative;
-   margin-bottom: 12px;
-}
-
-.truthlens-loading-progress-fill {
-   position: absolute;
-   top: 0;
-   left: 0;
-   height: 100%;
-   background: #4f46e5;
-   width: 30%;
-   border-radius: 999px;
-   animation: progressIndeterminate 2s ease-in-out infinite;
-}
-
-@keyframes progressIndeterminate {
-   0% {
-      left: -30%;
-      width: 30%;
-   }
-   50% {
-      left: 30%;
-      width: 70%;
-   }
-   100% {
-      left: 100%;
-      width: 30%;
-   }
+   font-size: 16px;
+   font-weight: 750;
+   line-height: 1.35;
 }
 
 .truthlens-loading-subtitle {
-   font-size: 12px;
-   color: #6b7280;
+   min-height: 20px;
+   margin: 0;
+   color: #64748b;
+   font-size: 12.5px;
+   font-weight: 550;
+   line-height: 1.45;
+}
+
+.truthlens-loading-steps {
+   display: grid;
+   grid-template-columns: repeat(4, minmax(0, 1fr));
+   gap: 4px;
+   width: 100%;
+   margin: 22px 0 0;
+   padding: 0;
+   list-style: none;
+}
+
+.truthlens-loading-step {
+   position: relative;
    display: flex;
+   min-width: 0;
+   flex-direction: column;
    align-items: center;
-   gap: 6px;
+   gap: 7px;
+   color: #94a3b8;
+   font-size: 10.5px;
+   font-weight: 650;
+   line-height: 1.2;
+}
+
+.truthlens-loading-step:not(:last-child)::after {
+   position: absolute;
+   z-index: 0;
+   top: 12px;
+   left: calc(50% + 15px);
+   width: calc(100% - 26px);
+   height: 2px;
+   border-radius: 999px;
+   background: #e2e8f0;
+   content: "";
+}
+
+.truthlens-loading-step.is-complete:not(:last-child)::after {
+   background: #a5b4fc;
+}
+
+.truthlens-loading-step-marker {
+   position: relative;
+   z-index: 1;
+   display: inline-flex;
+   width: 24px;
+   height: 24px;
+   align-items: center;
+   justify-content: center;
+   border: 2px solid #cbd5e1;
+   border-radius: 50%;
+   background: #ffffff;
+   color: #64748b;
+   font-size: 10px;
+   font-weight: 800;
+   transition:
+      color 160ms ease,
+      border-color 160ms ease,
+      background-color 160ms ease;
+}
+
+.truthlens-loading-step.is-active {
+   color: #4338ca;
+}
+
+.truthlens-loading-step.is-active .truthlens-loading-step-marker {
+   border-color: #4f46e5;
+   color: #4338ca;
+   box-shadow: 0 0 0 3px #eef2ff;
+}
+
+.truthlens-loading-step.is-complete {
+   color: #475569;
+}
+
+.truthlens-loading-step.is-complete .truthlens-loading-step-marker {
+   border-color: #4f46e5;
+   background: #4f46e5;
+   color: #ffffff;
+}
+
+.truthlens-loading-cancel-btn {
+   width: fit-content;
+   min-height: 34px;
+   margin: 20px auto 0;
+   padding: 0 13px;
+   border: 1px solid #cbd5e1;
+   border-radius: 7px;
+   background: #ffffff;
+   color: #475569;
+   cursor: pointer;
+   font-size: 11.5px;
+   font-weight: 700;
+   transition:
+      color 160ms ease,
+      border-color 160ms ease,
+      background-color 160ms ease;
+}
+
+.truthlens-loading-cancel-btn:hover:not(:disabled) {
+   border-color: #ef4444;
+   background: #fef2f2;
+   color: #b91c1c;
+}
+
+.truthlens-loading-cancel-btn:focus-visible {
+   outline: 2px solid #4f46e5;
+   outline-offset: 2px;
+}
+
+.truthlens-loading-cancel-btn:disabled {
+   cursor: default;
+   opacity: 0.52;
+}
+
+.truthlens-loading-dismiss-hint,
+.truthlens-loading-cancel-error {
+   margin: 9px 0 0;
+   font-size: 10.5px;
+   line-height: 1.4;
+}
+
+.truthlens-loading-dismiss-hint {
+   color: #94a3b8;
+}
+
+.truthlens-loading-cancel-error {
+   color: #b91c1c;
+   font-weight: 650;
+}
+
+.truthlens-loading-card--cancelling .truthlens-spinner {
+   border-top-color: #64748b;
+}
+
+.truthlens-loading-card--cancelling .truthlens-loading-subtitle {
+   color: #475569;
+}
+
+@media (max-width: 420px) {
+   #truthlens-loading-card {
+      width: calc(100vw - 32px);
+      right: 16px;
+      padding-right: 18px;
+      padding-left: 18px;
+   }
+
+   .truthlens-loading-step {
+      font-size: 10px;
+   }
 }
 
 .truthlens-banner {
