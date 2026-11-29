@@ -818,7 +818,7 @@ function dismissLoadingCard() {
    setTimeout(() => loadingCard.remove(), 300);
 }
 
-export function displayLoadingCard() {
+export function displayLoadingCard(customMsg = null) {
    document.querySelectorAll("#truthlens-error-card").forEach((errorCard) => {
       errorCard.remove();
    });
@@ -829,12 +829,39 @@ export function displayLoadingCard() {
    verificationLoadingState.cancelRequested = false;
    verificationLoadingState.lastStep = 1;
 
+   const standaloneMessage =
+      typeof customMsg === "string" && customMsg.trim()
+         ? customMsg.trim()
+         : null;
+
    const card = document.createElement("div");
    card.id = "truthlens-loading-card";
    card.className = "truthlens-card";
    card.setAttribute("role", "region");
-   card.setAttribute("aria-label", "TruthLens verification progress");
-   card.innerHTML = `
+   card.setAttribute(
+      "aria-label",
+      standaloneMessage ? "TruthLens analysis progress" : "TruthLens verification progress",
+   );
+   card.innerHTML = standaloneMessage
+      ? `
+      <button
+         id="truthlens-load-close-btn"
+         class="truthlens-close-btn"
+         type="button"
+         aria-label="Dismiss analysis status"
+         title="Dismiss status. Analysis will continue."
+      >&times;</button>
+
+      <div class="truthlens-spinner" aria-hidden="true"></div>
+      <div class="truthlens-loading-title">${escapeHtml(standaloneMessage)}</div>
+      <div
+         class="truthlens-loading-subtitle"
+         role="status"
+         aria-live="polite"
+         aria-atomic="true"
+      >This may take a moment.</div>
+   `
+      : `
       <button
          id="truthlens-load-close-btn"
          class="truthlens-close-btn"
@@ -888,7 +915,8 @@ export function displayLoadingCard() {
       dismissLoadingCard();
    });
 
-   card.querySelector("#truthlens-loading-cancel-btn").addEventListener("click", () => {
+   const cancelButton = card.querySelector("#truthlens-loading-cancel-btn");
+   cancelButton?.addEventListener("click", () => {
       if (
          !verificationLoadingState.claimId ||
          !verificationLoadingState.canCancel ||
