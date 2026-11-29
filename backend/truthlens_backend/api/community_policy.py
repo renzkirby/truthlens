@@ -407,8 +407,7 @@ COMMUNITY_POLICY_VERSIONS = {
         "public_explanation": None,
     },
     "1.2": {
-        # Set the actual effective date before the release PR is merged.
-        "published_on": None,
+        "published_on": "2026-11-29",
         "summary": (
             "Clarified how reporting, human review, account actions, restrictions, "
             "and review options work, with simple examples and safety guidance."
