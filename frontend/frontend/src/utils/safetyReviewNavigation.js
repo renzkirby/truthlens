@@ -11,15 +11,16 @@ export const CASE_STATUS_LABELS = {
    ESCALATED: "Escalated",
    REOPENED: "Reopened",
    RESOLVED: "Resolved",
+   CANCELLED: "Cancelled",
 };
 
 export function safetyContentLabel(type) {
-   return CONTENT_TYPES[type] || "Content";
+   return Object.hasOwn(CONTENT_TYPES, type) ? CONTENT_TYPES[type] : "Content";
 }
 
 export function safetyCaseStatusLabel(status, removalReviewRequested = false) {
    if (status === "REOPENED" && removalReviewRequested) return "Review requested";
-   return CASE_STATUS_LABELS[status] || "Status unavailable";
+   return Object.hasOwn(CASE_STATUS_LABELS, status) ? CASE_STATUS_LABELS[status] : "Status unavailable";
 }
 
 export function safetyRoute(params) {

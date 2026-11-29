@@ -1357,7 +1357,7 @@ function SafetyReviewPanel() {
                            <div className="safety-reconsideration-card">
                               <span className="safety-reconsideration-label">
                                  {detail.reconsideration.outcome
-                                    ? formatLabel(detail.reconsideration.outcome)
+                                    ? ({ UPHELD: "Removal kept", REVERSED: "Content restored" }[detail.reconsideration.outcome] || formatLabel(detail.reconsideration.outcome))
                                     : "Awaiting decision"}
                               </span>
                               <blockquote>{detail.reconsideration.request_statement}</blockquote>
@@ -1748,7 +1748,7 @@ function SafetyReviewPanel() {
                                        <span className="safety-event-marker" aria-hidden="true" />
                                        <div>
                                           <div className="safety-event-heading">
-                                             <strong>{formatLabel(event.event_type)}</strong>
+                                             <strong>{event.event_type === "CASE_CLAIMED" ? "Case assigned" : formatLabel(event.event_type)}</strong>
                                              <time dateTime={event.created_at}>{formatDateTime(event.created_at)}</time>
                                           </div>
                                           <p>
@@ -1756,10 +1756,15 @@ function SafetyReviewPanel() {
                                           </p>
                                           {(event.from_status || event.to_status) && (
                                              <p>
-                                                Status change: {formatLabel(event.from_status, "None")} → {formatLabel(event.to_status, "None")}
+                                                Status change: {event.from_status ? safetyCaseStatusLabel(event.from_status) : "None"} → {event.to_status ? safetyCaseStatusLabel(event.to_status) : "None"}
                                              </p>
                                           )}
-                                          {event.reason_code && <p>Reason: {formatLabel(event.reason_code)}</p>}
+                                          {event.reason_code && <p>Reason: {{
+                                             RECONSIDERATION_REQUESTED: "Content removal review requested",
+                                             RECONSIDERATION_REVIEW_STARTED: "Content removal review started",
+                                             RECONSIDERATION_REVERSED: "Content restored",
+                                             RECONSIDERATION_UPHELD: "Removal kept",
+                                          }[event.reason_code] || formatLabel(event.reason_code)}</p>}
                                           {event.notes && <p>Notes: {event.notes}</p>}
                                        </div>
                                     </li>

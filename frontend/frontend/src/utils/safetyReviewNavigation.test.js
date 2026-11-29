@@ -34,4 +34,7 @@ test("content and status labels do not expose internal enum values", () => {
    assert.equal(safetyCaseStatusLabel("REOPENED", true), "Review requested");
    assert.equal(safetyCaseStatusLabel("IN_REVIEW", true), "In review");
    assert.equal(safetyCaseStatusLabel("ESCALATED"), "Escalated");
+   assert.equal(safetyCaseStatusLabel("CANCELLED"), "Cancelled");
+   assert.equal(safetyCaseStatusLabel("UNKNOWN"), "Status unavailable");
+   assert.equal(safetyContentLabel("__proto__"), "Content");
 });
