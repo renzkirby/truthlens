@@ -58,6 +58,8 @@ const VERIFY_RESULT_PRESENTATION = {
       label: "Fact",
       description: "Available evidence supports the claim.",
       icon: "check",
+      iconSize: 24,
+      iconStrokeWidth: 2.5,
       badgeIcon: "check-circle",
    },
    FAKE: {
@@ -65,6 +67,8 @@ const VERIFY_RESULT_PRESENTATION = {
       label: "Fake",
       description: "Available evidence contradicts the claim.",
       icon: "x",
+      iconSize: 24,
+      iconStrokeWidth: 2.5,
       badgeIcon: "x-circle",
    },
    MISLEADING: {
@@ -72,6 +76,8 @@ const VERIFY_RESULT_PRESENTATION = {
       label: "Misleading",
       description: "Partly accurate, but important context is missing or distorted.",
       icon: "alert-triangle",
+      iconSize: 16,
+      iconStrokeWidth: 2,
       badgeIcon: "alert-triangle",
    },
    SATIRE: {
@@ -79,6 +85,8 @@ const VERIFY_RESULT_PRESENTATION = {
       label: "Satire",
       description: "Presented as satire or parody, not factual reporting.",
       icon: "sparkles",
+      iconSize: 16,
+      iconStrokeWidth: 2,
       badgeIcon: "sparkles",
    },
    UNVERIFIED: {
@@ -86,6 +94,8 @@ const VERIFY_RESULT_PRESENTATION = {
       label: "Unverified",
       description: "Evidence is not enough to confirm or refute the claim.",
       icon: "help-circle",
+      iconSize: 16,
+      iconStrokeWidth: 2,
       badgeIcon: "help-circle",
    },
    OUT_OF_SCOPE: {
@@ -93,6 +103,8 @@ const VERIFY_RESULT_PRESENTATION = {
       label: "Out of Scope",
       description: "No sufficiently verifiable public factual claim was identified.",
       icon: "help-circle",
+      iconSize: 16,
+      iconStrokeWidth: 2,
       badgeIcon: "help-circle",
    },
 };
@@ -499,7 +511,11 @@ const ResultCard = ({ result }) => {
             aria-label={`${verdictKicker}: ${presentation.label}`}
          >
             <span className="result-verdict-icon" aria-hidden="true">
-               <Icons name={presentation.icon} size={25} />
+               <Icons
+                  name={presentation.icon}
+                  size={presentation.iconSize}
+                  strokeWidth={presentation.iconStrokeWidth}
+               />
             </span>
             <div className="result-verdict-copy">
                <span className="result-verdict-kicker">{verdictKicker}</span>
