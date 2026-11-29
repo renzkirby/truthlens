@@ -153,7 +153,12 @@ class MultiTargetCommunitySafetyTests(APITestCase):
                 ModerationCase.SafetyTargetType.EVIDENCE,
             )
         }
-        self._claim(cases[ModerationCase.SafetyTargetType.COMMENT])
+        comment_case = cases[ModerationCase.SafetyTargetType.COMMENT]
+        self._claim(comment_case)
+        comment_case.refresh_from_db()
+        # Assignment alone does not transition an open case into review.
+        self.assertEqual(comment_case.status, ModerationCase.Status.OPEN)
+        self.assertEqual(comment_case.assigned_to_id, self.moderator.pk)
         client = self._client(self.moderator)
         url = reverse("safety_case_queue")
 
@@ -167,10 +172,27 @@ class MultiTargetCommunitySafetyTests(APITestCase):
                 )
 
         combined = client.get(
-            url, {"target_type": "COMMENT", "status": "IN_REVIEW", "assigned": "me"}
+            url,
+            {
+                "target_type": "COMMENT",
+                "status": ModerationCase.Status.OPEN,
+                "assigned": "me",
+            },
         )
         self.assertEqual(combined.status_code, status.HTTP_200_OK)
         self.assertEqual(combined.data["count"], 1)
+        self.assertEqual(combined.data["results"][0]["id"], str(comment_case.pk))
+
+        wrong_status = client.get(
+            url,
+            {
+                "target_type": "COMMENT",
+                "status": ModerationCase.Status.IN_REVIEW,
+                "assigned": "me",
+            },
+        )
+        self.assertEqual(wrong_status.status_code, status.HTTP_200_OK)
+        self.assertEqual(wrong_status.data["count"], 0)
         empty = client.get(url, {"target_type": "COMMENT", "assigned": "unassigned"})
         self.assertEqual(empty.status_code, status.HTTP_200_OK)
         self.assertEqual(empty.data["count"], 0)
