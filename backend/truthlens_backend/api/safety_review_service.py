@@ -115,6 +115,9 @@ def get_safety_case_queue(*, actor, filters):
         status__in=ACTIVE_CASE_STATUSES,
     )
 
+    if filters.get("target_type"):
+        queryset = queryset.filter(safety_target_type=filters["target_type"])
+
     if filters.get("status"):
         queryset = queryset.filter(status=filters["status"])
 

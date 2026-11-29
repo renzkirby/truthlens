@@ -1927,6 +1927,11 @@ class PlatformStaffThreadSafetyFlagSerializer(serializers.Serializer):
 
 
 class SafetyCaseQueueFilterSerializer(serializers.Serializer):
+    target_type = serializers.ChoiceField(
+        choices=ModerationCase.SafetyTargetType.choices,
+        required=False,
+        allow_blank=True,
+    )
     status = serializers.ChoiceField(
         choices=[
             ModerationCase.Status.OPEN,
