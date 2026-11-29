@@ -17,7 +17,6 @@ const LOCAL_WEB_APP_ORIGINS = [
 ];
 
 const DEPLOYED_WEB_APP_ORIGINS = [
-   "https://truthlens-dev.vercel.app",
    "https://truthlens.social",
    "https://www.truthlens.social",
 ];
