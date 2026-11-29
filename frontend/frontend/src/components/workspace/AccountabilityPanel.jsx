@@ -1,3 +1,4 @@
+import { safetyResourceLabel, safetyPersonalAuthorityLabel } from "../../utils/safetyHistoryPresentation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -138,13 +139,15 @@ function authorityLabelForEvent(event) {
    }
    if (event.authority?.scope === "PLATFORM") return "Platform Staff";
    if (event.authority?.scope === "SYSTEM") return "TruthLens system";
-   if (event.domain === "SAFETY" && event.authority?.scope === "PERSONAL") return "Personal (user request)";
+   const safetyAuthority = safetyPersonalAuthorityLabel(event);
+   if (safetyAuthority) return safetyAuthority;
    if (event.authority?.scope === "ORGANIZATION") return "Partner Organization";
    return professionalEnumLabel(event.authority?.scope);
 }
 
 function professionalResourceLabel(event) {
-   if (event.resource?.type === "MODERATION_CASE") return "Safety case";
+   const safetyResource = safetyResourceLabel(event);
+   if (safetyResource) return safetyResource;
    return {
       VERIFICATION_ASSIGNMENT: "Investigation assignment",
       EVIDENCE_SUBMISSION: "Evidence submission",
@@ -444,7 +447,7 @@ function AccountabilityEvent({ event }) {
                            {event.reason_code ? (
                               <div>
                                  <dt>Reason</dt>
-                                 <dd>{displayKey(event.reason_code)}</dd>
+                                 <dd>{event.domain === "SAFETY" && event.reason_code === "REVIEW_SUBMITTED" ? "Review requested" : displayKey(event.reason_code)}</dd>
                               </div>
                            ) : null}
                            {event.notes ? (
@@ -804,7 +807,7 @@ function AccountabilityPanel({ scope, organizationId, organizationName }) {
                      value={draftFilters.domain}
                      onChange={(event) => updateDraftFilter("domain", event.target.value)}
                   >
-                     <option value="">All activity areas</option>
+                     <option value="">{scope === "platform" ? "All activity areas" : "All visible domains"}</option>
                      {page.filter_options.domains.map((option) => (
                         <option key={option.value} value={option.value}>
                            {option.label}
@@ -828,7 +831,7 @@ function AccountabilityPanel({ scope, organizationId, organizationName }) {
                      value={draftFilters.resource_type}
                      onChange={(event) => updateDraftFilter("resource_type", event.target.value)}
                   >
-                     <option value="">All record types</option>
+                     <option value="">{scope === "platform" ? "All record types" : "All visible resources"}</option>
                      {page.filter_options.resources.map((option) => (
                         <option key={option.value} value={option.value}>
                            {option.label}
