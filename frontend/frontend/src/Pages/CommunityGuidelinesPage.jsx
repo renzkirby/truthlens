@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 import { resolveApiEndpoint } from "../utils/api";
-import { normalizePolicyHash, policyLoadErrorKind, ruleAnchorId } from "../utils/communityGovernanceNavigation";
+import { activePolicySection, normalizePolicyHash, policyLoadErrorKind, ruleAnchorId } from "../utils/communityGovernanceNavigation";
 import "./CommunityGuidelinesPage.css";
 
 function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
    const [policy, setPolicy] = useState(null);
    const [error, setError] = useState(null);
    const [attempt, setAttempt] = useState(0);
+   const [activeSection, setActiveSection] = useState("");
 
    useEffect(() => {
       let active = true;
@@ -62,6 +63,27 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
       return () => window.cancelAnimationFrame(frame);
    }, [locationHash, policy, error]);
 
+   useEffect(() => {
+      if (!policy) return undefined;
+      let frame = 0;
+      const update = () => {
+         frame = 0;
+         const sections = Array.from(document.querySelectorAll(".community-guidelines-content > section[id]"));
+         setActiveSection(activePolicySection(sections.map((section) => ({
+            id: section.id, top: section.getBoundingClientRect().top,
+         }))));
+      };
+      const schedule = () => { if (!frame) frame = window.requestAnimationFrame(update); };
+      schedule();
+      window.addEventListener("scroll", schedule, { passive: true });
+      window.addEventListener("resize", schedule);
+      return () => {
+         window.removeEventListener("scroll", schedule);
+         window.removeEventListener("resize", schedule);
+         window.cancelAnimationFrame(frame);
+      };
+   }, [policy, locationHash]);
+
    if (error) {
       return (
          <div className="community-guidelines-page">
@@ -106,7 +128,7 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
             <span>TruthLens Community</span>
             <h1>{policy.title}</h1>
             <p>
-               These rules explain safe Community participation and how Platform Safety reviews Community conduct.
+               {explanation ? "Learn what is allowed in the TruthLens Community and how Platform Safety, the team that reviews reports, makes decisions." : "These rules explain safe Community participation and how Platform Safety reviews Community conduct."}
             </p>
             <small>
                Version {policy.version}
@@ -118,20 +140,22 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
             <aside className="community-guidelines-toc" aria-label="On this page">
                <strong>On this page</strong>
                <nav>
-                  <Link to={`${versionQuery}#how-reporting-works`}>How reporting works</Link>
-                  <Link to={`${versionQuery}#verification-boundary`}>{explanation ? "Safety report or Verify?" : "Safety and fact-checking"}</Link>
-                  {explanation && <Link to={`${versionQuery}#how-safety-works`}>How Safety decisions work</Link>}
-                  <Link to={`${versionQuery}#community-rules`}>Community safety rules</Link>
-                  {enforcement && <Link to={`${versionQuery}#account-enforcement`}>Account actions</Link>}
-                  {restrictionCapabilities && <Link to={`${versionQuery}#restriction-access`}>During a restriction</Link>}
-                  {enforcement && <Link to={`${versionQuery}#reviews`}>{explanation ? "Reviews and corrections" : "Review and continued access"}</Link>}
-                  {explanation && <Link to={`${versionQuery}#scope-limitations`}>Scope and limitations</Link>}
-                  {policy.rules.map((rule) => (
-                     <Link key={rule.code} to={`${versionQuery}#${ruleAnchorId(rule.code)}`}>
-                        {rule.title}
+                  {[
+                     ["how-reporting-works", "How reporting works"],
+                     ["verification-boundary", explanation ? "When to report or use Verify" : "Safety and fact-checking"],
+                     ...(explanation ? [["how-safety-works", "How Safety decisions work"]] : []),
+                     ["community-rules", "Community safety rules"],
+                     ...policy.rules.map((rule) => [ruleAnchorId(rule.code), rule.title]),
+                     ...(enforcement ? [["account-enforcement", explanation ? "Warnings and restrictions" : "Account actions"]] : []),
+                     ...(restrictionCapabilities ? [["restriction-access", "During a restriction"]] : []),
+                     ...(enforcement ? [["reviews", explanation ? "Requesting a review" : "Review and continued access"]] : []),
+                     ...(explanation ? [["scope-limitations", "Other important information"]] : []),
+                     ["version-history", "Version history"],
+                  ].map(([id, label]) => (
+                     <Link key={id} to={`${versionQuery}#${id}`} aria-current={activeSection === id ? "location" : undefined}>
+                        {label}
                      </Link>
                   ))}
-                  <Link to={`${versionQuery}#version-history`}>Version history</Link>
                </nav>
             </aside>
 
@@ -146,7 +170,7 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
                </section>
 
                <section id="verification-boundary" className="community-guidelines-callout" tabIndex="-1">
-                  <h2>{explanation ? "Safety report or Verify?" : "Safety and fact-checking are different"}</h2>
+                  <h2>{explanation ? "When to report or use Verify" : "Safety and fact-checking are different"}</h2>
                   <p>{policy.verification_boundary}</p>
                   {explanation && <div className="community-guidelines-choice-grid">
                      <div>
@@ -199,7 +223,7 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
                      ) : null}
                      {rule.boundary ? (
                         <div className="community-guidelines-boundary">
-                           <strong>Important boundary</strong>
+                           <strong>What is not automatically a violation</strong>
                            <p>{rule.boundary}</p>
                         </div>
                      ) : null}
@@ -208,7 +232,7 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
 
                {enforcement ? (
                   <section id="account-enforcement" className="community-guidelines-enforcement" tabIndex="-1">
-                     <h2>{explanation ? "Community account actions" : "Community account enforcement"}</h2>
+                     <h2>{explanation ? "Warnings and restrictions" : "Community account enforcement"}</h2>
                      <p>{enforcement.overview}</p>
 
                      <div className="community-guidelines-action-list">
@@ -255,21 +279,21 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
 
                {explanation ? (
                   <section id="reviews" tabIndex="-1">
-                     <h2>Reviews and corrections</h2>
+                     <h2>Requesting a review</h2>
                      <div className="community-guidelines-review-grid">
                         <div>
-                           <h3>Content decision review</h3>
+                           <h3>Review a content removal</h3>
                            <p>{explanation.content_reconsideration}</p>
                         </div>
                         <div>
-                           <h3>Account-action review</h3>
+                           <h3>Review a warning or restriction</h3>
                            <p>{explanation.account_action_review}</p>
                            <p>{enforcement.review_right}</p>
                         </div>
                      </div>
                      <p>
-                        If Platform Safety reverses the content decision, any account action that depended on that decision
-                        is also corrected.
+                        If Platform Safety overturns a content removal, any warning or restriction based on that removal
+                        no longer applies.
                      </p>
                   </section>
                ) : enforcement ? (
@@ -284,7 +308,7 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
 
                {explanation && enforcement ? (
                   <section id="scope-limitations" tabIndex="-1">
-                     <h2>Scope and limitations</h2>
+                     <h2>Other important information</h2>
                      <p>{enforcement.reporting_while_restricted}</p>
                      <p>{enforcement.ban_evasion}</p>
                      <p>{enforcement.profile_reporting_limitation}</p>
