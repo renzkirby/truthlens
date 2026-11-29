@@ -89,6 +89,21 @@ class VerificationRunLifecycleTests(TestCase):
             VerificationRun.ProgressStage.REVIEWING_EVIDENCE,
         )
 
+    def test_progress_does_not_advance_after_cancellation_requested(self):
+        run = start_verification_run(create_verification_run(self.claim))
+        run = request_verification_cancellation(run)
+
+        unchanged = update_verification_progress(
+            run,
+            VerificationRun.ProgressStage.FINALIZING_RESULT,
+        )
+
+        self.assertEqual(
+            unchanged.progress_stage,
+            VerificationRun.ProgressStage.QUEUED,
+        )
+        self.assertIsNotNone(unchanged.cancel_requested_at)
+
     def test_pending_cancellation_request_cancels_immediately(self):
         run = create_verification_run(self.claim)
 
