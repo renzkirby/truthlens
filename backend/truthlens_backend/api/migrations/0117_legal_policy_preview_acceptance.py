@@ -13,7 +13,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="LegalPolicyPreviewAcceptance",
             fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                ("id", models.BigAutoField(primary_key=True, serialize=False)),
                 ("document", models.CharField(max_length=16)),
                 ("version", models.CharField(max_length=20)),
                 ("digest", models.CharField(max_length=64)),

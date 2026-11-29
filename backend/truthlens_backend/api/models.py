@@ -7286,9 +7286,11 @@ class InvestigationClassificationAssessment(models.Model):
     def __str__(self):
         return f"Automatic classification assessment for {self.claim_id}"
 
+
 class LegalPolicyPreviewAcceptance(models.Model):
     """Test-only legal document acknowledgments; never evidence of live acceptance."""
 
+    id = models.BigAutoField(primary_key=True)
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
         related_name="legal_policy_preview_acceptances",

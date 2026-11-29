@@ -241,6 +241,7 @@ function ManagementConsoleShell() {
                      firstLinkRef={firstMobileLinkRef}
                      items={navigationItems}
                   />
+                  {LEGAL_PREVIEW_ENABLED && <div className="legal-management-links"><LegalPolicyLinks /></div>}
                </aside>
             </div>
          ) : null}

@@ -1,6 +1,6 @@
 # Legal policy foundations — release plan
 
-Status: internal drafts only. Baseline c239e2c6. Contact supplied by project team: truthlens.dev@gmail.com. Mailbox ownership/monitoring and responsible operator are not independently verified.
+Status: internal drafts and isolated local legal UX preview. Baseline c239e2c6. The preview implementation is described in LEGAL_POLICY_PREVIEW.md; the release sequence below still applies to actual public adoption. Contact supplied by project team: truthlens.dev@gmail.com. Mailbox ownership/monitoring and responsible operator are not independently verified.
 
 ## Approved presentation
 

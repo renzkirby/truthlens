@@ -62,6 +62,19 @@ class LegalPolicyPreviewTests(APITestCase):
         self.assertEqual(LegalPolicyPreviewAcceptance.objects.filter(user=user, source="registration").count(), 2)
         send_email.assert_called_once()
 
+    @patch("api.views.send_email_verification")
+    @patch("api.views.record_preview_acceptance", side_effect=RuntimeError("simulated recording failure"))
+    def test_registration_rolls_back_when_agreement_recording_fails(self, record, send_email):
+        with self.assertRaises(RuntimeError):
+            self.client.post("/api/auth/register/", {
+                "username": "preview-rollback", "email": "preview-rollback@example.test",
+                "password": "StrongPassword123!", "legal_preview_agreement": self.payload,
+            }, format="json")
+        self.assertFalse(get_user_model().objects.filter(username="preview-rollback").exists())
+        self.assertFalse(LegalPolicyPreviewAcceptance.objects.exists())
+        send_email.assert_not_called()
+        record.assert_called_once()
+
     @override_settings(LEGAL_POLICY_PREVIEW_ENABLED=False)
     @patch("api.views.send_email_verification")
     def test_disabled_preview_does_not_change_registration(self, send_email):
@@ -81,4 +94,3 @@ class LegalPolicyPreviewTests(APITestCase):
     @override_settings(DEBUG=False)
     def test_non_debug_cannot_enable_preview(self):
         self.assertEqual(self.client.get("/api/legal/policies/").status_code, 404)
-

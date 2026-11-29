@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import useLegalPreviewDocuments from "../hooks/useLegalPreviewDocuments";
 import { documentPath, matchesDocumentQuery } from "../utils/legalPolicyPreview";
@@ -5,9 +6,14 @@ import "../components/legal/LegalPolicy.css";
 
 export default function LegalPolicyPage({ documentKey }) {
    const { documents, loading, error, retry } = useLegalPreviewDocuments();
-   const { search } = useLocation();
+   const { search, hash } = useLocation();
    const policy = documents?.[documentKey];
    const title = documentKey === "terms" ? "Terms of Use" : "Privacy Policy";
+   useEffect(() => {
+      if (!policy || !matchesDocumentQuery(policy, search) || !policy.sections.some((section) => "#" + section.id === hash)) return;
+      const frame = window.requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }));
+      return () => window.cancelAnimationFrame(frame);
+   }, [policy, search, hash]);
    if (loading || error || !policy || !matchesDocumentQuery(policy, search)) {
       return (
          <main className="legal-gate-state">
