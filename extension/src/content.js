@@ -261,7 +261,7 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
       request.type === "DISPLAY_TEXT_CACHED_RESULT"
    ) {
       import("./modules/ui.jsx").then(
-         ({ displayResultCard, removeLoadingCard, successCard, updateLoadingCard }) => {
+         async ({ displayResultCard, removeLoadingCard, successCard, updateLoadingCard }) => {
             updateLoadingCard({
                progress: {
                   phase: "COMPLETE",
@@ -274,13 +274,11 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
                cancelRequested: false,
             });
 
-            setTimeout(() => {
-               removeLoadingCard();
-               setTimeout(() => {
-                  successCard("Previous TruthLens result found!");
-                  displayResultCard(request.data);
-               }, 320);
-            }, 500);
+            await new Promise((resolve) => setTimeout(resolve, 650));
+            await removeLoadingCard({ waitForRemoval: true });
+
+            successCard("Previous TruthLens result found!");
+            displayResultCard(request.data);
          },
       );
       sendResponse({ success: true });
