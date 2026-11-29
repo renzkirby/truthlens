@@ -203,7 +203,20 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
    if (request.type === "DISPLAY_URL_LOADING") {
       import("./modules/ui.jsx").then(({ displayLoadingCard }) => {
          state.isAnalyzing = true;
-         displayLoadingCard(request.customMsg);
+         displayLoadingCard();
+      });
+      sendResponse({ success: true });
+   }
+
+   if (request.type === "UPDATE_VERIFICATION_PROGRESS") {
+      import("./modules/ui.jsx").then(({ updateLoadingCard }) => {
+         updateLoadingCard({
+            claimId: request.claimId,
+            progress: request.progress,
+            canCancel: request.canCancel,
+            cancelRequested: request.cancelRequested,
+            cancellationError: request.cancellationError,
+         });
       });
       sendResponse({ success: true });
    }
