@@ -2066,7 +2066,6 @@ def execute_core_text_pipeline(
 
     # API-created runs let the extension cancel even before Celery starts.
     # Direct task/test invocation still falls back to creating a run here.
-    run_claim = Claim.objects.filter(id=claim_id).first()
     run = _load_or_start_verification_run(
         claim_id,
         triggered_by_id=triggered_by_id,
@@ -3370,7 +3369,6 @@ def url_fact_check_process(
 
     # API-created runs let the extension cancel before extraction starts.
     # Direct task/test invocation still falls back to creating a run here.
-    run_claim = Claim.objects.filter(id=claim_id).first()
     run = _load_or_start_verification_run(
         claim_id,
         triggered_by_id=triggered_by_id,
