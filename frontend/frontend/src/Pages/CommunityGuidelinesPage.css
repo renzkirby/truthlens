@@ -71,6 +71,11 @@
    text-decoration: none;
 }
 
+.community-guidelines-toc a[aria-current="location"] {
+   color: var(--brand-primary);
+   font-weight: 650;
+}
+
 .community-guidelines-toc a:hover {
    color: var(--brand-primary);
 }
