@@ -1196,12 +1196,16 @@ def schedule_enforcement_notification(enforcement, *, event, review=None):
                 "safety_decision"
             ).get(pk=enforcement_id)
 
+            subject = (
+                "warning" if current.action == CommunityAccountEnforcement.Action.WARNING
+                else "restriction"
+            )
             if event == "ISSUED":
                 if current.action == CommunityAccountEnforcement.Action.WARNING:
                     title = "You received a Community warning"
                     message = (
-                        "Your Community access is unchanged. Open Community Standing "
-                        "to review the reason and policy."
+                        "This warning does not limit your Community access. Open this "
+                        "notification to read the reason and Community rule."
                     )
                 elif (
                     current.action
@@ -1210,38 +1214,38 @@ def schedule_enforcement_notification(enforcement, *, event, review=None):
                     title = "Your Community access is temporarily restricted"
                     message = (
                         "You can still read Community content, report unsafe content, "
-                        "and use TruthLens verification. Open Community Standing for details."
+                        "and use Verify. Open this notification for details."
                     )
                 else:
-                    title = "Your Community access is indefinitely restricted"
+                    title = "Your Community participation is restricted"
                     message = (
-                        "Your contribution access has no automatic end date. Open "
-                        "Community Standing to review the reason and your review options."
+                        "Your Community restriction has no automatic end date. Open this "
+                        "notification to see the reason and available review options."
                     )
                 dedupe = f"community-enforcement:{current.pk}:issued"
             elif event == "REVIEW_RESOLVED":
-                title = "Your Community account-action review was resolved"
+                title = f"Your {subject} review is complete"
                 outcome = review.outcome if review is not None else ""
                 message = (
-                    "Your review is complete. Platform Safety reversed the account action. "
-                    "Open Community Standing to review the outcome."
+                    f"Your review is complete. Platform Safety withdrew this {subject}. "
+                    "Open this notification to read the decision."
                     if outcome == CommunityAccountEnforcementReview.Outcome.REVERSED
-                    else "Your review is complete. Platform Safety upheld the account action. "
-                    "Open Community Standing to review the outcome."
+                    else f"Your review is complete. Platform Safety decided to keep this {subject}. "
+                    "Open this notification to read the decision."
                 )
                 dedupe = f"community-enforcement:{current.pk}:review-resolved"
             elif event == "BASIS_REVERSED":
-                title = "Your Community account action was reversed"
+                title = f"Your Community {subject} was withdrawn"
                 message = (
-                    "The underlying content-removal decision was reversed, so the "
-                    "dependent account action no longer applies."
+                    "The original content removal was overturned, so the "
+                    f"{subject} based on it no longer applies."
                 )
                 dedupe = f"community-enforcement:{current.pk}:basis-reversed"
             else:
                 title = "Your Community restriction was lifted"
                 message = (
                     "Platform Safety ended this Community restriction early. Open "
-                    "Community Standing to review the update."
+                    "this notification to read the update."
                 )
                 dedupe = f"community-enforcement:{current.pk}:lifted"
 
