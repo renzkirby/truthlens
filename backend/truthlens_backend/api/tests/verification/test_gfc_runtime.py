@@ -591,14 +591,15 @@ class GoogleFactCheckRuntimeBridgeTests(SimpleTestCase):
             "api.tasks._assess_and_persist_reasoning_evidence"
         ))
 
+        stack.enter_context(patch("api.tasks._verification_checkpoint", return_value=True))
+        stack.enter_context(patch("api.tasks._finalize_requested_cancellation", return_value=False))
+
         with (
             patch("api.tasks.create_verification_run"),
             patch("api.tasks.start_verification_run") as start_run,
             patch("api.tasks.complete_verification_run"),
             patch("api.tasks.abstain_verification_run"),
             patch("api.tasks.fail_verification_run"),
-            patch("api.tasks._verification_checkpoint", return_value=True),
-            patch("api.tasks._finalize_requested_cancellation", return_value=False),
             patch(
                 "api.tasks.requests.post",
                 return_value=extraction_response,
@@ -794,14 +795,15 @@ class GoogleFactCheckRuntimeBridgeTests(SimpleTestCase):
             "api.tasks._assess_and_persist_reasoning_evidence"
         ))
 
+        stack.enter_context(patch("api.tasks._verification_checkpoint", return_value=True))
+        stack.enter_context(patch("api.tasks._finalize_requested_cancellation", return_value=False))
+
         with (
             patch("api.tasks.create_verification_run"),
             patch("api.tasks.start_verification_run") as start_run,
             patch("api.tasks.complete_verification_run"),
             patch("api.tasks.abstain_verification_run"),
             patch("api.tasks.fail_verification_run"),
-            patch("api.tasks._verification_checkpoint", return_value=True),
-            patch("api.tasks._finalize_requested_cancellation", return_value=False),
             patch(
                 "api.tasks.requests.post",
                 return_value=extraction_response,
