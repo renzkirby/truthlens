@@ -159,20 +159,31 @@ def replace_post_image(*, organization_id, post_id, actor, expected_revision, up
         raise ValidationError({"image_credit": "Enter a credit of up to 255 characters."})
     if rights_confirmed is not True:
         raise ValidationError({"image_rights_confirmed": "Confirm permission to use this image."})
+    # Reject unauthorized or stale requests before image decoding or storage I/O.
+    # Durable blocks also reject accidental use inside application-owned outer
+    # transactions. Django TestCase's special wrapper remains supported.
+    with transaction.atomic(durable=True):
+        post, _ = _lock_image_target(
+            organization_id=organization_id, post_id=post_id, actor=actor,
+            expected_revision=expected_revision,
+        )
+        prefix = f"organizations/{post.organization_id}/posts/{post.pk}/"
+
     content = normalize_post_image(uploaded_file)
     key = None
     backend = storage
     try:
-        # A durable transaction makes the database commit boundary explicit for
-        # cleanup. Do not call this inside an application-owned outer atomic block.
+        # Stage a uniquely named private object without holding database locks.
+        backend = backend or PrivatePostImageStorage()
+        key = f"{prefix}{uuid.uuid4()}.png"
+        backend.upload(key, content)
+        # Recheck membership, visibility, Safety state and revision at commit.
+        # If anything changed during upload, the staged object is cleaned up.
         with transaction.atomic(durable=True):
             post, actor = _lock_image_target(
                 organization_id=organization_id, post_id=post_id, actor=actor,
                 expected_revision=expected_revision,
             )
-            backend = backend or PrivatePostImageStorage()
-            key = f"organizations/{post.organization_id}/posts/{post.pk}/{uuid.uuid4()}.png"
-            backend.upload(key, content)
             old = post.image_object_key
             post.image_object_key = key
             post.image_alt = alt.strip()
@@ -232,14 +243,25 @@ def read_public_post_image(*, organization_id, post_id, storage=None):
 
 
 @transaction.atomic
-def read_draft_post_image(*, organization_id, post_id, actor, storage=None):
+def _authorized_draft_image_key(*, organization_id, post_id, actor):
     organization, _, _ = _lock_scope(organization_id=organization_id, actor=actor, contribution=False)
     post = OrganizationPost.objects.select_for_update().filter(
         organization=organization, pk=post_id, published_at__isnull=True,
     ).first()
     if not post or not post.image_object_key or not _valid_key(post, post.image_object_key):
         raise OrganizationPostConflict("Image is unavailable.")
-    return (storage or PrivatePostImageStorage()).download(post.image_object_key)
+    return post.image_object_key
+
+
+def read_draft_post_image(*, organization_id, post_id, actor, storage=None):
+    scope = {"organization_id": organization_id, "post_id": post_id, "actor": actor}
+    key = _authorized_draft_image_key(**scope)
+    data = (storage or PrivatePostImageStorage()).download(key)
+    # No network I/O under the service's database locks. Recheck authorization
+    # and object identity before returning private bytes.
+    if _authorized_draft_image_key(**scope) != key:
+        raise OrganizationPostConflict("Image is unavailable.")
+    return data
 
 
 def read_safety_post_image(*, case_id, actor, storage=None):

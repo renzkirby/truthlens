@@ -8,7 +8,7 @@ from PIL import Image
 
 from api.models import Organization, OrganizationMembership, OrganizationPost
 from api.organization_post_service import (
-    create_draft, publish_draft, edit_publication, withdraw_publication,
+    create_draft, publish_draft, edit_publication, withdraw_publication, discard_draft,
     OrganizationPostConflict, OrganizationPostAuthorizationError,
     public_organization_posts,
 )
@@ -161,3 +161,52 @@ class OrganizationPostManagementTests(TestCase):
                                             verification_status="VERIFIED", partner_status="ACTIVE", public_profile_enabled=True)
         with self.assertRaises(OrganizationPostAuthorizationError):
             read_draft_post_image(organization_id=other.pk, post_id=draft.pk, actor=self.creator, storage=self.storage)
+
+
+    @patch("api.organization_post_media_service.normalize_post_image")
+    def test_unauthorized_image_upload_rejected_before_decode(self, normalize):
+        draft = self.draft()
+        with self.assertRaises(OrganizationPostAuthorizationError):
+            self.attach(draft, self.outsider)
+        normalize.assert_not_called()
+        self.assertFalse(self.storage.data)
+
+    def test_upload_revision_race_preserves_old_object(self):
+        original = self.attach(self.draft())
+        old_key = original.image_object_key
+        upload = self.storage.upload
+
+        def concurrent_edit(key, content):
+            upload(key, content)
+            OrganizationPost.objects.filter(pk=original.pk).update(revision=original.revision + 1)
+
+        with patch.object(self.storage, "upload", side_effect=concurrent_edit):
+            with self.assertRaises(OrganizationPostConflict):
+                self.attach(original)
+        original.refresh_from_db()
+        self.assertEqual(original.image_object_key, old_key)
+        self.assertEqual(set(self.storage.data), {old_key})
+        self.assertEqual(len(self.storage.deleted), 1)
+
+    def test_draft_image_rechecks_membership_after_download(self):
+        draft = self.attach(self.draft())
+        download = self.storage.download
+
+        def membership_revoked(key):
+            data = download(key)
+            OrganizationMembership.objects.filter(organization=self.org, user=self.admin).update(status="LEFT")
+            return data
+
+        with patch.object(self.storage, "download", side_effect=membership_revoked):
+            with self.assertRaises(OrganizationPostAuthorizationError):
+                read_draft_post_image(organization_id=self.org.pk, post_id=draft.pk, actor=self.admin, storage=self.storage)
+
+    def test_discard_does_not_clean_up_an_out_of_scope_image_key(self):
+        draft = self.attach(self.draft())
+        other = self.attach(self.draft())
+        OrganizationPost.objects.filter(pk=draft.pk).update(image_object_key=other.image_object_key)
+        with patch("api.organization_post_media_service.schedule_image_cleanup") as cleanup:
+            discard_draft(**self.kwargs(draft, self.creator))
+        cleanup.assert_not_called()
+        self.assertIn(other.image_object_key, self.storage.data)
+        self.assertFalse(OrganizationPost.objects.filter(pk=draft.pk).exists())

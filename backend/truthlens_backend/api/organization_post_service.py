@@ -192,11 +192,12 @@ def discard_draft(*, organization_id, post_id, actor, expected_revision):
     post = _locked_draft(organization, post_id, expected_revision)
     if post.created_by_id != actor.pk and PartnerCapability.MANAGE_ORGANIZATION_POSTS not in capabilities:
         raise OrganizationPostAuthorizationError("Only the creator or an organization administrator can delete this draft.")
+    from .organization_post_media_service import _valid_key, schedule_image_cleanup
     image_key = post.image_object_key
+    owns_image = bool(image_key and _valid_key(post, image_key))
     record_partner_post_action(post=post, actor=actor, action="DRAFT_DISCARDED")
     post.delete()
-    if image_key:
-        from .organization_post_media_service import schedule_image_cleanup
+    if owns_image:
         schedule_image_cleanup(image_key)
 
 
