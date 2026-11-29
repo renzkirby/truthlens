@@ -786,7 +786,7 @@ export function updateLoadingCard({
    verificationLoadingState.canCancel = Boolean(canCancel);
    verificationLoadingState.cancelRequested = Boolean(cancelRequested);
 
-   const statusNode = card.querySelector(".truthlens-loading-subtitle");
+   const statusNode = card.querySelector(".truthlens-loading-status");
    if (statusNode && typeof progress?.label === "string" && progress.label.trim()) {
       statusNode.textContent = progress.label.trim();
    }
@@ -871,9 +871,8 @@ export function displayLoadingCard(customMsg = null) {
       >&times;</button>
 
       <div class="truthlens-spinner" aria-hidden="true"></div>
-      <div class="truthlens-loading-title">Checking this claim…</div>
       <div
-         class="truthlens-loading-subtitle"
+         class="truthlens-loading-title truthlens-loading-status"
          role="status"
          aria-live="polite"
          aria-atomic="true"
@@ -882,7 +881,7 @@ export function displayLoadingCard(customMsg = null) {
       <ol class="truthlens-loading-steps" aria-label="Verification progress">
          <li class="truthlens-loading-step is-active" data-step="1" aria-current="step">
             <span class="truthlens-loading-step-marker" aria-hidden="true">1</span>
-            <span>Understand</span>
+            <span>Analyze</span>
          </li>
          <li class="truthlens-loading-step" data-step="2">
             <span class="truthlens-loading-step-marker" aria-hidden="true">2</span>
@@ -904,7 +903,6 @@ export function displayLoadingCard(customMsg = null) {
          type="button"
          disabled
       >Cancel verification</button>
-      <p class="truthlens-loading-dismiss-hint">Closing this card won’t stop verification.</p>
       <p class="truthlens-loading-cancel-error" role="alert" hidden></p>
    `;
    document.body.appendChild(card);
