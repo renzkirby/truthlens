@@ -211,7 +211,11 @@ def manage_posts(request, organization_id):
             qs = qs.filter(withdrawn_at__isnull=True, safety_removed_at__isnull=False).order_by("-published_at", "-id")
         else:
             qs = qs.filter(published_at__isnull=False, withdrawn_at__isnull=True, safety_removed_at__isnull=True).order_by("-published_at", "-id")
-        return _page(request, qs, lambda post: project_post(post, management=True, actor=actor, capabilities=capabilities))
+        response = _page(request, qs, lambda post: project_post(post, management=True, actor=actor, capabilities=capabilities))
+        response.data["organization"] = {"id": str(organization.pk), "name": organization.name, "slug": organization.slug}
+        response.data["can_create"] = community_contribution_restriction_payload(actor) is None
+        response.data["public_profile_available"] = is_public_partner_eligible(organization)
+        return response
 
 
 @api_view(["GET", "PATCH", "DELETE"])

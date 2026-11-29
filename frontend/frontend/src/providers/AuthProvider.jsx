@@ -400,6 +400,7 @@ export function AuthProvider({ children }) {
             method: options.method || "GET",
             headers,
             data: options.body,
+            ...(options.responseType === "blob" ? { responseType: "blob" } : {}),
             _authGeneration: authGenerationRef.current,
          });
 

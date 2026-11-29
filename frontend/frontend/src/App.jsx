@@ -33,6 +33,7 @@ import PlatformStaffInvitationPage from "./Pages/PlatformStaffInvitationPage.jsx
 import PartnersPage from "./Pages/PartnersPage.jsx";
 import PartnerProfilePage from "./Pages/PartnerProfilePage.jsx";
 import PartnerPostPage from "./Pages/PartnerPostPage.jsx";
+import PartnerPublishingPage from "./Pages/PartnerPublishingPage.jsx";
 import PublicFactCheckPage from "./Pages/PublicFactCheckPage.jsx";
 import AppShell from "./components/app/AppShell.jsx";
 import PublicShell from "./components/public/PublicShell.jsx";
@@ -159,6 +160,7 @@ function App() {
                      <Route path="/community" element={<CommunityFeed />} />
                      <Route path="/community/partners/:slug" element={<PartnerProfilePage />} />
                      <Route path="/community/partner-posts/:postId" element={<PartnerPostPage />} />
+                     <Route path="/community/organizations/:organizationId/posts" element={<PartnerPublishingPage />} />
                      <Route
                         path="/community/partners/:slug/fact-checks/:publicationId"
                         element={<CommunityFactCheckPage />}

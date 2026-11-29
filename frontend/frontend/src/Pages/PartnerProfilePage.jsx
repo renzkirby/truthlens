@@ -14,6 +14,7 @@ import Icons from "../components/Icons.jsx";
 import "./UserProfile.css";
 import "./PartnerProfilePage.css";
 import PartnerPostsPanel from "../components/partners/PartnerPostsPanel";
+import { canManagePartnerPublications, partnerPublishingPath } from "../utils/partnerPublishing";
 
 const PUBLICATION_PAGE_SIZE = 6;
 const PARTNER_PROFILE_TABS = ["published", "posts", "about"];
@@ -659,7 +660,13 @@ function PartnerProfileContent({ slug, isCommunity }) {
             </div>
 
             <div id="partner-profile-panel-posts" className="user-profile__tab-panel" role="tabpanel" aria-labelledby="partner-profile-tab-posts" hidden={activeTab !== "posts"} tabIndex={activeTab === "posts" ? 0 : -1}>
-               {activeTab === "posts" && <PartnerPostsPanel slug={slug} isCommunity={isCommunity} />}
+               {activeTab === "posts" && <>
+                  {canManagePartnerPublications(user, partner.id) && <div className="partner-post-actions partner-publishing-entry">
+                     {canContribute && <Link to={`${partnerPublishingPath(partner.id)}?create=1`} className="tl-button tl-button--primary tl-button--standard">Create post</Link>}
+                     <Link to={partnerPublishingPath(partner.id)}>Manage posts and drafts</Link>
+                  </div>}
+                  <PartnerPostsPanel slug={slug} isCommunity={isCommunity} />
+               </>}
             </div>
             <div
                id="partner-profile-panel-about"

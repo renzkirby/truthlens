@@ -22,3 +22,38 @@ test("mixed responses preserve order and typed identities", () => {
    assert.equal(result[1].title,"Test");
    assert.equal(categoryLabel("MEDIA_LITERACY"),"Media literacy");
 });
+
+
+import { canManagePartnerPublications, publicationEditorFields, publicationContentPayload, publicationImageIssue } from "./partnerPublishing.js";
+
+test("only eligible organization membership shows publishing entry", () => {
+   const user = { workspace: { memberships: ["ADMIN", "LEAD_VERIFIER", "VERIFICATION_REVIEWER", "RESEARCHER"].map(role => ({
+      role, organization: { id: role, verification_status: "VERIFIED", partner_status: "ACTIVE" },
+   })) } };
+   for (const membership of user.workspace.memberships) assert.equal(canManagePartnerPublications(user, membership.role), true);
+   assert.equal(canManagePartnerPublications(user, "outsider"), false);
+   assert.equal(canManagePartnerPublications({...user, community_identity:{can_participate:false}}, "ADMIN"), false);
+   user.workspace.memberships[0].organization.partner_status = "SUSPENDED";
+   assert.equal(canManagePartnerPublications(user, "ADMIN"), false);
+});
+
+test("article-only fields never leak into post or original article payloads", () => {
+   const fields = publicationEditorFields({ content_type:"ARTICLE", article_origin:"REPUBLISHED", title:" Example ", original_source_url:"https://example.org", original_published_at:"2026-01-01", republication_mode:"FULL" });
+   assert.equal(publicationContentPayload(fields).title,"Example");
+   assert.equal(publicationContentPayload(fields).original_source_url,"https://example.org");
+   const original = publicationContentPayload({...fields, article_origin:"ORIGINAL"});
+   assert.equal(original.original_source_url,"");
+   assert.equal(original.original_published_at,null);
+   const post = publicationContentPayload({...fields, content_type:"POST"});
+   assert.equal(post.title,"");
+   assert.equal(post.article_origin,"");
+});
+
+test("image selection requires valid size, format, description and rights", () => {
+   const file = {size: 200, type:"image/png"};
+   assert.equal(publicationImageIssue(file, "Poster", "", true),"");
+   assert.ok(publicationImageIssue(file, "", "", true));
+   assert.ok(publicationImageIssue(file, "Poster", "", false));
+   assert.ok(publicationImageIssue({...file,size:6*1024*1024}, "Poster", "", true));
+   assert.ok(publicationImageIssue({...file,type:"image/svg+xml"}, "Poster", "", true));
+});

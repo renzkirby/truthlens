@@ -1,0 +1,10 @@
+# Checkpoint 4B.2 — Composer and shared organization drafts
+
+Checkpoint 4B.1 and the removal of feature activation flags passed 39 backend tests, 13 frontend tests and a normal production build.
+
+- The Posts tab offers Create post and Manage posts and drafts to eligible organization members; the existing Workspace organization context provides a link even when public presence is disabled. No new verification workspace capability or editorial workflow.
+- Management has Published, Drafts and retained Removed/Withdrawn views, bounded pagination, scoped read/edit/delete actions and server-provided organization/can_create/public-profile state for empty lists.
+- The shared composer supports post/article format before first save, rich text, optional category, article title/byline/origin/source fields, republication confirmation, one optional image, local image preview, private authenticated blob preview, alt text/credit/rights, explicit draft save, direct publication, and editing. A saved content type is immutable.
+- Uses existing authenticated HTTP client; optional blob response handling, no storage keys/public object URLs. Draft and published management permissions remain server authoritative. No activation flags or new dependencies/migrations.
+- Save and publish are explicit server operations; text and image writes are separate. On partial failure the existing saved revision is retained for retry; no publication occurs until the image action completes. Published edits may partially succeed; the UI reports this. Browser refresh/close, explicit composer back and ordinary link navigation prompt on unsaved changes; BrowserRouter history navigation and programmatic navigation are not fully blocked. Review this limitation in final usability hardening.
+- Tests authored, not executed here. Existing frontend build and backend tests must run locally. Manual UI checks, PostgreSQL migration and storage provisioning/ACL checks, Safety/policy frontend and final security/performance review remain. Do not deploy the unfinished branch.

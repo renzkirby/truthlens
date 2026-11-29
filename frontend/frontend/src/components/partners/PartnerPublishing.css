@@ -41,3 +41,26 @@
 .partner-publishing-feed--posts .partner-claim-filter { display:none; }
 
 .partner-post-actions button { display:inline-flex; align-items:center; gap:6px; }
+
+.partner-publishing-entry { margin-bottom:16px; }
+.partner-management-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-top:20px; }
+.partner-management-heading h1,.partner-composer h1 { margin:0 0 6px; font-size:clamp(1.45rem,3vw,1.9rem); }
+.partner-management-row { border:1px solid var(--tl-color-border-default); padding:16px; border-radius:12px; display:grid; gap:8px; min-width:0; }
+.partner-management-row h2 { margin:0; font-size:1.1rem; overflow-wrap:anywhere; }
+.partner-management-row p { margin:0; }
+.partner-composer { display:grid; gap:16px; }
+.partner-composer > .tl-button { justify-self:start; }
+.partner-composer header p { margin:6px 0; }
+.partner-composer-fields { border:0; margin:0; padding:0; min-width:0; display:grid; gap:16px; }
+.partner-composer-fields label,.partner-composer-subsection { display:grid; gap:6px; }
+.partner-composer-fields label { font-weight:500; }
+.partner-composer-fields input:not([type=checkbox]), .partner-composer-fields select { width:100%; min-width:0; box-sizing:border-box; font:inherit; color:var(--tl-color-text-main); background:var(--tl-color-surface,transparent); border:1px solid var(--tl-color-border-default); border-radius:8px; padding:10px; }
+.partner-composer-fields input:focus-visible,.partner-composer-fields select:focus-visible { outline:2px solid var(--tl-focus-color); outline-offset:2px; }
+.partner-composer-fields .partner-check { display:flex; align-items:flex-start; gap:8px; font-weight:400; }
+.partner-check input { flex:none; margin-top:4px; }
+.partner-composer-subsection { border:1px solid var(--tl-color-border-default); border-radius:10px; padding:14px; gap:12px; }
+.partner-field-label { margin:0 0 6px; font-weight:600; }
+.partner-composer-footer { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:10px; border-top:1px solid var(--tl-color-border-default); padding-top:16px; }
+.partner-composer-footer > span { margin-right:auto; }
+.partner-composer-error { border:1px solid var(--tl-color-danger,#b44444); border-radius:8px; padding:10px; }
+@media(max-width:520px) { .partner-composer-footer > span { width:100%; } .partner-composer-footer .tl-button { flex:1; } }

@@ -1,0 +1,131 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useAuth } from "../hooks/useAuth";
+import { useCommunityAccess } from "../hooks/useCommunityAccess";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import { useNotification } from "../hooks/useNotification";
+import { buildApiUrl } from "../utils/api";
+import { userFacingErrorMessage } from "../utils/userFacingError";
+import { publicationLabel } from "../utils/partnerPublishing";
+import { getWorkspaceMembership } from "../utils/workspace";
+import Button from "../components/ui/Button";
+import PartnerPublicationComposer from "../components/partners/PartnerPublicationComposer";
+import "../components/partners/PartnerPublishing.css";
+
+const PAGE_SIZE = 10;
+const STATES = [["published","Published"],["drafts","Drafts"],["removed","Removed"],["withdrawn","Withdrawn"]];
+
+export default function PartnerPublishingPage() {
+   const { organizationId } = useParams();
+   const { user } = useAuth();
+   return <PublishingContent key={`${organizationId}:${user?.id || "guest"}`} organizationId={organizationId} />;
+}
+
+function PublishingContent({ organizationId }) {
+   const { user, authFetch } = useAuth();
+   const { canContribute } = useCommunityAccess();
+   const { addToast } = useNotification();
+   const [query, setQuery] = useSearchParams();
+   const endpoint = buildApiUrl(`organizations/${organizationId}/posts/`);
+   const [state,setState] = useState("published");
+   const [offset,setOffset] = useState(0);
+   const [version,setVersion] = useState(0);
+   const [result,setResult] = useState(null);
+   const [error,setError] = useState("");
+   const [loading,setLoading] = useState(true);
+   const [editor,setEditor] = useState(null);
+   const [opening,setOpening] = useState(null);
+   const [busy,setBusy] = useState(false);
+   const openingRef = useRef(false);
+   const actionRef = useRef(false);
+   const mounted = useRef(false);
+   const createRequested = query.get("create") === "1";
+   useDocumentTitle("Organization posts | TruthLens");
+
+   useEffect(() => {
+      mounted.current = true;
+      return () => { mounted.current = false; };
+   }, []);
+   useEffect(() => {
+      let live = true;
+      setLoading(true); setError("");
+      authFetch(endpoint + `?state=${state}&limit=${PAGE_SIZE}&offset=${offset}`)
+         .then(data => { if (live) setResult(data); })
+         .catch(err => { if (live) { setResult(null); setError(userFacingErrorMessage(err,{fallback:"We couldn't load your organization's posts."})); } })
+         .finally(() => { if (live) setLoading(false); });
+      return () => { live = false; };
+   },[authFetch,endpoint,state,offset,version]);
+   useEffect(() => {
+      if (!createRequested || loading || !result) return;
+      if (result.can_create && canContribute) setEditor({ post:null, generation:0 });
+      const next = new URLSearchParams(query); next.delete("create");
+      setQuery(next,{replace:true});
+   },[createRequested,loading,result,canContribute,query,setQuery]);
+
+   const organization = result?.organization || getWorkspaceMembership(user,organizationId)?.organization;
+   const refresh = (nextState = state) => { setState(nextState); setOffset(0); setVersion(v=>v+1); };
+
+   async function openPost(row) {
+      if (openingRef.current || actionRef.current) return;
+      openingRef.current = true; setOpening(row.id);
+      try {
+         const post = await authFetch(endpoint + `${row.id}/`);
+         if (mounted.current) setEditor({post,generation:0});
+      } catch (err) { addToast({type:"error",message:userFacingErrorMessage(err)}); }
+      finally { openingRef.current = false; if (mounted.current) setOpening(null); }
+   }
+
+   async function remove(row) {
+      if (actionRef.current || openingRef.current) return;
+      const draft = row.state === "DRAFT";
+      if (!window.confirm(draft ? "Discard this draft permanently?" : "Withdraw this publication? It will no longer be visible to Community readers.")) return;
+      actionRef.current = true; setBusy(true);
+      try {
+         await authFetch(endpoint + `${row.id}/`,{method:"DELETE",body:{expected_revision:row.revision}});
+         addToast({type:"success",message:draft?"Draft discarded.":"Publication withdrawn."});
+         refresh();
+      } catch (err) { addToast({type:"error",message:userFacingErrorMessage(err)}); }
+      finally { actionRef.current = false; if (mounted.current) setBusy(false); }
+   }
+
+   if (editor) return <PartnerPublicationComposer key={`${editor.post?.id || "new"}:${editor.generation}`} organization={organization} initialPost={editor.post}
+      endpoint={endpoint} canCreate={!!result?.can_create && canContribute} publicAvailable={!!result?.public_profile_available}
+      onClose={() => { setEditor(null); refresh(); }}
+      onSaved={nextState => {setEditor(null);refresh(nextState);}}
+      onReload={post => setEditor(previous=>({post,generation:previous.generation+1}))} />;
+
+   return <section className="partner-publication-page partner-management-page" aria-labelledby="partner-management-heading">
+      <Link to={organization?.slug && result?.public_profile_available ? `/community/partners/${organization.slug}` : "/workspace"}>← {result?.public_profile_available ? "Organization profile" : "Verification Workspace"}</Link>
+      <header className="partner-management-heading">
+         <div><h1 id="partner-management-heading">Organization posts</h1><p className="partner-post-meta">{organization?.name || "Partner organization"}</p></div>
+         {result?.can_create && canContribute && <Button onClick={()=>setEditor({post:null,generation:0})} disabled={loading || busy || !!opening}>Create post</Button>}
+      </header>
+      {result && !result.public_profile_available && <p role="note" className="partner-source-note">Your public profile is unavailable. You can prepare private drafts, but publishing requires an eligible public profile.</p>}
+      {result && !canContribute && <p role="note">Your Community contribution access is restricted. You can still view and remove eligible content.</p>}
+      <div className="partner-publishing-filters" aria-label="Publication status">
+         {STATES.map(([value,label])=><button key={value} type="button" aria-pressed={state===value} disabled={busy || !!opening} onClick={()=>{setState(value);setOffset(0);}}>{label}</button>)}
+      </div>
+      {loading && <p role="status">Loading {state}…</p>}
+      {error && <div role="alert"><p>{error}</p><Button variant="secondary" onClick={()=>setVersion(v=>v+1)}>Try again</Button></div>}
+      {!loading && !error && result && <>
+         {state === "drafts" && <p className="partner-post-meta">Drafts are private to eligible members of your organization. Members can continue each other's drafts.</p>}
+         {result.results.length === 0 && <p>{state === "drafts" ? "No drafts yet." : "No publications in this view."}</p>}
+         <div className="partner-post-list">
+            {result.results.map(row=><article key={row.id} className="partner-management-row">
+               <p className="partner-post-category">{publicationLabel(row)} · {row.state === "DRAFT" ? "Draft" : row.state === "REMOVED" ? "Removed by Platform Safety" : row.state === "WITHDRAWN" ? "Withdrawn" : "Published"}</p>
+               <h2>{row.title || row.preview?.trim().slice(0,80) || (row.content_type==="ARTICLE"?"Untitled article":"Untitled post")}</h2>
+               <p className="partner-post-meta">{row.state === "DRAFT" ? `Last saved by @${row.updated_by || "unavailable"}` : `Published by @${row.published_by || "unavailable"}`} · {new Date(row.updated_at).toLocaleString()}</p>
+               <div className="partner-post-actions">
+                  <Button variant="secondary" loading={opening===row.id} disabled={busy || !!opening} onClick={()=>openPost(row)}>{row.can_edit && canContribute ? row.state==="DRAFT"?"Continue editing":"Edit" : "View details"}</Button>
+                  {row.state==="PUBLISHED" && result.public_profile_available && <Link to={`/community/partner-posts/${row.id}`}>View publication</Link>}
+                  {row.can_remove && <Button variant="ghost" disabled={busy || !!opening} onClick={()=>remove(row)}>{row.state==="DRAFT"?"Discard":"Withdraw"}</Button>}
+               </div>
+            </article>)}
+         </div>
+         <nav className="partner-post-actions" aria-label="Publication pages">
+            {offset>0 && <Button variant="secondary" onClick={()=>setOffset(Math.max(0,offset-PAGE_SIZE))}>Previous</Button>}
+            {result.next_offset!=null && <Button variant="secondary" onClick={()=>setOffset(result.next_offset)}>Next</Button>}
+         </nav>
+      </>}
+   </section>;
+}
