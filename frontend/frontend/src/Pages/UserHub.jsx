@@ -1,3 +1,4 @@
+import { communityAccessLabel } from "../utils/communityGovernanceNavigation";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
@@ -1228,29 +1229,23 @@ export default function UserHub() {
    const username = userInfo?.username || "User";
    const avatarUrl = userInfo?.avatar_url;
    const avatarInitial = username.charAt(0).toUpperCase();
-   const standingAccess = communityStanding?.access || {
-      status: "FULL_ACCESS",
-      can_contribute: true,
-      restriction_ends_at: null,
-   };
+   const standingAccess = communityStanding?.access || {};
    const standingHistory = Array.isArray(communityStanding?.history)
       ? communityStanding.history
       : [];
    const historyCount = communityStanding?.history_count ?? standingHistory.length;
    const unseenEnforcement = communityStanding?.latest_unseen_action ?? standingHistory.find((item) => item?.seen === false) ?? null;
 
-   const standingLabel = standingAccess.label || ({
-      FULL_ACCESS: "Full access",
-      TEMPORARILY_RESTRICTED: "Temporarily restricted",
-      INDEFINITELY_RESTRICTED: "Indefinitely restricted",
-   }[standingAccess.status] || "Full access");
+   const confirmedStandingLabel = communityAccessLabel(standingAccess);
+   const standingLabel = confirmedStandingLabel || "Community access unavailable";
 
    const standingDescription =
+       !confirmedStandingLabel ? "We couldn’t confirm your Community access. Open Community Standing to try again." :
       standingAccess.status === "TEMPORARILY_RESTRICTED"
-         ? `You can read Community content and report unsafe content, but you cannot create or edit Community contributions until ${new Date(standingAccess.restriction_ends_at).toLocaleString(undefined, { timeZoneName: "short" })}.`
+         ? `You can read Community content, use Verify, and report unsafe content, but you cannot create or edit Community content until ${new Date(standingAccess.restriction_ends_at).toLocaleString(undefined, { timeZoneName: "short" })}.`
          : standingAccess.status === "INDEFINITELY_RESTRICTED"
-           ? "Your Community contribution access has no automatic end date. Verification, reading, reporting, and separately authorized Partner Workspace access remain available."
-           : "You currently have full Community participation access.";
+           ? "Your Community restriction has no automatic end date. You can still use Verify, read discussions, report content, and use any Partner Workspace access you already have."
+           : "You can participate in the Community normally.";
 
    const handleAcknowledgeEnforcement = async (enforcement) => {
       if (!enforcement?.id) return;
@@ -1817,7 +1812,7 @@ export default function UserHub() {
                      <div className="hub-standing-alert-copy">
                         <strong>
                            {unseenEnforcement.state === "REVOKED" || unseenEnforcement.state === "EXPIRED"
-                              ? "Your Community action was updated"
+                              ? "Your Community status was updated"
                               : unseenEnforcement.action === "WARNING"
                                 ? "You received a Community warning"
                                 : "Your Community access changed"}
@@ -1826,8 +1821,8 @@ export default function UserHub() {
                            {unseenEnforcement.state === "REVOKED" || unseenEnforcement.state === "EXPIRED"
                               ? "Review the updated status and reason for this action."
                               : unseenEnforcement.action === "WARNING"
-                                ? "This warning does not change your access. Review the reason and policy in Community Standing."
-                                : "Platform Safety issued a Community contribution restriction. Review the reason and available review options in Community Standing."}
+                                ? "This warning does not change your access. View the reason and Community rule."
+                                : "Platform Safety has restricted your Community participation. View the reason and available review options."}
                         </p>
                      </div>
                      <div className="hub-standing-alert-actions">
@@ -1852,12 +1847,12 @@ export default function UserHub() {
                         <p className="hub-section-description">{standingDescription}</p>
                      </div>
                      <Link className="hub-standing-guidelines-link" to="/community-standing">
-                        View Standing
+                        View Community Standing
                         <Icons name="arrow-right" size={14} />
                      </Link>
                   </div>
 
-                  <div className="hub-standing-empty">
+                  {confirmedStandingLabel && Array.isArray(communityStanding?.history) && <div className="hub-standing-empty">
                      <Icons
                         name={standingAccess.status === "FULL_ACCESS" ? "shield-check" : "shield"}
                         size={20}
@@ -1874,7 +1869,7 @@ export default function UserHub() {
                               : "Open Community Standing to see reasons, dates, review status, and related decisions."}
                         </p>
                      </div>
-                  </div>
+                  </div>}
                </section>
 
                {/* Impact Overview */}
