@@ -2066,6 +2066,7 @@ def execute_core_text_pipeline(
 
     # API-created runs let the extension cancel even before Celery starts.
     # Direct task/test invocation still falls back to creating a run here.
+    run_claim = Claim.objects.filter(id=claim_id).first()
     run = _load_or_start_verification_run(
         claim_id,
         triggered_by_id=triggered_by_id,
@@ -2122,9 +2123,15 @@ def execute_core_text_pipeline(
         # raw OCR text before any LLM ClaimGate rewriting. This preserves the
         # B.1A authority rule: AI may assist verification, but it must not be
         # required to restate a claim before deterministic identity can match.
-        if is_image_claim and _resolve_exact_published_claim(run_claim, raw_text):
-            published_resolution = True
-            return
+        if is_image_claim:
+            if not _verification_checkpoint(
+                run,
+                VerificationRun.ProgressStage.CHECKING_FACT_CHECKS,
+            ):
+                return
+            if _resolve_exact_published_claim(run_claim, raw_text):
+                published_resolution = True
+                return
 
         # Automated cache reuse is intentionally deferred until the current
         # input has passed ClaimGate. Exact published IMAGE authority above is
