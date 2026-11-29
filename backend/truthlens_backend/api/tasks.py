@@ -2026,7 +2026,13 @@ def _verification_checkpoint(run, progress_stage=None):
         return False
 
     if progress_stage is not None:
-        update_verification_progress(current, progress_stage)
+        current = update_verification_progress(current, progress_stage)
+        if current.cancel_requested_at is not None:
+            try:
+                cancel_verification_run(current)
+            except InvalidVerificationRunTransition:
+                pass
+            return False
 
     return True
 
