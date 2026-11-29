@@ -179,6 +179,14 @@ class CommunitySafetyReconsiderationApiTests(APITestCase):
         )
         self.assertFalse(response.data["can_request_reconsideration"])
 
+        queue = self._client_for(self.moderator).get(reverse("safety_case_queue"))
+        self.assertEqual(queue.status_code, status.HTTP_200_OK)
+        row = next(
+            item for item in queue.data["results"]
+            if str(item["id"]) == str(self.case.pk)
+        )
+        self.assertTrue(row["removal_review_requested"])
+
     def test_only_author_can_request_and_request_is_single_use(self):
         decision = self._remove()
 

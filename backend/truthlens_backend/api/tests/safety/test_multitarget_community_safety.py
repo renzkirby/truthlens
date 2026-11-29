@@ -134,6 +134,78 @@ class MultiTargetCommunitySafetyTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         return CommunitySafetyDecision.objects.get(moderation_case=case)
 
+    def test_queue_filters_by_content_type_and_existing_assignment(self):
+        for target_type in (
+            CommunityReport.TargetType.THREAD,
+            CommunityReport.TargetType.COMMENT,
+            CommunityReport.TargetType.EVIDENCE,
+        ):
+            response = self._report(
+                reporter=self.reporter_one, target_type=target_type
+            )
+            self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        cases = {
+            target_type: self._case(target_type)
+            for target_type in (
+                ModerationCase.SafetyTargetType.THREAD,
+                ModerationCase.SafetyTargetType.COMMENT,
+                ModerationCase.SafetyTargetType.EVIDENCE,
+            )
+        }
+        comment_case = cases[ModerationCase.SafetyTargetType.COMMENT]
+        self._claim(comment_case)
+        comment_case.refresh_from_db()
+        # Assignment alone does not transition an open case into review.
+        self.assertEqual(comment_case.status, ModerationCase.Status.OPEN)
+        self.assertEqual(comment_case.assigned_to_id, self.moderator.pk)
+        client = self._client(self.moderator)
+        url = reverse("safety_case_queue")
+
+        for target_type, case in cases.items():
+            with self.subTest(target_type=target_type):
+                response = client.get(url, {"target_type": target_type})
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertEqual(response.data["count"], 1)
+                self.assertEqual(
+                    str(response.data["results"][0]["id"]), str(case.pk)
+                )
+
+        combined = client.get(
+            url,
+            {
+                "target_type": "COMMENT",
+                "status": ModerationCase.Status.OPEN,
+                "assigned": "me",
+            },
+        )
+        self.assertEqual(combined.status_code, status.HTTP_200_OK)
+        self.assertEqual(combined.data["count"], 1)
+        self.assertEqual(combined.data["results"][0]["id"], str(comment_case.pk))
+
+        wrong_status = client.get(
+            url,
+            {
+                "target_type": "COMMENT",
+                "status": ModerationCase.Status.IN_REVIEW,
+                "assigned": "me",
+            },
+        )
+        self.assertEqual(wrong_status.status_code, status.HTTP_200_OK)
+        self.assertEqual(wrong_status.data["count"], 0)
+        empty = client.get(url, {"target_type": "COMMENT", "assigned": "unassigned"})
+        self.assertEqual(empty.status_code, status.HTTP_200_OK)
+        self.assertEqual(empty.data["count"], 0)
+        self.assertEqual(client.get(url).data["count"], 3)
+        self.assertEqual(
+            client.get(url, {"target_type": "PROFILE"}).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            self._client(self.unrelated).get(url, {"target_type": "COMMENT"}).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
     def test_safety_decision_target_must_match_its_case(self):
         response = self._report(
             reporter=self.reporter_one,

@@ -1,4 +1,4 @@
-import { safetyResourceLabel, safetyPersonalAuthorityLabel } from "../../utils/safetyHistoryPresentation";
+import { safetyResourceLabel, safetyPersonalAuthorityLabel, safetyActionCategory } from "../../utils/safetyHistoryPresentation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -99,6 +99,8 @@ const CAPABILITY_LABELS = {
 };
 
 const SAFETY_ACCOUNT_EVENT_LABELS = {
+   SAFETY_CASE_CLAIMED: "Case assigned",
+   SAFETY_CASE_RELEASED: "Case unassigned",
    COMMUNITY_ENFORCEMENT_REVIEW_SUBMITTED: "Account review requested",
    COMMUNITY_RESTRICTION_ISSUED: "Community restriction issued",
    COMMUNITY_WARNING_ISSUED: "Community warning issued",
@@ -107,7 +109,7 @@ const SAFETY_ACCOUNT_EVENT_LABELS = {
 const EVENT_SUMMARIES = {
    COMMUNITY_ENFORCEMENT_REVIEW_SUBMITTED: (actor) => `${actor} requested a review of their warning or restriction.`,
    SAFETY_CASE_CLAIMED: (actor) => `${actor} took responsibility for reviewing this Safety case.`,
-   SAFETY_CASE_RELEASED: (actor) => `${actor} released this Safety case back to the review queue.`,
+   SAFETY_CASE_RELEASED: (actor) => `${actor} returned this case to the review list.`,
    SAFETY_CASE_ESCALATED: (actor) => `${actor} escalated this Safety case for further review.`,
    VERIFICATION_ASSIGNMENT_CLAIMED: (actor) => `${actor} took responsibility for this investigation.`,
    VERIFICATION_ASSIGNMENT_RELEASED: (actor) => `${actor} released this investigation back to the organization queue.`,
@@ -377,7 +379,7 @@ function AccountabilityEvent({ event }) {
             <header className="accountability-event-header">
                <div className="accountability-event-title">
                   <div className="accountability-badges">
-                     <span>{event.domain_label || displayKey(event.domain)}</span>
+                     <span>{safetyActionCategory(event) || event.domain_label || displayKey(event.domain)}</span>
                   </div>
                   <h3>{(event.domain === "SAFETY" && SAFETY_ACCOUNT_EVENT_LABELS[event.action_type]) || event.action_label || displayKey(event.action_type)}</h3>
                   {eventSummary ? <p className="accountability-event-summary">{eventSummary}</p> : null}
