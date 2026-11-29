@@ -1,0 +1,33 @@
+import { Link } from "react-router-dom";
+import { MessageCircle, ArrowUpRight } from "lucide-react";
+import PartnerLogo from "./PartnerLogo";
+import { buildApiUrl } from "../../utils/api";
+import timeAgo from "../../utils/timeAgo";
+import { categoryLabel, publicationLabel } from "../../utils/partnerPublishing";
+import "./PartnerPublishing.css";
+
+export default function PartnerPostCard({ post, isCommunity = false }) {
+   const path = `/partner-posts/${post.id}`;
+   const organization = post.organization;
+   const category = categoryLabel(post.category);
+   return (
+      <article className="feed-card partner-post-card" aria-label={`${publicationLabel(post)} by ${organization.name}`}>
+         <header className="partner-post-identity">
+            <PartnerLogo logoUrl={organization.logo_url} organizationName={organization.name} />
+            <div>
+               <Link to={`${isCommunity ? "/community" : ""}/partners/${organization.slug}`} className="partner-post-name">{organization.name}</Link>
+               <div className="partner-post-meta">{publicationLabel(post)} · <time dateTime={post.published_at}>{timeAgo(post.published_at)}</time>{post.edited_at ? " · Edited" : ""}</div>
+            </div>
+         </header>
+         {category && <p className="partner-post-category">{category}</p>}
+         {post.title && <h2 className="partner-post-title"><Link to={path}>{post.title}</Link></h2>}
+         {post.has_image && <Link to={path} className="partner-post-image-link"><img className="partner-post-image" src={buildApiUrl(`partner-posts/${post.id}/image/`)} alt={post.image_alt || ""} loading="lazy" /></Link>}
+         {post.preview && <p className="partner-post-preview">{post.preview}{post.preview.length === 600 ? "…" : ""}</p>}
+         {post.article_origin === "REPUBLISHED" && <p className="partner-post-meta">{post.republication_mode === "EXCERPT" ? "Excerpt from an earlier publication" : "Republished article"}</p>}
+         <footer className="partner-post-actions">
+            <Link to={path}><MessageCircle size={16} aria-hidden="true" /> {post.comment_count || 0} comments</Link>
+            <Link to={path}>{post.content_type === "ARTICLE" ? "Read article" : "View post"} <ArrowUpRight size={16} aria-hidden="true" /></Link>
+         </footer>
+      </article>
+   );
+}

@@ -13,9 +13,11 @@ import PartnerLogo from "../components/partners/PartnerLogo";
 import Icons from "../components/Icons.jsx";
 import "./UserProfile.css";
 import "./PartnerProfilePage.css";
+import PartnerPostsPanel from "../components/partners/PartnerPostsPanel";
+import { PARTNER_PUBLISHING_ENABLED } from "../utils/partnerPublishing";
 
 const PUBLICATION_PAGE_SIZE = 6;
-const PARTNER_PROFILE_TABS = ["published", "about"];
+const PARTNER_PROFILE_TABS = PARTNER_PUBLISHING_ENABLED ? ["published", "posts", "about"] : ["published", "about"];
 
 const VERDICT_META = {
    FACT: { label: "Fact", className: "fact" },
@@ -519,7 +521,7 @@ function PartnerProfileContent({ slug, isCommunity }) {
    const currentTabDescription =
       activeTab === "published"
          ? `Institutionally published fact-checks from ${partner.name}.`
-         : `Public information about ${partner.name}.`;
+         : activeTab === "posts" ? `Posts and articles from ${partner.name}.` : `Public information about ${partner.name}.`;
 
    return (
       <section className="user-profile__profile-card partner-profile" aria-labelledby="partner-profile-heading">
@@ -630,7 +632,7 @@ function PartnerProfileContent({ slug, isCommunity }) {
                         tabIndex={activeTab === tab ? 0 : -1}
                         onClick={() => selectTab(tab)}
                      >
-                        {tab === "published" ? "Fact-Checks" : "About"}
+                        {tab === "published" ? "Fact-Checks" : tab === "posts" ? "Posts" : "About"}
                      </button>
                   ))}
                </div>
@@ -657,6 +659,9 @@ function PartnerProfileContent({ slug, isCommunity }) {
                />
             </div>
 
+            {PARTNER_PUBLISHING_ENABLED && <div id="partner-profile-panel-posts" className="user-profile__tab-panel" role="tabpanel" aria-labelledby="partner-profile-tab-posts" hidden={activeTab !== "posts"} tabIndex={activeTab === "posts" ? 0 : -1}>
+               {activeTab === "posts" && <PartnerPostsPanel slug={slug} isCommunity={isCommunity} />}
+            </div>}
             <div
                id="partner-profile-panel-about"
                className="user-profile__tab-panel"

@@ -23,6 +23,8 @@ import {
 } from "./communityFeedFilters.js";
 
 import "./CommunityFeed.css";
+import PartnerPostCard from "../components/partners/PartnerPostCard";
+import { PARTNER_PUBLISHING_ENABLED, buildMixedFeedQuery, normalizeMixedFeed, feedItemKey } from "../utils/partnerPublishing";
 
 const ASSESSMENT_SOURCES = { ALL: "ALL", HUMAN: "human", AI: "ai" };
 const CATEGORIES = { ALL: "ALL", TEXT: "TEXT", IMAGE: "IMAGE", VIDEO: "VIDEO", FILE: "FILE", URL: "URL" };
@@ -244,6 +246,8 @@ function CommunityFeed() {
    const threadsEndpoint = resolveApiEndpoint("THREADS");
 
    const [threads, setThreads] = useState([]);
+   const [feedKind, setFeedKind] = useState("all");
+   const feedEndpoint = PARTNER_PUBLISHING_ENABLED ? buildApiUrl("community-feed/") : threadsEndpoint;
    const [loading, setLoading] = useState(false);
    const [hasMore, setHasMore] = useState(true);
    const [loadError, setLoadError] = useState(null);
@@ -635,24 +639,25 @@ function CommunityFeed() {
             requestedPagesRef.current.add(pageKey);
             setLoading(true);
             setLoadError(null);
-            let url = pageUrl || threadsEndpoint;
+            let url = pageUrl || feedEndpoint;
             if (!pageUrl) {
-               const query = buildCommunityFeedQuery({
+               const filters = {
                   searchTerm: activeSearchTerm,
                   sortOrder,
                   topic: activeTopic,
                   assessmentSource: activeAssessmentSource,
                   claimType: activeContentType,
-               });
-               url = `${threadsEndpoint}?${query}`;
+               };
+               const query = PARTNER_PUBLISHING_ENABLED ? buildMixedFeedQuery(filters, feedKind) : buildCommunityFeedQuery(filters);
+               url = `${feedEndpoint}?${query}`;
             }
 
             const response = await authFetch(url, { method: "GET" });
             if (generation !== requestGenerationRef.current) return;
-            const newThreads = response.results || response || [];
+            const newThreads = PARTNER_PUBLISHING_ENABLED ? normalizeMixedFeed(response) : response.results || response || [];
             setThreads((currentThreads) => {
-               const existingIds = new Set(currentThreads.map((thread) => thread.id));
-               const uniqueIncoming = newThreads.filter((thread) => thread?.id && !existingIds.has(thread.id));
+               const existingIds = new Set(currentThreads.map(feedItemKey));
+               const uniqueIncoming = newThreads.filter((thread) => thread?.id && !existingIds.has(feedItemKey(thread)));
                return [...currentThreads, ...uniqueIncoming];
             });
             setCurrentCursor(response?.next || null);
@@ -672,7 +677,7 @@ function CommunityFeed() {
             if (generation === requestGenerationRef.current) setLoading(false);
          }
       },
-      [authFetch, addToast, threadsEndpoint, activeSearchTerm, sortOrder, activeTopic, activeAssessmentSource, activeContentType],
+      [authFetch, addToast, feedEndpoint, feedKind, activeSearchTerm, sortOrder, activeTopic, activeAssessmentSource, activeContentType],
    );
 
    useEffect(() => {
@@ -754,7 +759,7 @@ function CommunityFeed() {
       (activeContentType === CATEGORIES.ALL ? 0 : 1);
 
    return (
-      <div className="feed-layout">
+      <div className={`feed-layout ${PARTNER_PUBLISHING_ENABLED && feedKind === "partner_posts" ? "partner-publishing-feed--posts" : ""}`}>
          <main ref={mainRef} className="feed-container" aria-busy={loading} tabIndex="-1">
             <h1 className="feed-visually-hidden">Community</h1>
 
@@ -771,6 +776,10 @@ function CommunityFeed() {
                </div>
             )}
 
+            {PARTNER_PUBLISHING_ENABLED && <div className="partner-publishing-filters" aria-label="Community content">
+               {[["all", "All"], ["discussions", "Discussions"], ["partner_posts", "Partner Posts"]].map(([value, label]) => <button key={value} type="button" aria-pressed={feedKind === value} onClick={() => { setFeedKind(value); if (value !== "discussions") { setActiveTopic(TOPIC_ALL); setActiveAssessmentSource(ASSESSMENT_SOURCES.ALL); setActiveContentType(CATEGORIES.ALL); } }}>{label}</button>)}
+            </div>}
+            {PARTNER_PUBLISHING_ENABLED && feedKind === "all" && hasActiveFilters && <p className="partner-post-meta">Claim filters show discussions only.</p>}
             <section className="feed-controls" aria-label="Community feed controls">
                <div className="feed-toolbar">
                   <div className="feed-toolbar-control feed-toolbar-topic">
@@ -906,6 +915,7 @@ function CommunityFeed() {
                                  type="button"
                                  role="menuitemradio"
                                  aria-checked={sortOrder === option.value}
+                                    data-partner-sort="true"
                                  className="feed-popup-item"
                                  onClick={() => selectSortOrder(option.value)}
                               >
@@ -1044,6 +1054,7 @@ function CommunityFeed() {
                                     type="button"
                                     role="menuitemradio"
                                     aria-checked={sortOrder === option.value}
+                                    data-partner-sort="true"
                                     className="feed-popup-item"
                                     onClick={() => setSortOrder(option.value)}
                                  >
@@ -1112,7 +1123,7 @@ function CommunityFeed() {
 
             {activeSearchTerm && <p className="feed-search-summary">Results for “{activeSearchTerm}”</p>}
             <div className="feed-results-status" role="status" aria-live="polite" aria-atomic="true">
-               {loading && threads.length === 0 ? "Loading community discussions." : ""}
+               {loading && threads.length === 0 ? "Loading Community feed." : ""}
             </div>
             {threads.length === 0 && loading && <FeedSkeleton />}
             {loadError && (
@@ -1133,7 +1144,7 @@ function CommunityFeed() {
                <section className="feed-empty" aria-labelledby="feed-empty-title">
                   <Icons name="message-square" size={24} aria-hidden="true" />
                   <h2 id="feed-empty-title">
-                     {activeSearchTerm
+                     {PARTNER_PUBLISHING_ENABLED && feedKind !== "discussions" ? "No matching publications yet." : activeSearchTerm
                         ? `No discussions found for “${activeSearchTerm}”.`
                         : activeTopic !== TOPIC_ALL ||
                             activeAssessmentSource !== ASSESSMENT_SOURCES.ALL ||
@@ -1141,13 +1152,14 @@ function CommunityFeed() {
                           ? "No discussions match these filters."
                           : "No community discussions yet."}
                   </h2>
-                  <p>Try another filter or return later as new claim discussions are added.</p>
+                  <p>Try another filter or return later as new content is added.</p>
                </section>
             )}
 
             {threads.length > 0 && (
-               <div className="feed-posts" aria-label="Community discussions">
+               <div className="feed-posts" aria-label="Community feed">
                   {threads.map((thread) => {
+                     if (thread.item_type === "ORGANIZATION_POST") return <PartnerPostCard key={feedItemKey(thread)} post={thread} isCommunity />;
                      const claimText = thread.claim?.context_text?.trim() || "";
                      const captionText = thread.caption?.trim() || "";
                      const isEditing = editingThreadId === thread.id;

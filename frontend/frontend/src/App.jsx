@@ -32,6 +32,8 @@ import OrganizationInvitationPage from "./Pages/OrganizationInvitationPage.jsx";
 import PlatformStaffInvitationPage from "./Pages/PlatformStaffInvitationPage.jsx";
 import PartnersPage from "./Pages/PartnersPage.jsx";
 import PartnerProfilePage from "./Pages/PartnerProfilePage.jsx";
+import PartnerPostPage from "./Pages/PartnerPostPage.jsx";
+import { PARTNER_PUBLISHING_ENABLED } from "./utils/partnerPublishing";
 import PublicFactCheckPage from "./Pages/PublicFactCheckPage.jsx";
 import AppShell from "./components/app/AppShell.jsx";
 import PublicShell from "./components/public/PublicShell.jsx";
@@ -90,6 +92,7 @@ function App() {
                   {LEGAL_PREVIEW_ENABLED && <Route path="/terms-of-use" element={<LegalPolicyPage key="terms" documentKey="terms" />} />}
                   {LEGAL_PREVIEW_ENABLED && <Route path="/privacy-policy" element={<LegalPolicyPage key="privacy" documentKey="privacy" />} />}
                   <Route path="/partners/:slug" element={<PartnerProfilePage />} />
+                  {PARTNER_PUBLISHING_ENABLED && <Route path="/partner-posts/:postId" element={<PartnerPostPage />} />}
                   <Route path="/partners/:slug/fact-checks/:publicationId" element={<PublicFactCheckPage />} />
                </Route>
                <Route path="/login" element={<LoginPage />} />
