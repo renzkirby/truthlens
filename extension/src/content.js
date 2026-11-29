@@ -260,13 +260,29 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
       request.type === "DISPLAY_URL_CACHED_RESULT" ||
       request.type === "DISPLAY_TEXT_CACHED_RESULT"
    ) {
-      import("./modules/ui.jsx").then(({ displayResultCard, removeLoadingCard, successCard }) => {
-         setTimeout(() => {
-            removeLoadingCard();
-         }, 1000);
-         successCard("Previous TruthLens result found!");
-         displayResultCard(request.data);
-      });
+      import("./modules/ui.jsx").then(
+         ({ displayResultCard, removeLoadingCard, successCard, updateLoadingCard }) => {
+            updateLoadingCard({
+               progress: {
+                  phase: "COMPLETE",
+                  label: "Existing verification found",
+                  step: 4,
+                  total_steps: 4,
+                  complete: true,
+               },
+               canCancel: false,
+               cancelRequested: false,
+            });
+
+            setTimeout(() => {
+               removeLoadingCard();
+               setTimeout(() => {
+                  successCard("Previous TruthLens result found!");
+                  displayResultCard(request.data);
+               }, 320);
+            }, 500);
+         },
+      );
       sendResponse({ success: true });
    }
 
