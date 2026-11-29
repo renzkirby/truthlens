@@ -4,6 +4,7 @@ from django.utils.encoding import force_bytes, force_str
 from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core import signing
 from django.core.paginator import Paginator, EmptyPage
 from django.http import JsonResponse
 from django.core.mail import send_mail
@@ -70,7 +71,12 @@ from .profile_avatar_service import (
 )
 from .claim_matching import compute_fingerprint, find_matching_claim, get_match_result
 from .knowledge_reuse_service import get_published_fact_check_resolution_for_claim
-from .verification.runs import has_current_completed_verification_run
+from .verification.runs import (
+    InvalidVerificationRunTransition,
+    create_verification_run,
+    has_current_completed_verification_run,
+    request_verification_cancellation,
+)
 from .tasks import (
     snippet_fact_check_process,
     url_fact_check_process,
@@ -700,6 +706,78 @@ def _should_retry_unresolved_cached_claim(matched_claim):
     return True
 
 
+_VERIFICATION_CANCEL_TOKEN_SALT = "truthlens.verification.cancel.v1"
+_VERIFICATION_CANCEL_TOKEN_MAX_AGE_SECONDS = 30 * 60
+_VERIFICATION_PROGRESS_TOTAL_STEPS = 4
+_VERIFICATION_PROGRESS_PRESENTATION = {
+    VerificationRun.ProgressStage.QUEUED: {
+        "phase": "UNDERSTAND",
+        "label": "Starting verification",
+        "step": 1,
+    },
+    VerificationRun.ProgressStage.UNDERSTANDING_CLAIM: {
+        "phase": "UNDERSTAND",
+        "label": "Understanding the claim",
+        "step": 1,
+    },
+    VerificationRun.ProgressStage.CHECKING_FACT_CHECKS: {
+        "phase": "SEARCH",
+        "label": "Checking published fact-checks",
+        "step": 2,
+    },
+    VerificationRun.ProgressStage.SEARCHING_SOURCES: {
+        "phase": "SEARCH",
+        "label": "Searching for reliable sources",
+        "step": 2,
+    },
+    VerificationRun.ProgressStage.REVIEWING_EVIDENCE: {
+        "phase": "REVIEW",
+        "label": "Reviewing the evidence we found",
+        "step": 3,
+    },
+    VerificationRun.ProgressStage.FINALIZING_RESULT: {
+        "phase": "FINALIZE",
+        "label": "Preparing the verification result",
+        "step": 4,
+    },
+}
+
+
+def _verification_progress_payload(run):
+    if run.cancel_requested_at is not None:
+        return {
+            "phase": "CANCELLING",
+            "label": "Stopping verification",
+            "step": None,
+            "total_steps": _VERIFICATION_PROGRESS_TOTAL_STEPS,
+        }
+
+    presentation = _VERIFICATION_PROGRESS_PRESENTATION.get(
+        run.progress_stage,
+        _VERIFICATION_PROGRESS_PRESENTATION[VerificationRun.ProgressStage.QUEUED],
+    )
+    return {
+        **presentation,
+        "total_steps": _VERIFICATION_PROGRESS_TOTAL_STEPS,
+    }
+
+
+def _verification_cancel_token(claim, run):
+    return signing.dumps(
+        {
+            "claim_id": str(claim.pk),
+            "run_id": str(run.pk),
+        },
+        salt=_VERIFICATION_CANCEL_TOKEN_SALT,
+        compress=True,
+    )
+
+
+def _prepare_verification_run(claim, triggered_by):
+    run = create_verification_run(claim, triggered_by=triggered_by)
+    return run, _verification_cancel_token(claim, run)
+
+
 # Create your views here.
 @csrf_exempt
 @api_view(["POST"])
@@ -762,14 +840,23 @@ def receive_snippet(request):
     )
     _record_authenticated_claim_check(authenticated_user, claim)
     claim_id = claim.id  # Get the ID of the saved claim
+    verification_run, cancel_token = _prepare_verification_run(
+        claim,
+        authenticated_user,
+    )
 
     snippet_fact_check_process.delay(
         image_hash, str(claim_id), check_deepfake, base64_string,
         triggered_by_id=authenticated_user.pk if authenticated_user else None,
+        verification_run_id=str(verification_run.pk),
     )
 
     return JsonResponse(
-        {"claim_id": str(claim_id), "cached": False},
+        {
+            "claim_id": str(claim_id),
+            "cached": False,
+            "cancel_token": cancel_token,
+        },
         status=200,
     )
 
@@ -795,14 +882,42 @@ def claim_polling_endpoint(request, claim_id):
         if published_resolution is None:
             latest_run = claim.verification_runs.only(
                 "status",
+                "progress_stage",
+                "cancel_requested_at",
                 "failure_code",
                 "abstention_reason",
             ).first()
-            if latest_run is None or latest_run.status in {
+            if latest_run is None:
+                return JsonResponse(
+                    {
+                        "id": str(claim_id),
+                        "verdict": "PENDING",
+                        "run_status": "PENDING",
+                        "cancel_requested": False,
+                        "progress": _verification_progress_payload(
+                            VerificationRun(
+                                progress_stage=VerificationRun.ProgressStage.QUEUED
+                            )
+                        ),
+                    },
+                    status=200,
+                )
+            if latest_run.status in {
                 VerificationRun.Status.PENDING,
                 VerificationRun.Status.RUNNING,
             }:
-                return JsonResponse({"verdict": "PENDING"}, status=200)
+                return JsonResponse(
+                    {
+                        "id": str(claim_id),
+                        "verdict": "PENDING",
+                        "run_status": latest_run.status,
+                        "cancel_requested": (
+                            latest_run.cancel_requested_at is not None
+                        ),
+                        "progress": _verification_progress_payload(latest_run),
+                    },
+                    status=200,
+                )
 
             terminal_payload = {
                 "id": str(claim_id),
@@ -968,14 +1083,24 @@ def verify_url(request):
     )
     _record_authenticated_claim_check(authenticated_user, claim)
     claim_id = claim.id
+    verification_run, cancel_token = _prepare_verification_run(
+        claim,
+        authenticated_user,
+    )
 
     url_fact_check_process.delay(
         safe_url, claim_id,
         triggered_by_id=authenticated_user.pk if authenticated_user else None,
+        verification_run_id=str(verification_run.pk),
     )
 
     return JsonResponse(
-        {"claim_id": str(claim_id), "url_safety": url_safety, "cached": False},
+        {
+            "claim_id": str(claim_id),
+            "url_safety": url_safety,
+            "cached": False,
+            "cancel_token": cancel_token,
+        },
         status=200,
     )
 
@@ -4431,15 +4556,24 @@ def verify_text(request):
     )
     _record_authenticated_claim_check(authenticated_user, claim)
     claim_id = claim.id
+    verification_run, cancel_token = _prepare_verification_run(
+        claim,
+        authenticated_user,
+    )
 
     # Send the raw text to the Celery worker
     text_fact_check_process.delay(
         text_content, claim_id,
         triggered_by_id=authenticated_user.pk if authenticated_user else None,
+        verification_run_id=str(verification_run.pk),
     )
 
     return JsonResponse(
-        {"claim_id": str(claim_id), "cached": False},
+        {
+            "claim_id": str(claim_id),
+            "cached": False,
+            "cancel_token": cancel_token,
+        },
         status=200,
     )
 
@@ -5172,15 +5306,24 @@ def verify_file(request):
         )
         _record_authenticated_claim_check(authenticated_user, claim)
         claim_id = claim.id
+        verification_run, cancel_token = _prepare_verification_run(
+            claim,
+            authenticated_user,
+        )
 
         # Send the extracted text to your existing Celery worker
         text_fact_check_process.delay(
             extracted_text, claim_id,
             triggered_by_id=authenticated_user.pk if authenticated_user else None,
+            verification_run_id=str(verification_run.pk),
         )
 
         return JsonResponse(
-            {"claim_id": str(claim_id), "cached": False},
+            {
+                "claim_id": str(claim_id),
+                "cached": False,
+                "cancel_token": cancel_token,
+            },
             status=200,
         )
 
