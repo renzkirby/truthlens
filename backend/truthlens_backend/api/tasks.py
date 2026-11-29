@@ -4417,6 +4417,20 @@ def _save_claim(claim_id, verdict, source_type, context_text, source_urls=None, 
     """Save AI analysis output to the Claim record without setting final moderator verdict."""
     from .claim_matching import compute_fingerprint
 
+    latest_run = VerificationRun.objects.filter(claim_id=claim_id).only(
+        "status",
+        "cancel_requested_at",
+    ).first()
+    if latest_run is not None and (
+        latest_run.status == VerificationRun.Status.CANCELLED
+        or latest_run.cancel_requested_at is not None
+    ):
+        logger.info(
+            "Skipping claim persistence for cancelled verification run %s.",
+            latest_run.pk,
+        )
+        return None
+
     try:
         if not isinstance(verdict, dict):
             raise TypeError("verdict must be a dictionary")
