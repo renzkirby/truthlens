@@ -28,7 +28,7 @@ function accessDescription(access) {
       return `You can still read Community content, use Verify, and report unsafe content. You cannot create or edit Community content until ${formatDateTime(access.restriction_ends_at)}.`;
    }
    if (access?.status === "INDEFINITELY_RESTRICTED") {
-      return "You can still read Community content, use Verify, and report unsafe content. You cannot create or edit Community content with no automatic end date.";
+      return "You can still read Community content, use Verify, and report unsafe content. You cannot create or edit Community content while the restriction is active. There is no automatic end date.";
    }
    return "You can participate in the Community normally.";
 }
