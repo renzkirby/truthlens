@@ -1,3 +1,5 @@
+import LegalPolicyLinks from "../legal/LegalPolicyLinks";
+import { LEGAL_PREVIEW_ENABLED } from "../../utils/legalPolicyPreview";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
@@ -193,6 +195,7 @@ function ManagementConsoleShell() {
             {!documentationView ? (
                <aside className="management-shell__sidebar management-shell__sidebar--desktop">
                   <ManagementNavigation label="Management Console" items={navigationItems} />
+                  {LEGAL_PREVIEW_ENABLED && <div className="legal-management-links"><LegalPolicyLinks /></div>}
                </aside>
             ) : null}
 
