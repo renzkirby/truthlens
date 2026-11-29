@@ -5,7 +5,7 @@ import Icons from "../components/Icons.jsx";
 import { useAuth } from "../hooks/useAuth";
 import { resolveApiEndpoint } from "../utils/api";
 import { userFacingErrorMessage } from "../utils/userFacingError";
-import { accountDecisionHref, policyHref } from "../utils/communityGovernanceNavigation";
+import { accountDecisionHref, communityAccessLabel, communityActionSubject, policyHref } from "../utils/communityGovernanceNavigation";
 import "./CommunityStandingPage.css";
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
@@ -25,12 +25,12 @@ function formatDateTime(value) {
 
 function accessDescription(access) {
    if (access?.status === "TEMPORARILY_RESTRICTED") {
-      return `You can still read Community content, use Verify, and report unsafe content. New or edited Community contributions are restricted until ${formatDateTime(access.restriction_ends_at)}.`;
+      return `You can still read Community content, use Verify, and report unsafe content. You cannot create or edit Community content until ${formatDateTime(access.restriction_ends_at)}.`;
    }
    if (access?.status === "INDEFINITELY_RESTRICTED") {
-      return "You can still read Community content, use Verify, and report unsafe content. New or edited Community contributions are restricted with no automatic end date.";
+      return "You can still read Community content, use Verify, and report unsafe content. You cannot create or edit Community content with no automatic end date.";
    }
-   return "You can currently take part in the TruthLens Community normally.";
+   return "You can participate in the Community normally.";
 }
 
 function reviewSummary(review) {
@@ -43,6 +43,7 @@ function CommunityStandingPage() {
    const { authFetch } = useAuth();
    const [standing, setStanding] = useState(null);
    const [error, setError] = useState(null);
+   const [attempt, setAttempt] = useState(0);
 
    useEffect(() => {
       let active = true;
@@ -59,21 +60,22 @@ function CommunityStandingPage() {
       return () => {
          active = false;
       };
-   }, [authFetch]);
+   }, [authFetch, attempt]);
 
    const activeAction = standing?.active_enforcement || null;
 
-   if (error) {
+   if (error || (standing && !communityAccessLabel(standing.access))) {
       return (
          <main className="community-standing-page">
             <section className="community-standing-state">
                <h1>Community Standing unavailable</h1>
                <p>
-                  {userFacingErrorMessage(error, {
+                  {error ? userFacingErrorMessage(error, {
                      fallback: "We couldn't load your Community Standing.",
-                     permissionMessage: "Community Standing is available to Community participants.",
-                  })}
+                     permissionMessage: "Community Standing is available to Community members.",
+                  }) : "We couldn't confirm your current Community access."}
                </p>
+               <button type="button" className="community-standing-retry" onClick={() => { setError(null); setStanding(null); setAttempt((value) => value + 1); }}>Try again</button>
                <Link to="/dashboard">Return to Dashboard</Link>
             </section>
          </main>
@@ -119,17 +121,17 @@ function CommunityStandingPage() {
                </div>
                <div>
                   <span>Current access</span>
-                  <h2 id="community-standing-access-title">{access.label || "Full access"}</h2>
+                  <h2 id="community-standing-access-title">{communityAccessLabel(access)}</h2>
                   <p>{accessDescription(access)}</p>
                   {activeOutsideHistory ? (
                      <p>{activeAction.user_rationale}</p>
                   ) : null}
                   {activeAction?.safety_decision_id ? (
                      <Link to={accountDecisionHref(activeAction.safety_decision_id)}>
-                        View related decision
+                        View decision
                      </Link>
                   ) : null}
-                  {activeOutsideHistory && activeAction.can_request_review && activeAction.safety_decision_id ? (
+                  {activeAction?.can_request_review && activeAction.safety_decision_id ? (
                      <div className="community-standing-action-links">
                         <Link to={accountDecisionHref(activeAction.safety_decision_id, { review: true })}>Ask for a review</Link>
                      </div>
@@ -141,7 +143,7 @@ function CommunityStandingPage() {
                <section className="community-standing-capabilities" aria-labelledby="community-standing-capabilities-title">
                   <div className="community-standing-section-heading">
                      <span>While restricted</span>
-                     <h2 id="community-standing-capabilities-title">What you can still do</h2>
+                     <h2 id="community-standing-capabilities-title">What you can and cannot do</h2>
                      <p>The restriction applies to Community participation, not your whole TruthLens account.</p>
                   </div>
 
@@ -212,7 +214,7 @@ function CommunityStandingPage() {
                                     <dd>{item.violation?.title || "Community Guidelines"}</dd>
                                  </div>
                                  <div>
-                                    <dt>Policy</dt>
+                                    <dt>Guidelines version</dt>
                                     <dd>Version {item.policy?.version || "Not recorded"}</dd>
                                  </div>
                                  {item.restriction_ends_at ? (
@@ -229,14 +231,14 @@ function CommunityStandingPage() {
                                  ) : null}
                                  {reviewText ? (
                                     <div>
-                                       <dt>Account-action review</dt>
+                                       <dt>Review of your {communityActionSubject(item.action)}</dt>
                                        <dd>{reviewText}</dd>
                                     </div>
                                  ) : null}
                               </dl>
 
                               <div className="community-standing-rationale">
-                                 <h4>Why this action was issued</h4>
+                                 <h4>Why you received this {communityActionSubject(item.action)}</h4>
                                  <p>{item.user_rationale}</p>
                               </div>
 
@@ -244,13 +246,13 @@ function CommunityStandingPage() {
                                  <p className="community-standing-note">
                                     {item.state === "REVOKED"
                                        ? "This warning is no longer active. It remains in your history as a record of the correction."
-                                       : "A warning does not restrict your access. It may be considered by a human reviewer if a later confirmed violation needs an account-level decision."}
+                                       : "A warning does not restrict your access. Platform Safety may consider it when deciding whether another confirmed violation needs a warning or restriction."}
                                  </p>
                               ) : null}
 
                               {item.revocation_rationale ? (
                                  <div className="community-standing-update">
-                                    <strong>Action update</strong>
+                                    <strong>What changed</strong>
                                     <p>{item.revocation_rationale}</p>
                                  </div>
                               ) : null}
@@ -267,7 +269,7 @@ function CommunityStandingPage() {
                                     </Link>
                                  ) : null}
                                  <Link to={policyHref(item.policy?.version, item.violation?.code)}>
-                                    View policy rule
+                                    Read Community rule
                                  </Link>
                               </div>
                            </article>
