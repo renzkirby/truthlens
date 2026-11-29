@@ -29,8 +29,10 @@ The backend preview is unavailable outside development/debug mode, including tes
 
 Run Django check, migration consistency, auth and relevant community/workspace tests, frontend unit tests, lint, and web/extension production builds. For a reused SQLite test database, rebuild once if the new test table is missing (do not delete or reset a development or production database).
 
-Manual preview checks: public pages without login; metadata at bottom; exact review links; no prechecked agreement; email and Google registration; existing account modal, sign-out and reload; separate accounts; stale document and offline error paths; invitation and recovery routes; mobile and dark mode; extension links; non-development environments retain previous behavior. Review the production build separately to confirm preview routes and links remain inactive.
+Manual preview checks: public pages without login; metadata at bottom; active table-of-contents highlight on click, scroll and Back/Forward (including final sections); registration agreement spacing; exact review links; no prechecked agreement; email and Google registration; existing account modal, sign-out and reload; separate accounts; stale document and offline error paths; invitation and recovery routes; mobile and dark mode; extension links; non-development environments retain previous behavior. Review the production build separately to confirm preview routes and links remain inactive.
 
 ## Not ready for public activation
+
+Before final adoption, remove the development-preview labels from registration, the modal and the legal pages only when the documents are approved and effective. If merging the inactive draft preview before adoption, retain a visible draft indicator so preview agreement is not mistaken for an effective contract.
 
 The website preview gate is a UI flow, not global API authorization. Google login and invitation APIs can create accounts before the gate, and existing extension/API clients are unaffected. Active contractual enforcement, extension-specific informed consent, immutable published version retention, formal privacy governance, and accurate approved texts require separate release review. Do not treat development records as live agreements or publish draft compliance promises.

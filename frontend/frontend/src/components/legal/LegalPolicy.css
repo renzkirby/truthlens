@@ -9,6 +9,7 @@
 .legal-policy-rail strong { display: block; margin-bottom: 12px; font-size: .85rem; }
 .legal-policy-rail nav { display: grid; gap: 10px; }
 .legal-policy-rail a { color: var(--text-muted); text-decoration: none; font-size: .82rem; line-height: 1.4; }
+.legal-policy-rail a[aria-current="location"] { color: var(--brand-primary); font-weight: 650; }
 .legal-policy-rail a:hover, .legal-policy-rail a:focus-visible { color: var(--brand-primary); text-decoration: underline; }
 .legal-policy-article section { scroll-margin-top: 96px; padding: 20px 0; border-bottom: 1px solid var(--border-default); }
 .legal-policy-article section:first-child { padding-top: 0; }
@@ -19,6 +20,8 @@
 .legal-policy-links { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: .82rem; color: var(--text-muted); }
 .legal-policy-links a, .legal-agreement a, .legal-contact-link, .legal-policy-article a { color: var(--brand-primary); text-decoration: underline; text-underline-offset: 2px; }
 .legal-agreement { display: flex; align-items: flex-start; gap: 9px; color: var(--text-body); font-size: .86rem; line-height: 1.55; }
+.legal-registration-agreement { display: grid; gap: var(--tl-space-3, 12px); margin: 0 0 var(--tl-space-4, 16px); }
+.legal-registration-agreement p { margin: 0; }
 .legal-agreement input { flex: 0 0 auto; margin: 4px 0 0; width: 16px; height: 16px; accent-color: var(--brand-primary); }
 .legal-agreement-dialog { box-sizing: border-box; width: min(460px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; margin: auto; padding: 26px; border: 1px solid var(--border-default); border-radius: 16px; background: var(--bg-surface); color: var(--text-main); }
 .legal-agreement-dialog::backdrop { background: rgba(0, 0, 0, .55); }
