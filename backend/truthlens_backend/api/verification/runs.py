@@ -129,6 +129,9 @@ def update_verification_progress(
     }:
         return locked
 
+    if locked.cancel_requested_at is not None:
+        return locked
+
     if locked.progress_stage != progress_stage:
         locked.progress_stage = progress_stage
         locked.save(update_fields=["progress_stage"])
