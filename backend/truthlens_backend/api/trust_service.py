@@ -70,6 +70,7 @@ def _confirmed_report_queryset(user):
         CommunityReportOutcome.objects.filter(
             reporter=user,
             is_valid_report=True,
+            reputation_eligible=True,
         )
         .exclude(safety_decision__content_owner=user)
         .exclude(

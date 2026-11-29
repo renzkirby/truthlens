@@ -33,7 +33,8 @@ def get_community_moderation_outcome(*, actor, decision_id):
 
     role = None
     report_log = None
-    if decision.content_owner_id == actor.id:
+    from .community_safety_reconsideration_service import _is_decision_owner
+    if _is_decision_owner(decision, actor):
         role = "AUTHOR"
     else:
         report_log = (
@@ -66,7 +67,8 @@ def get_community_moderation_outcome(*, actor, decision_id):
         "target": {
             "type": decision.target_type,
             "id": str(decision.target_id_snapshot),
-            "thread_id": str(decision.thread_id_snapshot),
+            "thread_id": str(decision.thread_id_snapshot) if decision.thread_id_snapshot else None,
+            **({"post_id": str(decision.post_id_snapshot)} if decision.post_id_snapshot else {}),
         },
         "policy": {
             "title": decision.policy_title_snapshot,
@@ -95,11 +97,13 @@ def get_community_moderation_outcome(*, actor, decision_id):
 
     if role == "AUTHOR":
         payload["content"] = {
-            "thread_id": str(decision.thread_id_snapshot),
+            "thread_id": str(decision.thread_id_snapshot) if decision.thread_id_snapshot else None,
+            **({"post_id": str(decision.post_id_snapshot)} if decision.post_id_snapshot else {}),
             "target_id": str(decision.target_id_snapshot),
             "target_type": decision.target_type,
             "excerpt": decision.content_excerpt_snapshot,
             "owner_username": decision.owner_username_snapshot,
+            **({"organization_id": str(decision.content_organization_id), "organization_name": decision.owner_organization_name_snapshot} if decision.content_organization_id else {}),
         }
         if reconsideration:
             payload["reconsideration"]["request_statement"] = (
@@ -129,7 +133,7 @@ def get_community_moderation_outcome(*, actor, decision_id):
             "outcome": report_log.report_outcome,
             "outcome_label": report_log.get_report_outcome_display(),
             "counts_toward_reputation": bool(
-                report_log.is_valid_report and not reconsideration_reversed
+                report_log.is_valid_report and report_log.reputation_eligible and not reconsideration_reversed
             ),
         }
 

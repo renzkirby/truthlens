@@ -65,10 +65,19 @@ def _decision_queryset():
     )
 
 
+def _is_decision_owner(decision, actor):
+    if not actor or not actor.is_authenticated or not actor.is_active:
+        return False
+    if decision.target_type == "PARTNER_POST":
+        from .organization_post_safety_service import can_represent_institutional_owner
+        return can_represent_institutional_owner(decision=decision, actor=actor)
+    return decision.content_owner_id == actor.pk
+
+
 def can_request_reconsideration(*, decision, actor):
     if not actor or not actor.is_authenticated or not actor.is_active:
         return False
-    if decision.content_owner_id != actor.pk:
+    if not _is_decision_owner(decision, actor):
         return False
     if decision.action != CommunitySafetyDecision.Action.REMOVE:
         return False
@@ -96,6 +105,10 @@ def can_request_reconsideration(*, decision, actor):
 
 @transaction.atomic
 def submit_reconsideration(*, decision_id, actor, request_statement):
+    root_id = CommunitySafetyDecision.objects.filter(pk=decision_id).values_list("post_id_snapshot", flat=True).first()
+    if root_id:
+        from .organization_post_safety_service import lock_partner_safety_root
+        lock_partner_safety_root(root_id)
     try:
         decision = CommunitySafetyDecision.objects.select_for_update().get(
             pk=decision_id,
@@ -103,7 +116,7 @@ def submit_reconsideration(*, decision_id, actor, request_statement):
     except CommunitySafetyDecision.DoesNotExist as error:
         raise CommunitySafetyReconsiderationNotFound() from error
 
-    if decision.content_owner_id != getattr(actor, "pk", None):
+    if not _is_decision_owner(decision, actor):
         raise CommunitySafetyReconsiderationNotFound()
 
     if decision.action != CommunitySafetyDecision.Action.REMOVE:
@@ -135,7 +148,7 @@ def submit_reconsideration(*, decision_id, actor, request_statement):
     except CommunitySafetyTargetError as error:
         raise CommunitySafetyReconsiderationConflict(str(error)) from error
 
-    if case.thread_id != decision.thread_id_snapshot:
+    if case.thread_id != decision.thread_id_snapshot or case.organization_post_id != decision.post_id_snapshot:
         raise CommunitySafetyReconsiderationConflict(
             "The original Safety decision no longer matches the discussion context."
         )
@@ -167,6 +180,10 @@ def submit_reconsideration(*, decision_id, actor, request_statement):
         competing_filters["thread_id"] = decision.target_id_snapshot
     elif decision.target_type == CommunitySafetyDecision.TargetType.COMMENT:
         competing_filters["thread_comment_id"] = decision.target_id_snapshot
+    elif decision.target_type == "PARTNER_POST":
+        competing_filters["organization_post_id"] = decision.target_id_snapshot
+    elif decision.target_type == "PARTNER_COMMENT":
+        competing_filters["organization_post_comment_id"] = decision.target_id_snapshot
     else:
         competing_filters["evidence_submission_id"] = decision.target_id_snapshot
 
@@ -230,6 +247,9 @@ def resolve_reconsideration(*, case, actor, outcome, resolution_rationale):
             "Platform Safety review authority is required."
         )
 
+    if case.organization_post_id:
+        from .organization_post_safety_service import lock_partner_safety_root
+        lock_partner_safety_root(case.organization_post_id)
     locked_case = ModerationCase.objects.select_for_update().get(
         pk=case.pk,
         case_type=ModerationCase.CaseType.SAFETY,
@@ -285,7 +305,7 @@ def resolve_reconsideration(*, case, actor, outcome, resolution_rationale):
     except CommunitySafetyTargetError as error:
         raise CommunitySafetyReconsiderationConflict(str(error)) from error
 
-    if locked_case.thread_id != decision.thread_id_snapshot:
+    if locked_case.thread_id != decision.thread_id_snapshot or locked_case.organization_post_id != decision.post_id_snapshot:
         raise CommunitySafetyReconsiderationConflict(
             "The Safety case no longer matches the original discussion context."
         )
@@ -365,6 +385,7 @@ def resolve_reconsideration(*, case, actor, outcome, resolution_rationale):
         CommunityReportOutcome.objects.filter(
             safety_decision=decision,
             is_valid_report=True,
+            reputation_eligible=True,
         ).values_list("reporter_id", flat=True)
     )
 

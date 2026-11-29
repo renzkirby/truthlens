@@ -179,6 +179,8 @@ def _case_target_arguments(case):
             if case.safety_target_type == ModerationCase.SafetyTargetType.COMMENT
             else None
         ),
+        "organization_post": case.organization_post,
+        "organization_post_comment": case.organization_post_comment,
         "evidence_submission": (
             case.evidence_submission
             if case.safety_target_type == ModerationCase.SafetyTargetType.EVIDENCE
@@ -195,9 +197,14 @@ def _case_accountability_context(case):
         target_id = case.thread_comment_id
     elif case.safety_target_type == ModerationCase.SafetyTargetType.EVIDENCE:
         target_id = case.evidence_submission_id
+    elif case.safety_target_type == "PARTNER_POST":
+        target_id = case.organization_post_id
+    elif case.safety_target_type == "PARTNER_COMMENT":
+        target_id = case.organization_post_comment_id
 
     return {
         "thread_id": str(case.thread_id) if case.thread_id else None,
+        **({"post_id": str(case.organization_post_id)} if case.organization_post_id else {}),
         "target_type": case.safety_target_type,
         "target_id": str(target_id) if target_id else None,
     }
@@ -287,7 +294,7 @@ def perform_safety_case_action(
 ):
     ensure_can_review_safety(actor)
 
-    if not case.thread_id:
+    if not case.thread_id and not case.organization_post_id:
         raise SafetyCaseConflict(
             "This Safety case no longer has reviewable Community content."
         )
@@ -298,6 +305,9 @@ def perform_safety_case_action(
         )
 
     with transaction.atomic():
+        if case.organization_post_id:
+            from .organization_post_safety_service import lock_partner_safety_root
+            lock_partner_safety_root(case.organization_post_id)
         locked_case = _get_locked_safety_case(case)
         _ensure_active_case(locked_case)
         _ensure_case_owner(locked_case, actor)
@@ -425,7 +435,10 @@ def schedule_safety_resolution_notifications(result):
         for report in report_outcomes:
             reporter_id = report["reporter_id"]
             outcome = report["outcome"]
-            if outcome == "CONFIRMED":
+            if outcome == "CONFIRMED" and not report.get("reputation_eligible", True):
+                title = "Your report was confirmed"
+                message = "Platform Safety confirmed the issue. Reports on your own organization’s publications do not count toward personal Community reputation."
+            elif outcome == "CONFIRMED":
                 title = "Your report was confirmed"
                 message = (
                     "Platform Safety removed the reported content and confirmed "

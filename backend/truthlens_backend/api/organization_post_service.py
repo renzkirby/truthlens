@@ -217,8 +217,8 @@ def _require_publication_manager(post, actor, capabilities):
 def _ensure_publication_editable(post):
     if post.safety_removed_at is not None:
         raise OrganizationPostConflict("A removed publication cannot be edited.")
-    # RELEASE GATE: extend this shared guard to active Safety cases before
-    # exposing any public mutation endpoint (including image mutations).
+    from .organization_post_safety_service import ensure_partner_target_editable
+    ensure_partner_target_editable(post=post)
 
 
 @transaction.atomic

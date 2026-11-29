@@ -79,8 +79,8 @@ def _owned_comment(*, post, comment_id, actor, expected_revision):
 def _ensure_comment_editable(comment):
     if comment.safety_removed_at is not None:
         raise OrganizationPostConflict("A removed comment cannot be edited.")
-    # RELEASE GATE: use the shared active Safety case guard here before any
-    # public mutation route is connected.
+    from .organization_post_safety_service import ensure_partner_target_editable
+    ensure_partner_target_editable(post=comment.post, comment=comment)
 
 
 @transaction.atomic

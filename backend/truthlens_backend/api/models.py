@@ -1834,6 +1834,8 @@ class CommunityReport(models.Model):
         THREAD = "THREAD", "Discussion"
         COMMENT = "COMMENT", "Comment"
         EVIDENCE = "EVIDENCE", "Evidence"
+        PARTNER_POST = "PARTNER_POST", "Partner post or article"
+        PARTNER_COMMENT = "PARTNER_COMMENT", "Partner post comment"
 
     class Reason(models.TextChoices):
         # INAPPROPRIATE is retained only so historical report snapshots remain
@@ -1868,7 +1870,12 @@ class CommunityReport(models.Model):
         Thread,
         on_delete=models.CASCADE,
         related_name="community_reports",
+        null=True,
+        blank=True,
     )
+    organization_post = models.ForeignKey("OrganizationPost", on_delete=models.PROTECT, null=True, blank=True, related_name="community_reports")
+    organization_post_comment = models.ForeignKey("OrganizationPostComment", on_delete=models.PROTECT, null=True, blank=True, related_name="community_reports")
+    reputation_eligible = models.BooleanField(default=True)
     comment = models.ForeignKey(
         "ThreadComment",
         on_delete=models.CASCADE,
@@ -1902,7 +1909,17 @@ class CommunityReport(models.Model):
 
     def clean(self):
         super().clean()
-        if self.target_type == self.TargetType.THREAD:
+        if self.target_type in {self.TargetType.PARTNER_POST, self.TargetType.PARTNER_COMMENT}:
+            valid_shape = (
+                self.thread_id is None and self.comment_id is None and self.evidence_submission_id is None
+                and self.organization_post_id is not None
+                and ((self.target_type == self.TargetType.PARTNER_POST and self.organization_post_comment_id is None)
+                     or (self.target_type == self.TargetType.PARTNER_COMMENT and self.organization_post_comment_id is not None
+                         and self.organization_post_comment.post_id == self.organization_post_id))
+            )
+        elif self.organization_post_id or self.organization_post_comment_id:
+            valid_shape = False
+        elif self.target_type == self.TargetType.THREAD:
             valid_shape = (
                 self.thread_id is not None
                 and self.comment_id is None
@@ -1940,26 +1957,9 @@ class CommunityReport(models.Model):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(
-                condition=(
-                    models.Q(
-                        target_type="THREAD",
-                        comment__isnull=True,
-                        evidence_submission__isnull=True,
-                    )
-                    | models.Q(
-                        target_type="COMMENT",
-                        comment__isnull=False,
-                        evidence_submission__isnull=True,
-                    )
-                    | models.Q(
-                        target_type="EVIDENCE",
-                        comment__isnull=True,
-                        evidence_submission__isnull=False,
-                    )
-                ),
-                name="community_report_target_shape_ck",
-            ),
+            models.UniqueConstraint(fields=["organization_post", "reporter"], condition=Q(target_type="PARTNER_POST", resolved_at__isnull=True), name="uniq_active_report_partner_post"),
+            models.UniqueConstraint(fields=["organization_post_comment", "reporter"], condition=Q(target_type="PARTNER_COMMENT", resolved_at__isnull=True), name="uniq_active_report_partner_comment"),
+            models.CheckConstraint(condition=(Q(thread__isnull=False, organization_post__isnull=True, organization_post_comment__isnull=True) & (Q(target_type="THREAD", comment__isnull=True, evidence_submission__isnull=True) | Q(target_type="COMMENT", comment__isnull=False, evidence_submission__isnull=True) | Q(target_type="EVIDENCE", comment__isnull=True, evidence_submission__isnull=False))) | (Q(target_type="PARTNER_POST", thread__isnull=True, comment__isnull=True, evidence_submission__isnull=True, organization_post__isnull=False, organization_post_comment__isnull=True) | Q(target_type="PARTNER_COMMENT", thread__isnull=True, comment__isnull=True, evidence_submission__isnull=True, organization_post__isnull=False, organization_post_comment__isnull=False)), name="community_report_target_shape_ck"),
             models.UniqueConstraint(
                 fields=["thread", "reporter"],
                 condition=models.Q(
@@ -2006,6 +2006,9 @@ class CommunityReportOutcome(models.Model):
         db_index=True,
     )
     target_id_snapshot = models.UUIDField()
+    organization_post = models.ForeignKey("OrganizationPost", on_delete=models.PROTECT, null=True, blank=True, related_name="community_report_outcomes")
+    organization_post_comment = models.ForeignKey("OrganizationPostComment", on_delete=models.PROTECT, null=True, blank=True, related_name="community_report_outcomes")
+    reputation_eligible = models.BooleanField(default=True)
     thread = models.ForeignKey(
         Thread,
         on_delete=models.SET_NULL,
@@ -2067,6 +2070,10 @@ class CommunityReportOutcome(models.Model):
                 self.target_id_snapshot = self.comment_id
             elif self.target_type == CommunityReport.TargetType.EVIDENCE:
                 self.target_id_snapshot = self.evidence_submission_id
+            elif self.target_type == CommunityReport.TargetType.PARTNER_POST:
+                self.target_id_snapshot = self.organization_post_id
+            elif self.target_type == CommunityReport.TargetType.PARTNER_COMMENT:
+                self.target_id_snapshot = self.organization_post_comment_id
         return super().save(*args, **kwargs)
 
     class Meta:
@@ -2093,24 +2100,7 @@ class CommunityReportOutcome(models.Model):
                 ),
                 name="community_report_outcome_valid_ck",
             ),
-            models.CheckConstraint(
-                condition=(
-                    models.Q(
-                        target_type="THREAD",
-                        comment__isnull=True,
-                        evidence_submission__isnull=True,
-                    )
-                    | models.Q(
-                        target_type="COMMENT",
-                        evidence_submission__isnull=True,
-                    )
-                    | models.Q(
-                        target_type="EVIDENCE",
-                        comment__isnull=True,
-                    )
-                ),
-                name="community_report_outcome_target_ck",
-            ),
+            models.CheckConstraint(condition=(Q(organization_post__isnull=True, organization_post_comment__isnull=True) & (Q(target_type="THREAD", comment__isnull=True, evidence_submission__isnull=True) | Q(target_type="COMMENT", evidence_submission__isnull=True) | Q(target_type="EVIDENCE", comment__isnull=True))) | (Q(target_type="PARTNER_POST", thread__isnull=True, comment__isnull=True, evidence_submission__isnull=True, organization_post__isnull=False, organization_post_comment__isnull=True) | Q(target_type="PARTNER_COMMENT", thread__isnull=True, comment__isnull=True, evidence_submission__isnull=True, organization_post__isnull=False, organization_post_comment__isnull=False)), name="community_report_outcome_target_ck"),
         ]
 
 
@@ -2263,6 +2253,8 @@ class ModerationCase(models.Model):
         THREAD = "THREAD", "Discussion"
         COMMENT = "COMMENT", "Comment"
         EVIDENCE = "EVIDENCE", "Evidence"
+        PARTNER_POST = "PARTNER_POST", "Partner post or article"
+        PARTNER_COMMENT = "PARTNER_COMMENT", "Partner post comment"
 
     class Status(models.TextChoices):
         OPEN = "OPEN", "Open"
@@ -2325,6 +2317,8 @@ class ModerationCase(models.Model):
         db_index=True,
     )
 
+    organization_post = models.ForeignKey("OrganizationPost", on_delete=models.PROTECT, null=True, blank=True, related_name="moderation_cases")
+    organization_post_comment = models.ForeignKey("OrganizationPostComment", on_delete=models.PROTECT, null=True, blank=True, related_name="moderation_cases")
     thread = models.ForeignKey(
         Thread,
         on_delete=models.SET_NULL,
@@ -2414,6 +2408,8 @@ class ModerationCase(models.Model):
         if (
             self.case_type == self.CaseType.SAFETY
             and self.safety_target_type is None
+            and self.organization_post_id is None
+            and self.organization_post_comment_id is None
             and self.thread_id is not None
             and self.thread_comment_id is None
             and self.evidence_submission_id is None
@@ -2425,7 +2421,17 @@ class ModerationCase(models.Model):
         self._infer_legacy_thread_safety_target()
         super().clean()
 
-        if self.case_type == self.CaseType.SAFETY:
+        if self.safety_target_type in {self.SafetyTargetType.PARTNER_POST, self.SafetyTargetType.PARTNER_COMMENT}:
+            valid_shape = (
+                self.case_type == self.CaseType.SAFETY and self.organization_post_id is not None
+                and not any((self.thread_id, self.thread_comment_id, self.claim_id, self.evidence_submission_id, self.organization_id))
+                and ((self.safety_target_type == self.SafetyTargetType.PARTNER_POST and self.organization_post_comment_id is None)
+                     or (self.safety_target_type == self.SafetyTargetType.PARTNER_COMMENT and self.organization_post_comment_id is not None
+                         and self.organization_post_comment.post_id == self.organization_post_id))
+            )
+        elif self.organization_post_id or self.organization_post_comment_id:
+            valid_shape = False
+        elif self.case_type == self.CaseType.SAFETY:
             if not self.thread_id or not self.safety_target_type:
                 raise ValidationError(
                     {"case_type": "Safety cases require a Community content target."}
@@ -2519,6 +2525,9 @@ class ModerationCase(models.Model):
         ]
 
         constraints = [
+            models.CheckConstraint(condition=(Q(organization_post__isnull=True, organization_post_comment__isnull=True) & ~Q(safety_target_type__in=["PARTNER_POST", "PARTNER_COMMENT"])) | Q(case_type="SAFETY", safety_target_type="PARTNER_POST", thread__isnull=True, thread_comment__isnull=True, evidence_submission__isnull=True, claim__isnull=True, organization__isnull=True, organization_post__isnull=False, organization_post_comment__isnull=True) | Q(case_type="SAFETY", safety_target_type="PARTNER_COMMENT", thread__isnull=True, thread_comment__isnull=True, evidence_submission__isnull=True, claim__isnull=True, organization__isnull=True, organization_post__isnull=False, organization_post_comment__isnull=False), name="mod_case_partner_target_ck"),
+            models.UniqueConstraint(fields=["organization_post"], condition=Q(case_type="SAFETY", safety_target_type="PARTNER_POST", status__in=["OPEN", "IN_REVIEW", "ESCALATED", "REOPENED"]), name="uniq_active_safety_partner_post"),
+            models.UniqueConstraint(fields=["organization_post_comment"], condition=Q(case_type="SAFETY", safety_target_type="PARTNER_COMMENT", status__in=["OPEN", "IN_REVIEW", "ESCALATED", "REOPENED"]), name="uniq_active_safety_partner_comment"),
             models.UniqueConstraint(
                 fields=["thread"],
                 condition=Q(
@@ -2610,6 +2619,8 @@ class CommunitySafetyDecision(models.Model):
         THREAD = "THREAD", "Discussion"
         COMMENT = "COMMENT", "Comment"
         EVIDENCE = "EVIDENCE", "Evidence"
+        PARTNER_POST = "PARTNER_POST", "Partner post or article"
+        PARTNER_COMMENT = "PARTNER_COMMENT", "Partner post comment"
 
     action = models.CharField(max_length=20, choices=Action.choices)
     target_type = models.CharField(
@@ -2638,7 +2649,10 @@ class CommunitySafetyDecision(models.Model):
     pre_removal_moderated_at = models.DateTimeField(null=True, blank=True)
     pre_removal_moderator_notes = models.TextField(null=True, blank=True)
     restoration_snapshot_complete = models.BooleanField(default=False)
-    thread_id_snapshot = models.UUIDField()
+    thread_id_snapshot = models.UUIDField(null=True, blank=True)
+    post_id_snapshot = models.UUIDField(null=True, blank=True)
+    content_organization = models.ForeignKey("Organization", on_delete=models.PROTECT, null=True, blank=True, related_name="community_safety_decisions")
+    owner_organization_name_snapshot = models.CharField(max_length=255, blank=True, default="")
     target_id_snapshot = models.UUIDField()
     content_owner = models.ForeignKey(
         "auth.User",
@@ -2668,6 +2682,7 @@ class CommunitySafetyDecision(models.Model):
             ),
         ]
         constraints = [
+            models.CheckConstraint(condition=(Q(target_type__in=["THREAD", "COMMENT", "EVIDENCE"], thread_id_snapshot__isnull=False, post_id_snapshot__isnull=True, content_organization__isnull=True, owner_organization_name_snapshot="")) | (Q(target_type="PARTNER_POST", thread_id_snapshot__isnull=True, post_id_snapshot__isnull=False, content_organization__isnull=False, content_owner__isnull=True, owner_username_snapshot="") & ~Q(owner_organization_name_snapshot="")) | Q(target_type="PARTNER_COMMENT", thread_id_snapshot__isnull=True, post_id_snapshot__isnull=False, content_organization__isnull=True, owner_organization_name_snapshot=""), name="comm_safety_owner_context_ck"),
             models.CheckConstraint(
                 condition=(
                     models.Q(action="DISMISS", violation_code="")
@@ -2702,6 +2717,8 @@ class CommunitySafetyDecision(models.Model):
                 ModerationCase.SafetyTargetType.THREAD: case.thread_id,
                 ModerationCase.SafetyTargetType.COMMENT: case.thread_comment_id,
                 ModerationCase.SafetyTargetType.EVIDENCE: case.evidence_submission_id,
+                ModerationCase.SafetyTargetType.PARTNER_POST: case.organization_post_id,
+                ModerationCase.SafetyTargetType.PARTNER_COMMENT: case.organization_post_comment_id,
             }.get(case.safety_target_type)
 
             if expected_target_id is None or self.target_id_snapshot != expected_target_id:
@@ -2713,7 +2730,15 @@ class CommunitySafetyDecision(models.Model):
                     }
                 )
 
-            if case.thread_id is None or self.thread_id_snapshot != case.thread_id:
+            if self.target_type in {self.TargetType.PARTNER_POST, self.TargetType.PARTNER_COMMENT}:
+                if self.thread_id_snapshot is not None or self.post_id_snapshot != case.organization_post_id:
+                    raise ValidationError({"post_id_snapshot": "Decision must match its institutional publication context."})
+                if self.target_type == self.TargetType.PARTNER_POST:
+                    if self.content_owner_id is not None or self.content_organization_id != case.organization_post.organization_id:
+                        raise ValidationError({"content_organization": "Institutional content must have organizational ownership only."})
+                elif self.content_organization_id is not None or self.content_owner_id != case.organization_post_comment.commenter_id:
+                    raise ValidationError({"content_owner": "A personal comment must match its individual owner."})
+            elif case.thread_id is None or self.thread_id_snapshot != case.thread_id:
                 raise ValidationError(
                     {
                         "thread_id_snapshot": (

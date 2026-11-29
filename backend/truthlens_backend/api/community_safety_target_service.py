@@ -8,6 +8,8 @@ from .models import (
     ModerationCase,
     Thread,
     ThreadComment,
+    OrganizationPost,
+    OrganizationPostComment,
 )
 
 
@@ -20,6 +22,8 @@ def target_label(target_type):
         ModerationCase.SafetyTargetType.THREAD: "discussion",
         ModerationCase.SafetyTargetType.COMMENT: "comment",
         ModerationCase.SafetyTargetType.EVIDENCE: "evidence",
+        ModerationCase.SafetyTargetType.PARTNER_POST: "partner publication",
+        ModerationCase.SafetyTargetType.PARTNER_COMMENT: "partner post comment",
     }.get(target_type, "content")
 
 
@@ -30,6 +34,10 @@ def _queryset_for_target(target_type, *, lock=False):
         queryset = ThreadComment.objects.select_related("commenter", "thread")
     elif target_type == ModerationCase.SafetyTargetType.EVIDENCE:
         queryset = EvidenceSubmission.objects.select_related("contributor", "thread")
+    elif target_type == ModerationCase.SafetyTargetType.PARTNER_POST:
+        queryset = OrganizationPost.objects.all()
+    elif target_type == ModerationCase.SafetyTargetType.PARTNER_COMMENT:
+        queryset = OrganizationPostComment.objects.all()
     else:
         raise CommunitySafetyTargetError("Unsupported Community Safety target type.")
 
@@ -47,6 +55,10 @@ def get_case_target(case, *, lock=False):
         target_id = case.thread_comment_id
     elif target_type == ModerationCase.SafetyTargetType.EVIDENCE:
         target_id = case.evidence_submission_id
+    elif target_type == ModerationCase.SafetyTargetType.PARTNER_POST:
+        target_id = case.organization_post_id
+    elif target_type == ModerationCase.SafetyTargetType.PARTNER_COMMENT:
+        target_id = case.organization_post_comment_id
     else:
         raise CommunitySafetyTargetError(
             "This Safety case does not have a supported Community content target."
@@ -59,10 +71,16 @@ def get_case_target(case, *, lock=False):
 
     try:
         target = _queryset_for_target(target_type, lock=lock).get(pk=target_id)
-    except (Thread.DoesNotExist, ThreadComment.DoesNotExist, EvidenceSubmission.DoesNotExist) as error:
+    except (Thread.DoesNotExist, ThreadComment.DoesNotExist, EvidenceSubmission.DoesNotExist, OrganizationPost.DoesNotExist, OrganizationPostComment.DoesNotExist) as error:
         raise CommunitySafetyTargetError(
             "This Safety case no longer has reviewable Community content."
         ) from error
+
+    if target_type in {"PARTNER_POST", "PARTNER_COMMENT"}:
+        post_id = target.pk if target_type == "PARTNER_POST" else target.post_id
+        if post_id != case.organization_post_id:
+            raise CommunitySafetyTargetError("Safety target does not match its partner publication.")
+        return target
 
     if getattr(target, "thread_id", case.thread_id) != case.thread_id:
         raise CommunitySafetyTargetError(
@@ -78,10 +96,18 @@ def get_decision_target(decision, *, lock=False):
         target = _queryset_for_target(target_type, lock=lock).get(
             pk=decision.target_id_snapshot,
         )
-    except (Thread.DoesNotExist, ThreadComment.DoesNotExist, EvidenceSubmission.DoesNotExist) as error:
+    except (Thread.DoesNotExist, ThreadComment.DoesNotExist, EvidenceSubmission.DoesNotExist, OrganizationPost.DoesNotExist, OrganizationPostComment.DoesNotExist) as error:
         raise CommunitySafetyTargetError(
             "The Community content targeted by this decision no longer exists."
         ) from error
+
+    if target_type in {"PARTNER_POST", "PARTNER_COMMENT"}:
+        post_id = target.pk if target_type == "PARTNER_POST" else target.post_id
+        if post_id != decision.post_id_snapshot:
+            raise CommunitySafetyTargetError("Safety decision does not match its partner publication.")
+        if target_type == "PARTNER_POST" and target.organization_id != decision.content_organization_id:
+            raise CommunitySafetyTargetError("Safety decision does not match its institutional owner.")
+        return target
 
     if target_type == CommunitySafetyDecision.TargetType.THREAD:
         thread_id = target.pk
@@ -103,6 +129,10 @@ def target_owner(target_type, target):
         return target.commenter
     if target_type == ModerationCase.SafetyTargetType.EVIDENCE:
         return target.contributor
+    if target_type == ModerationCase.SafetyTargetType.PARTNER_POST:
+        return None
+    if target_type == ModerationCase.SafetyTargetType.PARTNER_COMMENT:
+        return target.commenter
     raise CommunitySafetyTargetError("Unsupported Community Safety target type.")
 
 
@@ -117,6 +147,10 @@ def target_excerpt(target_type, target):
         value = (target.evidence_caption or "").strip()
         if not value:
             value = (target.evidence_url or "").strip()
+    elif target_type == "PARTNER_POST":
+        value = f"{target.title} {target.body}".strip()
+    elif target_type == "PARTNER_COMMENT":
+        value = target.comment_text
     else:
         raise CommunitySafetyTargetError("Unsupported Community Safety target type.")
 
@@ -129,6 +163,8 @@ def target_is_removed(target_type, target):
     if target_type in {
         ModerationCase.SafetyTargetType.COMMENT,
         ModerationCase.SafetyTargetType.EVIDENCE,
+        ModerationCase.SafetyTargetType.PARTNER_POST,
+        ModerationCase.SafetyTargetType.PARTNER_COMMENT,
     }:
         return target.safety_removed_at is not None
     return False
@@ -181,9 +217,15 @@ def remove_target(*, target_type, target, actor, notes="", removed_at=None):
     if target_type in {
         ModerationCase.SafetyTargetType.COMMENT,
         ModerationCase.SafetyTargetType.EVIDENCE,
+        ModerationCase.SafetyTargetType.PARTNER_POST,
+        ModerationCase.SafetyTargetType.PARTNER_COMMENT,
     }:
         target.safety_removed_at = removed_at
         target.safety_removed_by = actor
+        if target_type in {"PARTNER_POST", "PARTNER_COMMENT"}:
+            target.revision += 1
+            target.save(update_fields=["safety_removed_at", "safety_removed_by", "revision", "updated_at"])
+            return {"pre_removal_thread_status": None, "pre_removal_moderated_by": None, "pre_removal_moderated_at": None, "pre_removal_moderator_notes": None}
         target.save(
             update_fields=[
                 "safety_removed_at",
@@ -230,11 +272,21 @@ def restore_target(*, decision, target):
     if target_type in {
         CommunitySafetyDecision.TargetType.COMMENT,
         CommunitySafetyDecision.TargetType.EVIDENCE,
+        CommunitySafetyDecision.TargetType.PARTNER_POST,
+        CommunitySafetyDecision.TargetType.PARTNER_COMMENT,
     }:
         if target.safety_removed_at is None:
             raise CommunitySafetyTargetError(
                 f"The {target_label(target_type)} is no longer in the removed state."
             )
+        if target_type in {"PARTNER_POST", "PARTNER_COMMENT"}:
+            if target.safety_removed_at != decision.decided_at:
+                raise CommunitySafetyTargetError("This is not the removal targeted by the decision.")
+            target.safety_removed_at = None
+            target.safety_removed_by = None
+            target.revision += 1
+            target.save(update_fields=["safety_removed_at", "safety_removed_by", "revision", "updated_at"])
+            return
         target.safety_removed_at = None
         target.safety_removed_by = None
         target.save(
