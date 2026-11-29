@@ -2280,7 +2280,11 @@ class SafetyCaseDetailSerializer(SafetyCaseSummarySerializer):
         return SafetyModerationEventSerializer(events, many=True).data
 
     def get_community_policy(self, obj):
-        return community_policy_payload()
+        payload = community_policy_payload()
+        if payload is None:
+            return None
+        payload.pop("public_explanation", None)
+        return payload
 
     def get_safety_decision(self, obj):
         decision = getattr(obj, "community_safety_decision", None)
@@ -5417,7 +5421,11 @@ class PlatformAccountabilityQuerySerializer(_StrictAccountabilityQuerySerializer
         allow_blank=True,
     )
     resource_type = serializers.ChoiceField(
-        choices=[AccountabilityEvent.ResourceType.MODERATION_CASE],
+        choices=[
+            (value, label)
+            for value, label in AccountabilityEvent.ResourceType.choices
+            if value in ACCOUNTABILITY_DOMAIN_RESOURCES[AccountabilityDomain.SAFETY]
+        ],
         required=False,
         allow_blank=True,
     )

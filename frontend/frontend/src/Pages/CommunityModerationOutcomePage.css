@@ -285,5 +285,29 @@
 }
 
 .community-account-action-links {
-   margin-top: 12px;
+   display: flex;
+   flex-wrap: wrap;
+   gap: 10px 20px;
+   margin-top: 16px;
+}
+
+.community-outcome-card > a,
+.community-account-action-links a {
+   color: var(--brand-primary);
+   font-weight: 600;
+   text-decoration: none;
+}
+
+.community-outcome-card > a:hover,
+.community-account-action-links a:hover {
+   text-decoration: underline;
+}
+
+.community-account-action-card {
+   scroll-margin-top: 96px;
+}
+
+.community-account-action-card:focus {
+   outline: 2px solid var(--brand-primary);
+   outline-offset: 4px;
 }

@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from .accountability_service import record_accountability_event
 from .community_policy import community_policy_supports_account_enforcement
+from .community_governance_contract import restriction_capabilities_payload
 from .models import (
     AccountabilityEvent,
     CommunityAccountEnforcement,
@@ -32,6 +33,38 @@ TEMPORARY_DURATION_MAP = {
     "24_HOURS": timedelta(hours=24),
     "7_DAYS": timedelta(days=7),
     "30_DAYS": timedelta(days=30),
+}
+
+ACTION_LABELS = {
+    CommunityAccountEnforcement.Action.WARNING: "Warning",
+    CommunityAccountEnforcement.Action.TEMPORARY_RESTRICTION: "Temporary Community restriction",
+    CommunityAccountEnforcement.Action.INDEFINITE_RESTRICTION: "Indefinite Community restriction",
+}
+
+STATE_LABELS = {
+    "ACTIVE": "Active",
+    "WARNING": "Recorded",
+    "EXPIRED": "Expired",
+    "REVOKED": "No longer active",
+}
+
+REVOCATION_REASON_LABELS = {
+    CommunityAccountEnforcement.RevocationReason.REVIEW_REVERSED: "Removed after account-action review",
+    CommunityAccountEnforcement.RevocationReason.BASIS_REVERSED: "Underlying content decision reversed",
+    CommunityAccountEnforcement.RevocationReason.LIFTED_EARLY: "Restriction lifted early",
+    CommunityAccountEnforcement.RevocationReason.SUPERSEDED: "Replaced by a later restriction",
+}
+
+REVIEW_STATUS_LABELS = {
+    CommunityAccountEnforcementReview.Status.SUBMITTED: "Review requested",
+    CommunityAccountEnforcementReview.Status.UNDER_REVIEW: "Under review",
+    CommunityAccountEnforcementReview.Status.RESOLVED: "Review completed",
+    CommunityAccountEnforcementReview.Status.MOOT: "Review closed because the original content removal was reversed",
+}
+
+REVIEW_OUTCOME_LABELS = {
+    CommunityAccountEnforcementReview.Outcome.UPHELD: "Account action upheld",
+    CommunityAccountEnforcementReview.Outcome.REVERSED: "Account action reversed",
 }
 
 
@@ -147,7 +180,29 @@ def serialize_enforcement(enforcement, *, actor=None, now=None, include_internal
         "id": str(enforcement.pk),
         "safety_decision_id": str(enforcement.safety_decision_id),
         "action": enforcement.action,
+        "action_label": ACTION_LABELS.get(
+            enforcement.action,
+            enforcement.get_action_display(),
+        ),
         "state": state,
+        "state_label": (
+            "Reversed"
+            if state == "REVOKED"
+            and enforcement.revocation_reason in {
+                CommunityAccountEnforcement.RevocationReason.BASIS_REVERSED,
+                CommunityAccountEnforcement.RevocationReason.REVIEW_REVERSED,
+            }
+            else STATE_LABELS.get(state, state.title())
+        ),
+        "state_reason": enforcement.revocation_reason or None,
+        "state_reason_label": (
+            REVOCATION_REASON_LABELS.get(
+                enforcement.revocation_reason,
+                enforcement.get_revocation_reason_display(),
+            )
+            if enforcement.revocation_reason
+            else None
+        ),
         "user_rationale": enforcement.user_rationale,
         "policy": {
             "title": enforcement.policy_title_snapshot,
@@ -170,10 +225,22 @@ def serialize_enforcement(enforcement, *, actor=None, now=None, include_internal
             {
                 "id": str(review.pk),
                 "status": review.status,
+                "status_label": REVIEW_STATUS_LABELS.get(
+                    review.status,
+                    review.get_status_display(),
+                ),
                 "request_statement": review.request_statement,
                 "submitted_at": review.submitted_at,
                 "review_started_at": review.review_started_at,
                 "outcome": review.outcome or None,
+                "outcome_label": (
+                    REVIEW_OUTCOME_LABELS.get(
+                        review.outcome,
+                        review.get_outcome_display(),
+                    )
+                    if review.outcome
+                    else None
+                ),
                 "resolution_rationale": review.resolution_rationale,
                 "resolved_at": review.resolved_at,
             }
@@ -301,18 +368,51 @@ def get_user_community_access(user, *, now=None):
 
 def get_community_standing(user, *, history_limit=20):
     now = timezone.now()
-    history = (
+    records = (
         CommunityAccountEnforcement.objects.filter(user=user)
-        .select_related(
-            "issued_by",
-            "safety_decision",
-            "review",
-            "review__reviewer",
-        )
-        .order_by("-issued_at", "-id")[:history_limit]
+        .select_related("review")
+        .order_by("-issued_at", "-id")
     )
+    history = list(records[:history_limit])
+    access = get_user_community_access(user, now=now)
+
+    # Recent history is bounded for the Dashboard and Standing. The effective
+    # restriction and durable unread notice must not depend on that window.
+    active_enforcement = None
+    active_id = access["active_enforcement_id"]
+    if active_id:
+        active_enforcement = next(
+            (item for item in history if str(item.pk) == active_id), None
+        )
+        if active_enforcement is None:
+            active_enforcement = records.filter(pk=active_id).first()
+
+    latest_unseen = next(
+        (item for item in history if item.user_seen_at is None), None
+    )
+    if latest_unseen is None and access["has_unseen_action"]:
+        latest_unseen = records.filter(user_seen_at__isnull=True).first()
+    access_label = {
+        "FULL_ACCESS": "Full access",
+        "TEMPORARILY_RESTRICTED": "Temporarily restricted",
+        "INDEFINITELY_RESTRICTED": "Indefinitely restricted",
+    }.get(access["status"], "Full access")
+
     return {
-        "access": get_user_community_access(user, now=now),
+        "access": {
+            **access,
+            "label": access_label,
+        },
+        "restriction_capabilities": restriction_capabilities_payload(),
+        "active_enforcement": (
+            serialize_enforcement(active_enforcement, actor=user, now=now)
+            if active_enforcement is not None else None
+        ),
+        "latest_unseen_action": (
+            serialize_enforcement(latest_unseen, actor=user, now=now)
+            if latest_unseen is not None else None
+        ),
+        "history_count": records.count(),
         "history": [
             serialize_enforcement(item, actor=user, now=now)
             for item in history
@@ -1096,12 +1196,16 @@ def schedule_enforcement_notification(enforcement, *, event, review=None):
                 "safety_decision"
             ).get(pk=enforcement_id)
 
+            subject = (
+                "warning" if current.action == CommunityAccountEnforcement.Action.WARNING
+                else "restriction"
+            )
             if event == "ISSUED":
                 if current.action == CommunityAccountEnforcement.Action.WARNING:
                     title = "You received a Community warning"
                     message = (
-                        "Your Community access is unchanged. Open Community Standing "
-                        "to review the reason and policy."
+                        "This warning does not limit your Community access. Open this "
+                        "notification to read the reason and Community rule."
                     )
                 elif (
                     current.action
@@ -1110,38 +1214,38 @@ def schedule_enforcement_notification(enforcement, *, event, review=None):
                     title = "Your Community access is temporarily restricted"
                     message = (
                         "You can still read Community content, report unsafe content, "
-                        "and use TruthLens verification. Open Community Standing for details."
+                        "and use Verify. Open this notification for details."
                     )
                 else:
-                    title = "Your Community access is indefinitely restricted"
+                    title = "Your Community participation is restricted"
                     message = (
-                        "Your contribution access has no automatic end date. Open "
-                        "Community Standing to review the reason and your review options."
+                        "Your Community restriction has no automatic end date. Open this "
+                        "notification to see the reason and available review options."
                     )
                 dedupe = f"community-enforcement:{current.pk}:issued"
             elif event == "REVIEW_RESOLVED":
-                title = "Your Community account-action review was resolved"
+                title = f"Your {subject} review is complete"
                 outcome = review.outcome if review is not None else ""
                 message = (
-                    "Your review is complete. Platform Safety reversed the account action. "
-                    "Open Community Standing to review the outcome."
+                    f"Your review is complete. Platform Safety withdrew this {subject}. "
+                    "Open this notification to read the decision."
                     if outcome == CommunityAccountEnforcementReview.Outcome.REVERSED
-                    else "Your review is complete. Platform Safety upheld the account action. "
-                    "Open Community Standing to review the outcome."
+                    else f"Your review is complete. Platform Safety decided to keep this {subject}. "
+                    "Open this notification to read the decision."
                 )
                 dedupe = f"community-enforcement:{current.pk}:review-resolved"
             elif event == "BASIS_REVERSED":
-                title = "Your Community account action was reversed"
+                title = f"Your Community {subject} was withdrawn"
                 message = (
-                    "The underlying content-removal decision was reversed, so the "
-                    "dependent account action no longer applies."
+                    "The original content removal was overturned, so the "
+                    f"{subject} based on it no longer applies."
                 )
                 dedupe = f"community-enforcement:{current.pk}:basis-reversed"
             else:
                 title = "Your Community restriction was lifted"
                 message = (
                     "Platform Safety ended this Community restriction early. Open "
-                    "Community Standing to review the update."
+                    "this notification to read the update."
                 )
                 dedupe = f"community-enforcement:{current.pk}:lifted"
 

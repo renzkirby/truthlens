@@ -1,14 +1,19 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 
 import { useAuth } from "../hooks/useAuth";
 import { resolveApiEndpoint } from "../utils/api";
 import { userFacingErrorMessage } from "../utils/userFacingError";
+import { ACCOUNT_ACTION_ANCHOR, communityActionSubject, communityReviewLabel, policyHref } from "../utils/communityGovernanceNavigation";
 import "./CommunityModerationOutcomePage.css";
 
 const formatter = new Intl.DateTimeFormat(undefined, {
-   dateStyle: "medium",
-   timeStyle: "short",
+   year: "numeric",
+   month: "short",
+   day: "numeric",
+   hour: "numeric",
+   minute: "2-digit",
+   timeZoneName: "short",
 });
 
 function formatDate(value) {
@@ -17,8 +22,8 @@ function formatDate(value) {
    return Number.isNaN(date.getTime()) ? "Not recorded" : formatter.format(date);
 }
 
-function CommunityModerationOutcomePage() {
-   const { decisionId } = useParams();
+function CommunityModerationOutcomeContent({ decisionId }) {
+   const { hash } = useLocation();
    const { authFetch } = useAuth();
    const [outcome, setOutcome] = useState(null);
    const [error, setError] = useState(null);
@@ -50,6 +55,18 @@ function CommunityModerationOutcomePage() {
       };
    }, [authFetch, decisionId]);
 
+   const accountActionId = outcome?.account_enforcement?.id;
+   useEffect(() => {
+      if (!accountActionId || hash !== `#${ACCOUNT_ACTION_ANCHOR}`) return undefined;
+      const frame = window.requestAnimationFrame(() => {
+         const target = document.getElementById(ACCOUNT_ACTION_ANCHOR);
+         if (!target) return;
+         target.scrollIntoView({ block: "start", behavior: "auto" });
+         target.focus({ preventScroll: true });
+      });
+      return () => window.cancelAnimationFrame(frame);
+   }, [accountActionId, hash]);
+
    const handleRequestSubmit = async (event) => {
       event.preventDefault();
       const statement = requestStatement.trim();
@@ -76,10 +93,10 @@ function CommunityModerationOutcomePage() {
       } catch (requestErrorValue) {
          setRequestError(
             userFacingErrorMessage(requestErrorValue, {
-               fallback: "We couldn't submit this reconsideration request. Try again.",
-               conflictMessage: "This removal can no longer accept a reconsideration request.",
-               permissionMessage: "This moderation outcome cannot be reconsidered by this account.",
-               serviceMessage: "Reconsideration is temporarily unavailable. Try again shortly.",
+               fallback: "We couldn't submit this content decision review request. Try again.",
+               conflictMessage: "This removal can no longer accept a content decision review request.",
+               permissionMessage: "This content decision cannot be reviewed again by this account.",
+               serviceMessage: "Content decision review is temporarily unavailable. Try again shortly.",
             }),
          );
       } finally {
@@ -138,10 +155,10 @@ function CommunityModerationOutcomePage() {
       return (
          <main className="community-outcome-page">
             <section className="community-outcome-state">
-               <h1>Moderation outcome unavailable</h1>
+               <h1>Unable to load this decision</h1>
                <p>
                   {userFacingErrorMessage(error, {
-                     fallback: "We couldn't load this moderation outcome.",
+                     fallback: "We couldn't load this decision.",
                      notFoundMessage: "This moderation outcome is not available to this account.",
                   })}
                </p>
@@ -155,7 +172,7 @@ function CommunityModerationOutcomePage() {
       return (
          <main className="community-outcome-page">
             <section className="community-outcome-state" role="status">
-               <p>Loading moderation outcome…</p>
+               <p>Loading decision…</p>
             </section>
          </main>
       );
@@ -185,6 +202,7 @@ function CommunityModerationOutcomePage() {
         }[accountEnforcement.action] || accountEnforcement.action)
       : null;
    const accountReview = accountEnforcement?.review || null;
+   const actionSubject = communityActionSubject(accountEnforcement?.action);
 
    const heading = (() => {
       if (reversed) {
@@ -221,11 +239,11 @@ function CommunityModerationOutcomePage() {
                {removed && outcome.policy?.violation_title ? (
                   <dl className="community-outcome-details">
                      <div>
-                        <dt>Community Guidelines finding</dt>
+                        <dt>Community rule</dt>
                         <dd>{outcome.policy.violation_title}</dd>
                      </div>
                      <div>
-                        <dt>Policy</dt>
+                        <dt>Guidelines version</dt>
                         <dd>{outcome.policy.title} · Version {outcome.policy.version}</dd>
                      </div>
                   </dl>
@@ -236,57 +254,57 @@ function CommunityModerationOutcomePage() {
                   <p>{outcome.rationale}</p>
                </div>
 
-               <Link to="/community-guidelines">Read the Community Guidelines</Link>
+               <Link to={policyHref(outcome.policy?.version, outcome.policy?.violation_code)}>
+                  {outcome.policy?.violation_code ? "Read the rule used for this decision" : "Read the Community Guidelines used for this decision"}
+               </Link>
             </section>
 
             {isAuthor && accountEnforcement ? (
-               <section className="community-outcome-card community-account-action-card">
-                  <span className="community-outcome-eyebrow">Community access action</span>
+               <section id={ACCOUNT_ACTION_ANCHOR} tabIndex={-1} className="community-outcome-card community-account-action-card">
+                  <span className="community-outcome-eyebrow">Warning or restriction</span>
                   <div className="community-outcome-heading">
                      <div>
                         <h2>{accountActionLabel}</h2>
                         <p>
-                           This account-level action is separate from the content-removal decision above.
+                           This {actionSubject} is separate from the decision to remove your content.
                         </p>
                      </div>
-                     <strong>
-                        {accountEnforcement.state === "ACTIVE"
-                           ? "Active"
-                           : accountEnforcement.state === "EXPIRED"
-                             ? "Expired"
-                             : accountEnforcement.state === "REVOKED"
-                               ? "No longer active"
-                               : "Recorded"}
-                     </strong>
+                     <strong>{accountEnforcement.state_label || "Recorded"}</strong>
                   </div>
 
                   <dl className="community-outcome-details">
                      <div>
-                        <dt>Community Guidelines finding</dt>
+                        <dt>Community rule</dt>
                         <dd>{accountEnforcement.violation?.title || "Community Guidelines"}</dd>
                      </div>
                      <div>
-                        <dt>Policy</dt>
+                        <dt>Guidelines version</dt>
                         <dd>
                            {accountEnforcement.policy?.title} · Version {accountEnforcement.policy?.version}
                         </dd>
                      </div>
                      {accountEnforcement.restriction_ends_at ? (
                         <div>
-                           <dt>Restriction ends</dt>
+                           <dt>{accountEnforcement.state === "EXPIRED" ? "Restriction ended" : accountEnforcement.state === "REVOKED" ? "Original end date" : "Restriction ends"}</dt>
                            <dd>{formatDate(accountEnforcement.restriction_ends_at)}</dd>
+                        </div>
+                     ) : null}
+                     {accountEnforcement.state_reason_label ? (
+                        <div>
+                           <dt>Reason for update</dt>
+                           <dd>{accountEnforcement.state_reason_label}</dd>
                         </div>
                      ) : null}
                   </dl>
 
                   <div className="community-outcome-rationale">
-                     <h3>Why this account action was issued</h3>
+                     <h3>Why you received this {actionSubject}</h3>
                      <p>{accountEnforcement.user_rationale}</p>
                   </div>
 
                   {accountEnforcement.revoked_at ? (
                      <div className="community-account-action-update">
-                        <h3>Account action updated</h3>
+                        <h3>What changed</h3>
                         <p>{accountEnforcement.revocation_rationale}</p>
                         <small>Updated {formatDate(accountEnforcement.revoked_at)}</small>
                      </div>
@@ -294,13 +312,9 @@ function CommunityModerationOutcomePage() {
 
                   {accountReview ? (
                      <div className="community-account-review-summary">
-                        <h3>Account-action review</h3>
+                        <h3>Review of your {actionSubject}</h3>
                         <p>
-                           {accountReview.outcome
-                              ? accountReview.outcome === "REVERSED"
-                                 ? "Platform Safety reversed the account action."
-                                 : "Platform Safety upheld the account action."
-                              : "Your account-action review is pending Platform Safety review."}
+                           {communityReviewLabel(accountReview, accountEnforcement.action)}
                         </p>
                         {accountReview.resolution_rationale ? (
                            <div className="community-outcome-rationale">
@@ -319,8 +333,7 @@ function CommunityModerationOutcomePage() {
                   {accountEnforcement.can_request_review ? (
                      <>
                         <p className="community-outcome-helper">
-                           You can request one review of this account action. This is separate
-                           from asking Platform Safety to reconsider the content removal.
+                           You can ask for one review of this {actionSubject}. This is separate from asking Platform Safety to review the content removal.
                         </p>
                         {!accountReviewOpen ? (
                            <button
@@ -331,7 +344,7 @@ function CommunityModerationOutcomePage() {
                                  setAccountReviewError("");
                               }}
                            >
-                              Request account-action review
+                              Request {actionSubject} review
                            </button>
                         ) : (
                            <form
@@ -339,7 +352,7 @@ function CommunityModerationOutcomePage() {
                               onSubmit={handleAccountReviewSubmit}
                            >
                               <label htmlFor="community-account-review-statement">
-                                 Why should this account action be reviewed?
+                                 Why should this {actionSubject} be reviewed? (At least 20 characters)
                               </label>
                               <textarea
                                  id="community-account-review-statement"
@@ -387,12 +400,14 @@ function CommunityModerationOutcomePage() {
                   ) : null}
 
                   <div className="community-account-action-links">
+                     <Link to="/community-standing">View Community Standing</Link>
                      <Link
-                        to={`/community-guidelines?version=${encodeURIComponent(
-                           accountEnforcement.policy?.version || outcome.policy?.version || "",
-                        )}`}
+                        to={policyHref(
+                           accountEnforcement.policy?.version || outcome.policy?.version,
+                           accountEnforcement.violation?.code || outcome.policy?.violation_code,
+                        )}
                      >
-                        Read the policy version used for this action
+                        Read Community rule
                      </Link>
                   </div>
                </section>
@@ -400,30 +415,30 @@ function CommunityModerationOutcomePage() {
 
             {reconsideration ? (
                <section className="community-outcome-card community-reconsideration-card">
-                  <span className="community-outcome-eyebrow">Reconsideration</span>
+                  <span className="community-outcome-eyebrow">Content removal review</span>
                   <div className="community-outcome-heading">
                      <div>
                         <h2>
                            {reconsiderationPending
-                              ? "Reconsideration requested"
+                              ? "Content removal review requested"
                               : reconsideration.outcome === "REVERSED"
-                                ? "Removal reversed"
-                                : "Removal upheld"}
+                                ? "Content restored"
+                                : "Removal confirmed after review"}
                         </h2>
                      </div>
                      <strong>
                         {reconsiderationPending
-                           ? "Under review"
+                           ? "Review requested"
                            : reconsideration.outcome === "REVERSED"
                              ? "Restored"
-                             : "Upheld"}
+                             : "Removal kept"}
                      </strong>
                   </div>
 
                   {reconsiderationPending ? (
                      <p>
                         Platform Safety will review the original removal again. The {targetLabel} remains removed
-                        while the reconsideration is pending.
+                        while the review is pending.
                      </p>
                   ) : (
                      <>
@@ -433,7 +448,7 @@ function CommunityModerationOutcomePage() {
                               : "Platform Safety reviewed the request and kept the original removal in place."}
                         </p>
                         <div className="community-outcome-rationale">
-                           <h3>Reconsideration explanation</h3>
+                           <h3>Reason for the review decision</h3>
                            <p>{reconsideration.resolution_rationale}</p>
                         </div>
                      </>
@@ -451,10 +466,10 @@ function CommunityModerationOutcomePage() {
 
             {isAuthor && outcome.can_request_reconsideration ? (
                <section className="community-outcome-card">
-                  <span className="community-outcome-eyebrow">Reconsideration</span>
+                  <span className="community-outcome-eyebrow">Content removal review</span>
                   <h2>Think this removal was a mistake?</h2>
                   <p>
-                     You can request one reconsideration of this removal. Explain what Platform Safety
+                     You can request one review of this removal. Explain what Platform Safety
                      should review again. The content stays removed while the request is reviewed.
                   </p>
 
@@ -467,15 +482,15 @@ function CommunityModerationOutcomePage() {
                            setRequestError("");
                         }}
                      >
-                        Request reconsideration
+                        Request removal review
                      </button>
                   ) : (
                      <form className="community-reconsideration-form" onSubmit={handleRequestSubmit}>
-                        <label htmlFor="community-reconsideration-statement">
-                           Why should this decision be reconsidered?
+                        <label htmlFor="community-review-statement">
+                           Why should Platform Safety review this removal? (At least 20 characters)
                         </label>
                         <textarea
-                           id="community-reconsideration-statement"
+                           id="community-review-statement"
                            value={requestStatement}
                            minLength={20}
                            maxLength={2000}
@@ -525,7 +540,7 @@ function CommunityModerationOutcomePage() {
                   {reversed ? (
                      <div className="community-outcome-restored">
                         <p className="community-outcome-helper">
-                           The {targetLabel} was restored after reconsideration.
+                           The {targetLabel} was restored after review.
                         </p>
                         <Link to={restoredTargetUrl}>
                            View restored {targetLabel}
@@ -533,7 +548,7 @@ function CommunityModerationOutcomePage() {
                      </div>
                   ) : removed ? (
                      <p className="community-outcome-helper">
-                        The original {targetLabel} is no longer available in Community circulation.
+                        The original {targetLabel} is no longer visible in the Community.
                      </p>
                   ) : null}
                </section>
@@ -565,6 +580,11 @@ function CommunityModerationOutcomePage() {
          </div>
       </main>
    );
+}
+
+function CommunityModerationOutcomePage() {
+   const { decisionId } = useParams();
+   return <CommunityModerationOutcomeContent key={decisionId} decisionId={decisionId} />;
 }
 
 export default CommunityModerationOutcomePage;

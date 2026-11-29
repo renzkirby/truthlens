@@ -210,9 +210,14 @@
 }
 
 .community-report-dialog-primary {
-  border: 1px solid var(--tl-color-status-warning-border);
-  color: var(--tl-color-status-warning-text);
-  background: var(--tl-color-status-warning-bg);
+  border: 1px solid var(--tl-color-brand-primary);
+  color: var(--tl-color-text-inverse);
+  background: var(--tl-color-brand-primary);
+}
+
+.community-report-dialog-primary:not(:disabled):hover {
+  border-color: var(--tl-color-brand-primary-hover);
+  background: var(--tl-color-brand-primary-hover);
 }
 
 @media (max-width: 640px) {

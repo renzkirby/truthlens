@@ -316,6 +316,11 @@ class AccountabilityApiTests(TestCase):
         admin_response = self.authenticated_client(self.platform_admin).get(self.platform_url)
         self.assertEqual(admin_response.status_code, 200)
         self.assertEqual(admin_response.data["scope"], "PLATFORM")
+        invalid_resource = self.authenticated_client(self.safety_moderator).get(
+            self.platform_url,
+            {"resource_type": AccountabilityEvent.ResourceType.OFFICIAL_FACT_CHECK},
+        )
+        self.assertEqual(invalid_resource.status_code, 400)
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["scope"], "PLATFORM")
@@ -336,5 +341,12 @@ class AccountabilityApiTests(TestCase):
         )
         self.assertEqual(
             response.data["filter_options"]["resources"],
-            [{"value": "MODERATION_CASE", "label": "Moderation Case"}],
+            [
+                {"value": "MODERATION_CASE", "label": "Moderation Case"},
+                {"value": "USER_ACCOUNT", "label": "User Account"},
+            ],
+        )
+        self.assertNotIn(
+            str(organization_event.id),
+            [item["id"] for item in admin_response.data["results"]],
         )
