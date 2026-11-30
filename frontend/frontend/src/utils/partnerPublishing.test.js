@@ -24,7 +24,7 @@ test("mixed responses preserve order and typed identities", () => {
 });
 
 
-import { canManagePartnerPublications, publicationEditorFields, publicationContentPayload, publicationImageIssue } from "./partnerPublishing.js";
+import { canManagePartnerPublications, publicationEditorFields, publicationContentPayload, publicationImageIssue, republicationFieldErrors } from "./partnerPublishing.js";
 
 test("only eligible organization membership shows publishing entry", () => {
    const user = { workspace: { memberships: ["ADMIN", "LEAD_VERIFIER", "VERIFICATION_REVIEWER", "RESEARCHER"].map(role => ({
@@ -49,11 +49,18 @@ test("article-only fields never leak into post or original article payloads", ()
    assert.equal(post.article_origin,"");
 });
 
-test("image selection requires valid size, format, description and rights", () => {
+test("image selection permits optional description but enforces size, format and rights", () => {
    const file = {size: 200, type:"image/png"};
    assert.equal(publicationImageIssue(file, "Poster", "", true),"");
-   assert.ok(publicationImageIssue(file, "", "", true));
+   assert.equal(publicationImageIssue(file, "", "", true), "");
+   assert.ok(publicationImageIssue(file, "x".repeat(501), "", true));
    assert.ok(publicationImageIssue(file, "Poster", "", false));
    assert.ok(publicationImageIssue({...file,size:6*1024*1024}, "Poster", "", true));
    assert.ok(publicationImageIssue({...file,type:"image/svg+xml"}, "Poster", "", true));
+});
+
+test("republication errors distinguish missing format from invalid URL", () => {
+   assert.deepEqual(republicationFieldErrors({republication_mode:"", original_source_url:"https://example.org/article"}), {republication_mode:"Select a republication format."});
+   assert.deepEqual(republicationFieldErrors({republication_mode:"EXCERPT", original_source_url:"javascript:alert(1)"}), {original_source_url:"Enter a valid HTTP or HTTPS article URL."});
+   assert.deepEqual(republicationFieldErrors({republication_mode:"FULL", original_source_url:"https://example.org/article"}), {});
 });

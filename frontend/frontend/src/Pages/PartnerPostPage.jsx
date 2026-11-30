@@ -10,6 +10,7 @@ import { categoryLabel, publicationLabel } from "../utils/partnerPublishing";
 import { richTextToPlain, safeRichTextHref } from "../components/richtext/documentUtils";
 import RichTextRenderer from "../components/richtext/RichTextRenderer";
 import RichTextEditor from "../components/richtext/RichTextEditor";
+import PublicationConfirmDialog from "../components/partners/PublicationConfirmDialog";
 import PartnerLogo from "../components/partners/PartnerLogo";
 import CommunityReportDialog from "../components/community/CommunityReportDialog";
 import timeAgo from "../utils/timeAgo";
@@ -40,6 +41,7 @@ function PartnerPostContent({ postId, isCommunity }) {
    const [reply, setReply] = useState(null);
    const [editing, setEditing] = useState(null);
    const [busy, setBusy] = useState(false);
+   const [confirmation, setConfirmation] = useState(null);
    const [report, setReport] = useState(null);
    const [actionError, setActionError] = useState("");
    useDocumentTitle(post?.title || "Partner publication | TruthLens");
@@ -89,8 +91,9 @@ function PartnerPostContent({ postId, isCommunity }) {
       finally { setBusy(false); }
    }
 
-   async function withdraw(comment) {
-      if (busy || !window.confirm("Remove this comment? Existing replies will remain.")) return;
+   async function withdraw(comment, confirmed = false) {
+      if (busy) return;
+      if (!confirmed) {setConfirmation({title:"Remove comment?",message:"Existing replies will remain.",label:"Remove comment",destructive:true,action:()=>{setConfirmation(null);withdraw(comment,true);}});return;}
       setBusy(true); setActionError("");
       try {
          await authFetch(endpoint + `comments/${comment.id}/`, { method: "DELETE", body: { expected_revision: comment.revision } });
@@ -137,7 +140,7 @@ function PartnerPostContent({ postId, isCommunity }) {
             {post.original_published_at && <p>Originally published on {post.original_published_at}</p>}
             {source && <a href={source} target="_blank" rel="noopener noreferrer">View original publication ↗</a>}
          </aside>}
-         {post.has_image && <figure><img className="partner-post-image" src={endpoint + "image/"} alt={post.image_alt || ""} />{post.image_credit && <figcaption>{post.image_credit}</figcaption>}</figure>}
+         {post.has_image && <figure><img className="partner-post-image" src={endpoint + "image/"} alt={post.image_alt || "Publication image"} />{post.image_credit && <figcaption>{post.image_credit}</figcaption>}</figure>}
          <RichTextRenderer value={post.body_rich} fallbackText={post.body} profile={post.content_type === "ARTICLE" ? "publication" : "discussion"} />
          <footer className="partner-post-actions"><button type="button" onClick={share}>Copy link</button>{user && canReport && <button type="button" onClick={() => setReport({ label: kind.toLowerCase() })}>Report</button>}</footer>
       </article>
@@ -167,6 +170,7 @@ function PartnerPostContent({ postId, isCommunity }) {
             <button className="partner-primary-button" disabled={busy || !richTextToPlain(body).trim()} type="submit">{busy ? "Saving…" : editing ? "Save changes" : reply ? "Reply" : "Comment"}</button>
          </form> : <p className="partner-post-meta">{user ? "Your account cannot currently contribute to Community." : <Link to="/login">Sign in to comment or report.</Link>}</p>}
       </section>
+      {confirmation && <PublicationConfirmDialog confirmation={confirmation} onClose={()=>setConfirmation(null)} busy={busy}/>}
       {report && <CommunityReportDialog key={report.commentId || post.id} open busy={busy} targetLabel={report.label} onClose={() => setReport(null)} onSubmit={submitReport} />}
    </section>;
 }

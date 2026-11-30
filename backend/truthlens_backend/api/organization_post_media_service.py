@@ -152,9 +152,9 @@ def _lock_image_target(*, organization_id, post_id, actor, expected_revision):
 
 
 def replace_post_image(*, organization_id, post_id, actor, expected_revision, uploaded_file,
-                       alt, credit="", rights_confirmed=False, storage=None):
-    if not isinstance(alt, str) or not alt.strip() or len(alt.strip()) > 500:
-        raise ValidationError({"image_alt": "Enter a short image description (up to 500 characters)."})
+                       alt="", credit="", rights_confirmed=False, storage=None):
+    if not isinstance(alt, str) or len(alt.strip()) > 500:
+        raise ValidationError({"image_alt": "Image description must be 500 characters or fewer."})
     if not isinstance(credit, str) or len(credit.strip()) > 255:
         raise ValidationError({"image_credit": "Enter a credit of up to 255 characters."})
     if rights_confirmed is not True:

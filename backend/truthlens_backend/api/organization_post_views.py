@@ -109,7 +109,7 @@ class PublishInput(RevisionInput):
 
 class ImageInput(RevisionInput):
     image = serializers.FileField(max_length=255)
-    alt = serializers.CharField(max_length=500)
+    alt = serializers.CharField(max_length=500, allow_blank=True, required=False, default="")
     credit = serializers.CharField(max_length=255, allow_blank=True, required=False, default="")
     rights_confirmed = serializers.BooleanField()
 

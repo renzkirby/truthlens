@@ -7399,7 +7399,7 @@ class OrganizationPost(models.Model):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(condition=(Q(image_object_key="", image_alt="", image_credit="", image_rights_confirmed_at__isnull=True, image_rights_confirmed_by__isnull=True) | (~Q(image_object_key="") & ~Q(image_alt="") & Q(image_rights_confirmed_at__isnull=False))), name="org_post_image_shape_ck"),
+            models.CheckConstraint(condition=(Q(image_object_key="", image_alt="", image_credit="", image_rights_confirmed_at__isnull=True, image_rights_confirmed_by__isnull=True) | (~Q(image_object_key="") & Q(image_rights_confirmed_at__isnull=False))), name="org_post_image_shape_ck"),
             models.CheckConstraint(condition=Q(content_type__in=["POST", "ARTICLE"]), name="org_post_content_type_ck"),
             models.CheckConstraint(condition=Q(published_at__isnull=False) | Q(withdrawn_at__isnull=True, safety_removed_at__isnull=True), name="org_post_draft_state_ck"),
             models.CheckConstraint(condition=Q(published_at__isnull=True) | (Q(content_type="POST") & ~Q(body="")) | (Q(content_type="ARTICLE") & ~Q(body="") & ~Q(title="") & Q(article_origin__in=["ORIGINAL", "REPUBLISHED"])), name="org_post_published_shape_ck"),

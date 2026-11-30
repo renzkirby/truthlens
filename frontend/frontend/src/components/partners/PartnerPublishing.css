@@ -67,3 +67,38 @@
 
 .partner-management-row,.partner-composer-subsection { background:var(--tl-color-bg-surface); }
 .partner-publishing-entry a.tl-button--primary { color:var(--tl-color-text-inverse); }
+
+/* Publication cards share the spacing and action hierarchy of Community discussions. */
+.partner-post-card { gap:0; border:1px solid var(--tl-color-border-default); border-radius:var(--tl-radius-lg); background:var(--tl-color-bg-surface); }
+.partner-post-card > .partner-post-identity { padding:var(--tl-space-5) var(--tl-space-6) var(--tl-space-4); }
+.partner-post-card .partner-logo--compact { width:40px; height:40px; }
+.partner-post-card-body { display:grid; gap:var(--tl-space-3); padding:0 var(--tl-space-6) var(--tl-space-5); min-width:0; }
+.partner-post-card .partner-post-image-link { background:var(--tl-color-bg-subtle); border-radius:8px; overflow:hidden; }
+.partner-post-card .partner-post-image { max-height:320px; width:100%; object-fit:contain; }
+.partner-card-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--tl-space-1); padding:var(--tl-space-3) var(--tl-space-4); border-top:1px solid var(--tl-color-border-light); }
+.partner-card-actions a,.partner-card-actions button { display:flex; justify-content:center; align-items:center; gap:6px; padding:8px 4px; min-height:40px; min-width:0; border:0; border-radius:8px; background:transparent; color:var(--tl-color-text-muted); text-decoration:none; font:inherit; font-size:.875rem; font-weight:600; cursor:pointer; }
+.partner-card-actions a:last-child { color:var(--tl-color-brand-primary); }
+.partner-card-actions a:hover,.partner-card-actions button:hover { background:var(--tl-color-bg-subtle); }
+.partner-card-actions a:focus-visible,.partner-card-actions button:focus-visible { outline:2px solid var(--tl-focus-color); outline-offset:2px; }
+.partner-image-dropzone { display:grid; justify-items:center; gap:8px; border:2px dashed var(--tl-color-border-default); border-radius:12px; padding:24px 16px; text-align:center; background:var(--tl-color-bg-subtle); overflow-wrap:anywhere; min-width:0; }
+.partner-image-dropzone.is-dragging { border-color:var(--tl-color-brand-primary); background:var(--tl-color-bg-surface); }
+.partner-image-dropzone > svg { color:var(--tl-color-text-muted); }
+.partner-image-dropzone input[hidden] { display:none; }
+.partner-image-details { padding:8px 0; }
+.partner-image-details summary { cursor:pointer; font-weight:500; }
+.partner-image-details label { margin-top:12px; }
+.partner-required,.partner-field-error { color:var(--tl-color-danger,#b44444); }
+.partner-composer-fields [aria-invalid="true"] { border-color:var(--tl-color-danger,#b44444); }
+.partner-composer-fields [id^="partner-field-"] { scroll-margin-top:100px; }
+.partner-confirm-dialog { box-sizing:border-box; position:fixed; inset:0; margin:auto; width:min(440px,calc(100% - 32px)); max-height:calc(100% - 32px); border:1px solid var(--tl-color-border-default); border-radius:var(--tl-radius-lg); padding:24px; color:var(--tl-color-text-main); background:var(--tl-color-bg-surface); }
+.partner-confirm-dialog::backdrop { background:rgba(0,0,0,.55); }
+.partner-confirm-dialog h2 { margin:0 0 12px; font-size:1.25rem; }
+.partner-confirm-dialog p { margin:0; line-height:1.55; overflow-wrap:anywhere; }
+.partner-confirm-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:10px; margin-top:24px; }
+@media(max-width:520px) {
+   .partner-post-card > .partner-post-identity,.partner-post-card-body { padding-left:16px; padding-right:16px; }
+   .partner-card-actions { padding:8px; }
+   .partner-card-actions a,.partner-card-actions button { font-size:.75rem; gap:4px; }
+   .partner-card-actions svg { flex-shrink:0; }
+   .partner-post-card .partner-post-image { max-height:260px; }
+}

@@ -80,8 +80,20 @@ export function publicationImageIssue(file, alt, credit, rights) {
    if (!file) return "";
    if (file.size > 5 * 1024 * 1024 || file.size <= 0) return "Choose an image no larger than 5 MiB.";
    if (file.type && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) return "Choose a JPEG, PNG or WebP image.";
-   if (!alt.trim() || alt.trim().length > 500) return "Enter an image description of up to 500 characters.";
+   if (alt.trim().length > 500) return "Image description must be 500 characters or fewer.";
    if (credit.trim().length > 255) return "Enter an image credit of up to 255 characters.";
    if (!rights) return "Confirm that you have permission to use the image.";
    return "";
+}
+
+export function republicationFieldErrors(payload) {
+   const errors = {};
+   if (!["FULL", "EXCERPT"].includes(payload.republication_mode)) errors.republication_mode = "Select a republication format.";
+   try {
+      const url = new URL(payload.original_source_url);
+      if (!/^https?:\/\//i.test(payload.original_source_url) || !["http:", "https:"].includes(url.protocol) || !url.hostname) throw new Error("Invalid URL");
+   } catch {
+      errors.original_source_url = payload.original_source_url ? "Enter a valid HTTP or HTTPS article URL." : "Enter the original article URL.";
+   }
+   return errors;
 }

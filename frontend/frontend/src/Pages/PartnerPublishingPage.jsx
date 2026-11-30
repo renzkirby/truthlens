@@ -9,6 +9,7 @@ import { userFacingErrorMessage } from "../utils/userFacingError";
 import { publicationLabel } from "../utils/partnerPublishing";
 import { getWorkspaceMembership } from "../utils/workspace";
 import Button from "../components/ui/Button";
+import PublicationConfirmDialog from "../components/partners/PublicationConfirmDialog";
 import PartnerPublicationComposer from "../components/partners/PartnerPublicationComposer";
 import "../components/partners/PartnerPublishing.css";
 
@@ -36,6 +37,7 @@ function PublishingContent({ organizationId }) {
    const [editor,setEditor] = useState(null);
    const [opening,setOpening] = useState(null);
    const [busy,setBusy] = useState(false);
+   const [confirmation,setConfirmation] = useState(null);
    const openingRef = useRef(false);
    const actionRef = useRef(false);
    const mounted = useRef(false);
@@ -75,10 +77,10 @@ function PublishingContent({ organizationId }) {
       finally { openingRef.current = false; if (mounted.current) setOpening(null); }
    }
 
-   async function remove(row) {
+   async function remove(row, confirmed = false) {
       if (actionRef.current || openingRef.current) return;
       const draft = row.state === "DRAFT";
-      if (!window.confirm(draft ? "Discard this draft permanently?" : "Withdraw this publication? It will no longer be visible to Community readers.")) return;
+      if (!confirmed) {setConfirmation({title:draft?"Discard draft?":"Withdraw publication?",message:draft?"This draft will be permanently discarded.":"It will no longer be visible to Community readers.",label:draft?"Discard draft":"Withdraw publication",destructive:true,action:()=>{setConfirmation(null);remove(row,true);}});return;}
       actionRef.current = true; setBusy(true);
       try {
          await authFetch(endpoint + `${row.id}/`,{method:"DELETE",body:{expected_revision:row.revision}});
@@ -127,5 +129,6 @@ function PublishingContent({ organizationId }) {
             {result.next_offset!=null && <Button variant="secondary" onClick={()=>setOffset(result.next_offset)}>Next</Button>}
          </nav>
       </>}
+      {confirmation && <PublicationConfirmDialog confirmation={confirmation} onClose={()=>setConfirmation(null)} busy={busy}/>}
    </section>;
 }

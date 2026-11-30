@@ -112,10 +112,18 @@ class OrganizationPostManagementTests(TestCase):
             normalize_post_image(BytesIO(b"x" * (5 * 1024 * 1024 + 1)))
         post = self.draft()
         with self.assertRaises(ValidationError):
-            replace_post_image(**self.kwargs(post, self.creator), uploaded_file=png(), alt="", rights_confirmed=True, storage=self.storage)
+            replace_post_image(**self.kwargs(post, self.creator), uploaded_file=png(), alt="x" * 501, rights_confirmed=True, storage=self.storage)
         with self.assertRaises(ValidationError):
             replace_post_image(**self.kwargs(post, self.creator), uploaded_file=png(), alt="Poster", storage=self.storage)
         self.assertFalse(self.storage.data)
+
+    def test_optional_image_description_persists_and_publishes(self):
+        draft = replace_post_image(**self.kwargs(self.draft(), self.creator), uploaded_file=png(), rights_confirmed=True, storage=self.storage)
+        draft.refresh_from_db()
+        self.assertEqual(draft.image_alt, "")
+        self.assertTrue(draft.image_object_key)
+        published = self.publish(draft)
+        self.assertTrue(read_public_post_image(organization_id=self.org.pk, post_id=published.pk, storage=self.storage).startswith(b"\x89PNG"))
 
     def test_published_management_uses_actual_publisher_or_admin(self):
         published = self.publish(self.draft())
