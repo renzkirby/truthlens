@@ -84,7 +84,7 @@ def community_feed(request):
     page = items[:PAGE_SIZE]
     results = [{
         "item_type": item_kind, "id": str(pk), "created_at": time,
-        "content": CommunityFeedThreadSerializer(row, context={"request": request}).data if item_kind == THREAD else project_post(row),
+        "content": CommunityFeedThreadSerializer(row, context={"request": request}).data if item_kind == THREAD else project_post(row, actor=request.user),
     } for time, item_kind, pk, row in page]
     next_url = None
     if len(items) > PAGE_SIZE:

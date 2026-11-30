@@ -89,6 +89,8 @@ def report_partner_content(*, organization_id, post_id, actor, reason, notes=Non
         target_type = CommunityReport.TargetType.PARTNER_COMMENT
     else:
         target_type = CommunityReport.TargetType.PARTNER_POST
+        if post.published_by_id == current_actor.pk:
+            raise ValidationError("You cannot report a publication you published.")
         # Freeze eligibility at intake; active affiliation or documented
         # publishing responsibility must never produce personal report credit.
         affiliated = OrganizationMembership.objects.filter(

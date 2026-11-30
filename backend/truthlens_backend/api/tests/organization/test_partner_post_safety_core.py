@@ -49,7 +49,9 @@ class PartnerPostSafetyCoreTests(TestCase):
 
     def test_institutional_removal_and_frozen_report_credit(self):
         external, case = self.report()
-        internal, same_case = self.report(self.publisher)
+        colleague = User.objects.create_user(username="internal-reporter")
+        OrganizationMembership.objects.create(organization=self.org, user=colleague, role="RESEARCHER", status="ACTIVE")
+        internal, same_case = self.report(colleague)
         self.assertEqual(case.pk, same_case.pk)
         self.assertTrue(external.reputation_eligible)
         self.assertFalse(internal.reputation_eligible)
@@ -68,11 +70,26 @@ class PartnerPostSafetyCoreTests(TestCase):
         self.assertIsNone(decision.thread_id_snapshot)
         self.assertFalse(public_organization_posts().filter(pk=self.post.pk).exists())
         self.assertEqual(get_reputation_action_counts(self.reader)["validated_actions"], 1)
-        self.assertEqual(get_reputation_action_counts(self.publisher)["validated_actions"], 0)
-        outcome = get_community_moderation_outcome(actor=self.publisher, decision_id=decision.pk)
+        self.assertEqual(get_reputation_action_counts(colleague)["validated_actions"], 0)
+        outcome = get_community_moderation_outcome(actor=colleague, decision_id=decision.pk)
         self.assertEqual(outcome["role"], "REPORTER")
         self.assertEqual(outcome["report"]["outcome"], "CONFIRMED")
         self.assertFalse(outcome["report"]["counts_toward_reputation"])
+
+    def test_publisher_cannot_report_own_publication_but_can_report_other_comment(self):
+        with self.assertRaisesMessage(ValidationError, "You cannot report a publication you published."):
+            self.report(self.publisher)
+        self.assertFalse(CommunityReport.objects.filter(organization_post=self.post).exists())
+        self.assertFalse(ModerationCase.objects.filter(organization_post=self.post).exists())
+        # Membership changes do not erase the original publishing responsibility.
+        OrganizationMembership.objects.filter(organization=self.org, user=self.publisher).update(status="LEFT")
+        with self.assertRaises(ValidationError):
+            self.report(self.publisher)
+        comment = create_post_comment(organization_id=self.org.pk, post_id=self.post.pk, actor=self.reader,
+            comment_rich=plain_text_to_rich_text("Reader comment"))
+        report, _ = self.report(self.publisher, comment)
+        self.assertEqual(report.target_type, "PARTNER_COMMENT")
+        self.assertTrue(report.reputation_eligible)
 
     def test_institutional_reconsideration_preserves_independent_withdrawal(self):
         report, case = self.report()

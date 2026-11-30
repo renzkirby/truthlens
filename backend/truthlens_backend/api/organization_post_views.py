@@ -166,6 +166,7 @@ def project_post(post, *, detail=False, management=False, actor=None, capabiliti
         "original_source_url": post.original_source_url, "original_published_at": post.original_published_at,
         "has_image": bool(post.image_object_key), "image_alt": post.image_alt, "image_credit": post.image_credit,
         "comment_count": getattr(post, "comment_count", 0),
+        "can_report": bool(can_participate_in_community(actor) and post.published_by_id != actor.pk),
     }
     if detail or management:
         base.update(body=post.body, body_rich=post.body_rich)
@@ -275,7 +276,7 @@ def manage_post(request, organization_id, post_id):
 def publish_post(request, organization_id, post_id):
     data = validated(PublishInput, request)
     post = publish_draft(organization_id=organization_id, post_id=post_id, actor=request.user, **data)
-    return Response(project_post(post, detail=True))
+    return Response(project_post(post, detail=True, actor=request.user))
 
 
 @no_store_response
@@ -293,7 +294,7 @@ def partner_posts(request, slug):
         if kind not in OrganizationPost.ContentType.values:
             raise ValidationError({"content_type": "Choose Post or Article."})
         qs = qs.filter(content_type=kind)
-    return _page(request, qs.order_by("-published_at", "-id"), project_post)
+    return _page(request, qs.order_by("-published_at", "-id"), lambda post: project_post(post, actor=request.user))
 
 
 @no_store_response
@@ -303,7 +304,7 @@ def partner_posts(request, slug):
 @publishing_api
 def post_detail(request, post_id):
     post = get_object_or_404(public_posts_with_counts(), pk=post_id)
-    return Response(project_post(post, detail=True))
+    return Response(project_post(post, detail=True, actor=request.user))
 
 
 def _image_response(data):

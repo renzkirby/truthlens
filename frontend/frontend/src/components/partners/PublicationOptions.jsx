@@ -29,9 +29,9 @@ export default function PublicationOptions({ post, onCopyLink, onDeleted, disabl
    const panel = useRef(null);
    const id = useId();
    const kind = publicationLabel(post).toLowerCase();
-   // Same identity rule as useCommunityAccess.canReport; restricted contributors
-   // may still report. Avoid one restriction-expiry timer per feed card.
-   const canReport = Boolean(user && user.community_identity?.can_participate !== false);
+   // Public projections contain only a viewer-specific permission, never
+   // the personal identity of the publisher. Missing permission fails closed.
+   const canReport = Boolean(user && user.community_identity?.can_participate !== false && post.can_report === true);
    const organizationId = post.organization?.id;
    const eligible = canManagePartnerPublications(user, organizationId);
    const scope = `${user?.id || "guest"}:${organizationId}:${post.id}`;
