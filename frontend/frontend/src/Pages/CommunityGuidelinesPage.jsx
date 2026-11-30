@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 
 import { resolveApiEndpoint } from "../utils/api";
 import { policyLoadErrorKind, ruleAnchorId } from "../utils/communityGovernanceNavigation";
-import PolicyDocumentLayout, { PolicyDocumentMetadata } from "../components/policies/PolicyDocumentLayout";
+import PolicyDocumentLayout from "../components/policies/PolicyDocumentLayout";
 import usePolicyNavigation from "../hooks/usePolicyNavigation";
 import "./CommunityGuidelinesPage.css";
 
@@ -261,10 +261,6 @@ function CommunityGuidelinesContent({ requestedVersion }) {
                   </section>
                ) : null}
 
-               <PolicyDocumentMetadata fields={[
-                  ["Version", policy.version],
-                  ["Published", policy.published_on || "Release date pending"],
-               ]} />
                <section id="version-history" tabIndex="-1">
                   <h2>Version history</h2>
                   <p className="community-guidelines-version-note">

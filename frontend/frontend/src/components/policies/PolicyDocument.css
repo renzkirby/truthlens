@@ -36,6 +36,11 @@
    color: var(--tl-color-text-muted);
    line-height: 1.7;
 }
+.policy-document-header > .policy-document-draft-note {
+   margin-top: var(--tl-space-2);
+   font-size: var(--tl-text-sm);
+   color: var(--tl-color-text-muted);
+}
 .policy-document-toc, .policy-document-related {
    position: sticky;
    top: 96px;
