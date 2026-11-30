@@ -394,13 +394,16 @@ def resolve_reconsideration(*, case, actor, outcome, resolution_rationale):
         from .partner_safety_notice_service import persist_partner_safety_notices
         persist_partner_safety_notices(decision=decision, phase="REVIEW")
 
-    confirmed_reporter_ids = set(
+    # Confirmation and reputation credit are separate facts. Internal
+    # reporters deserve a reversal update even when no credit ever accrued.
+    confirmed_reports = list(
         CommunityReportOutcome.objects.filter(
             safety_decision=decision,
             is_valid_report=True,
-            reputation_eligible=True,
-        ).values_list("reporter_id", flat=True)
+        ).values_list("reporter_id", "reputation_eligible")
     )
+    confirmed_reporter_ids = {reporter_id for reporter_id, eligible in confirmed_reports if eligible}
+    all_confirmed_reporter_ids = {reporter_id for reporter_id, _ in confirmed_reports}
 
     return {
         "case": resolved_case,
@@ -410,6 +413,7 @@ def resolve_reconsideration(*, case, actor, outcome, resolution_rationale):
         "reconsideration": reconsideration,
         "content_owner_id": decision.content_owner_id,
         "confirmed_reporter_ids": confirmed_reporter_ids,
+        "all_confirmed_reporter_ids": all_confirmed_reporter_ids,
     }
 
 
@@ -418,6 +422,7 @@ def schedule_reconsideration_notifications(result):
     decision = result["decision"]
     content_owner_id = result.get("content_owner_id")
     confirmed_reporter_ids = set(result.get("confirmed_reporter_ids", set()))
+    notification_reporter_ids = set(result.get("all_confirmed_reporter_ids", confirmed_reporter_ids))
 
     def deliver():
         try:
@@ -470,7 +475,7 @@ def schedule_reconsideration_notifications(result):
         if reconsideration.outcome != CommunitySafetyReconsideration.Outcome.REVERSED:
             return
 
-        for reporter_id in confirmed_reporter_ids:
+        for reporter_id in notification_reporter_ids:
             try:
                 create_notification_once(
                     recipient_id=reporter_id,
@@ -486,6 +491,11 @@ def schedule_reconsideration_notifications(result):
                         "Platform Safety reversed the original removal. A report that "
                         "previously counted as confirmed no longer counts toward your "
                         "Community reputation."
+                        if reporter_id in confirmed_reporter_ids
+                        else "Platform Safety reversed the original removal after reconsideration. "
+                        "Your report did not count toward personal Community reputation, "
+                        "and this update does not change your reputation. "
+                        "Open the moderation outcome to review the decision."
                     ),
                 )
             except Exception:

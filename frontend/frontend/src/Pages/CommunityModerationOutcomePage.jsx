@@ -561,7 +561,7 @@ function CommunityModerationOutcomeContent({ decisionId }) {
                </section>
             ) : null}
 
-            {!isAuthor && report ? (
+            {report ? (
                <section className="community-outcome-card">
                   <span className="community-outcome-eyebrow">Your report</span>
                   <h2>{report.reason_label}</h2>
@@ -576,7 +576,7 @@ function CommunityModerationOutcomeContent({ decisionId }) {
                         <dd>
                            {report.counts_toward_reputation
                               ? "Counts as a confirmed report"
-                              : reversed && report.outcome === "CONFIRMED"
+                              : reversed && report.outcome === "CONFIRMED" && report.reputation_eligible === true
                                 ? "No longer counts toward reputation"
                                 : "No reputation change"}
                         </dd>

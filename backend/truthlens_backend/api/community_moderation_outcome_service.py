@@ -40,7 +40,9 @@ def get_community_moderation_outcome(*, actor, decision_id):
     historical_recipient = bool(notice_phases)
     if is_current_owner or historical_recipient:
         role = "AUTHOR"
-    else:
+    # Institutional representation and a person's own report can coexist.
+    # Keep the existing personal-author behavior for non-institutional targets.
+    if role is None or decision.target_type == "PARTNER_POST":
         report_log = (
             CommunityReportOutcome.objects
             .filter(
@@ -50,7 +52,7 @@ def get_community_moderation_outcome(*, actor, decision_id):
             .order_by("-resolved_at", "-id")
             .first()
         )
-        if report_log is not None:
+        if role is None and report_log is not None:
             role = "REPORTER"
 
     if role is None:
@@ -99,8 +101,10 @@ def get_community_moderation_outcome(*, actor, decision_id):
         ),
     }
 
-    if historical_recipient and not is_current_owner and "REVIEW" not in notice_phases:
-        # A former administrator only sees the outcome phases they received.
+    if historical_recipient and not is_current_owner and "REVIEW" not in notice_phases and report_log is None:
+        # A former administrator sees only their notice phases unless they
+        # have independent reporter access to the outcome. Neither grants
+        # access to the private reconsideration request or review authority.
         payload["reconsideration"] = None
     if decision.post_id_snapshot and payload["reconsideration"] is not None:
         from .organization_post_service import public_organization_posts
@@ -143,7 +147,7 @@ def get_community_moderation_outcome(*, actor, decision_id):
             if enforcement is not None
             else None
         )
-    else:
+    if report_log is not None:
         payload["report"] = {
             "reason": report_log.reason,
             "reason_label": report_log.get_reason_display(),
@@ -151,6 +155,7 @@ def get_community_moderation_outcome(*, actor, decision_id):
             "reported_at": report_log.reported_at,
             "outcome": report_log.report_outcome,
             "outcome_label": report_log.get_report_outcome_display(),
+            "reputation_eligible": report_log.reputation_eligible,
             "counts_toward_reputation": bool(
                 report_log.is_valid_report and report_log.reputation_eligible and not reconsideration_reversed
             ),

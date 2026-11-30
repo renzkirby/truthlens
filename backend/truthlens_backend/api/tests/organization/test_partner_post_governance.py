@@ -7,11 +7,14 @@ from PIL import Image
 
 from api.models import (
     AccountabilityEvent, CommunityReport, Organization, OrganizationMembership,
-    PartnerSafetyNotice, Notification,
+    PartnerSafetyNotice, Notification, UserProfile,
 )
 from api.community_policy import COMMUNITY_VIOLATIONS
-from api.community_moderation_outcome_service import get_community_moderation_outcome
-from api.community_safety_reconsideration_service import submit_reconsideration, resolve_reconsideration, CommunitySafetyReconsiderationNotFound
+from api.community_moderation_outcome_service import get_community_moderation_outcome, CommunityModerationOutcomeNotFound
+from api.community_safety_reconsideration_service import (
+    submit_reconsideration, resolve_reconsideration, CommunitySafetyReconsiderationNotFound,
+    schedule_reconsideration_notifications, schedule_reconsideration_trust_updates,
+)
 from api.organization_post_service import (
     create_draft, update_draft, publish_draft, edit_publication, OrganizationPostAuthorizationError,
 )
@@ -142,3 +145,100 @@ class PartnerPostGovernanceTests(TestCase):
         self.remove(case, report)
         data = SafetyCaseDetailSerializer(get_safety_case_queryset().get(pk=case.pk)).data
         self.assertFalse(data["account_enforcement_available"])
+
+    def test_admin_report_and_institutional_notice_remain_independent_on_reversal(self):
+        post = self.publish()
+        external, case = self.report(post)
+        internal, same_case = self.report(post, self.admin)
+        neutral, _ = self.report(post, self.member("neutral-reporter", "RESEARCHER"))
+        self.assertEqual(case.pk, same_case.pk)
+        claimed = claim_safety_case(case=case, actor=self.staff)
+        decision = perform_safety_case_action(
+            case=claimed, actor=self.staff, action="REMOVE", notes="Reviewed content.",
+            violation_code=COMMUNITY_VIOLATIONS[0]["code"],
+            confirmed_report_ids=[external.pk, internal.pk],
+        )["decision"]
+        combined = get_community_moderation_outcome(actor=self.admin, decision_id=decision.pk)
+        self.assertEqual(combined["role"], "AUTHOR")
+        self.assertTrue(combined["institutional_notice"])
+        self.assertTrue(combined["can_request_reconsideration"])
+        self.assertEqual(combined["report"]["outcome"], "CONFIRMED")
+        self.assertFalse(combined["report"]["reputation_eligible"])
+        self.assertFalse(combined["report"]["counts_toward_reputation"])
+        self.assertNotIn("content", get_community_moderation_outcome(actor=self.reader, decision_id=decision.pk))
+        with self.assertRaises(CommunityModerationOutcomeNotFound):
+            get_community_moderation_outcome(actor=self.publisher, decision_id=decision.pk)
+
+        OrganizationMembership.objects.filter(user=self.admin, organization=self.org).update(status="LEFT")
+        current = self.member("replacement-admin", "ADMIN")
+        self.assertNotIn("report", get_community_moderation_outcome(actor=current, decision_id=decision.pk))
+        submit_reconsideration(decision_id=decision.pk, actor=current, request_statement="Private review request.")
+        case.refresh_from_db()
+        claimed = claim_safety_case(case=case, actor=self.staff)
+        with patch("api.trust_service.recompute_user_trust_score") as recompute:
+            with self.captureOnCommitCallbacks(execute=True):
+                result = resolve_reconsideration(case=claimed, actor=self.staff, outcome="REVERSED",
+                    resolution_rationale="Original removal reversed.")
+                self.assertEqual(result["confirmed_reporter_ids"], {self.reader.pk})
+                self.assertEqual(result["all_confirmed_reporter_ids"], {self.reader.pk, self.admin.pk})
+                schedule_reconsideration_notifications(result)
+                schedule_reconsideration_trust_updates(result)
+            recompute.assert_called_once_with(self.reader.pk)
+        notices = Notification.objects.filter(title="Moderation decision updated")
+        self.assertEqual(set(notices.values_list("recipient_id", flat=True)), {self.reader.pk, self.admin.pk})
+        self.assertIn("did not count", notices.get(recipient=self.admin).message)
+        self.assertIn("no longer counts", notices.get(recipient=self.reader).message)
+        historical = get_community_moderation_outcome(actor=self.admin, decision_id=decision.pk)
+        self.assertFalse(historical["can_request_reconsideration"])
+        self.assertTrue(historical["historical_notice_only"])
+        self.assertEqual(historical["reconsideration"]["outcome"], "REVERSED")
+        self.assertNotIn("request_statement", historical["reconsideration"])
+        self.assertFalse(historical["report"]["counts_toward_reputation"])
+        self.assertFalse(historical["report"]["reputation_eligible"])
+        external_view = get_community_moderation_outcome(actor=self.reader, decision_id=decision.pk)
+        self.assertTrue(external_view["report"]["reputation_eligible"])
+        self.assertFalse(external_view["report"]["counts_toward_reputation"])
+        self.assertNotIn("request_statement", external_view["reconsideration"])
+
+    def test_safety_image_reloads_authority_before_and_after_storage_read(self):
+        storage = MemoryStorage()
+        buf = BytesIO()
+        Image.new("RGB", (32, 32), "white").save(buf, "PNG")
+        buf.seek(0)
+        draft = replace_post_image(organization_id=self.org.pk, post_id=self.draft.pk, actor=self.publisher,
+            expected_revision=self.draft.revision, uploaded_file=buf, rights_confirmed=True, storage=storage)
+        post = self.publish(draft)
+        _, case = self.report(post)
+        moderator = User.objects.create_user(username="image-moderator")
+        UserProfile.objects.filter(user=moderator).update(role=UserProfile.Role.MOD)
+        moderator.refresh_from_db()
+        self.assertEqual(moderator.profile.role, UserProfile.Role.MOD)
+        self.assertTrue(read_safety_post_image(case_id=case.pk, actor=moderator, storage=storage).startswith(b"\x89PNG"))
+        original_download = storage.download
+
+        def deactivate_during_download(key):
+            data = original_download(key)
+            User.objects.filter(pk=self.staff.pk).update(is_active=False)
+            return data
+
+        with patch.object(storage, "download", side_effect=deactivate_during_download) as download:
+            with self.assertRaises(OrganizationPostAuthorizationError):
+                read_safety_post_image(case_id=case.pk, actor=self.staff, storage=storage)
+            download.assert_called_once()
+        self.assertTrue(self.staff.is_active)  # request object still stale
+        with patch.object(storage, "download", wraps=original_download) as download:
+            with self.assertRaises(OrganizationPostAuthorizationError):
+                read_safety_post_image(case_id=case.pk, actor=self.staff, storage=storage)
+            download.assert_not_called()
+
+        original_role = self.reader.profile.role
+
+        def revoke_moderator_during_download(key):
+            data = original_download(key)
+            UserProfile.objects.filter(user=moderator).update(role=original_role)
+            return data
+
+        with patch.object(storage, "download", side_effect=revoke_moderator_during_download):
+            with self.assertRaises(OrganizationPostAuthorizationError):
+                read_safety_post_image(case_id=case.pk, actor=moderator, storage=storage)
+        self.assertEqual(moderator.profile.role, UserProfile.Role.MOD)

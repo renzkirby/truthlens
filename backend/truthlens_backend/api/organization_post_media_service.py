@@ -10,6 +10,7 @@ import uuid
 import warnings
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -264,6 +265,17 @@ def read_draft_post_image(*, organization_id, post_id, actor, storage=None):
     return data
 
 
+def _require_current_safety_authority(actor):
+    from .platform_identity_service import can_review_platform_safety
+    # A request's User instance (and its cached profile) may be stale after
+    # network I/O. Reload both role sources without holding database locks.
+    if not actor or not actor.is_authenticated:
+        raise OrganizationPostAuthorizationError("Platform Safety authority is required.")
+    current = get_user_model().objects.select_related("profile").filter(pk=actor.pk).first()
+    if not can_review_platform_safety(current):
+        raise OrganizationPostAuthorizationError("Platform Safety authority is required.")
+
+
 def read_safety_post_image(*, case_id, actor, storage=None):
     """Review current media only for an active, authorized Safety case.
 
@@ -271,10 +283,8 @@ def read_safety_post_image(*, case_id, actor, storage=None):
     authoritative text excerpt and audit records; the old object may have been
     replaced after resolution.
     """
-    from .platform_identity_service import can_review_platform_safety
     from .moderation_service import ACTIVE_CASE_STATUSES
-    if not can_review_platform_safety(actor):
-        raise OrganizationPostAuthorizationError("Platform Safety authority is required.")
+    _require_current_safety_authority(actor)
     cases = ModerationCase.objects.filter(
         pk=case_id, case_type=ModerationCase.CaseType.SAFETY,
         safety_target_type__in=["PARTNER_POST", "PARTNER_COMMENT"],
@@ -288,6 +298,7 @@ def read_safety_post_image(*, case_id, actor, storage=None):
     if not post.image_object_key or not _valid_key(post, post.image_object_key):
         raise OrganizationPostConflict("Image is unavailable.")
     data = (storage or PrivatePostImageStorage()).download(post.image_object_key)
+    _require_current_safety_authority(actor)
     if not cases.filter(organization_post__image_object_key=post.image_object_key).exists():
         raise OrganizationPostConflict("Image is unavailable.")
     return data
