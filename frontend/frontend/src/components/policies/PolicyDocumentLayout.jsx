@@ -68,7 +68,7 @@ export function PolicyDocumentMetadata({ fields, children }) {
    );
 }
 
-export default function PolicyDocumentLayout({ eyebrow, title, description, sections, navigation, search, current, related, back, headerExtra, children }) {
+export default function PolicyDocumentLayout({ eyebrow, title, description, sections, navigation, search, current, related, back, headerExtra, draft = false, children }) {
    return (
       <div className="policy-document-page">
          <div className="policy-document-layout">
@@ -78,6 +78,7 @@ export default function PolicyDocumentLayout({ eyebrow, title, description, sect
                   <span>{eyebrow}</span>
                   <h1>{title}</h1>
                   <p>{description}</p>
+                  {draft && <p className="policy-document-draft-note">Draft — not yet formally adopted.</p>}
                   {headerExtra}
                </header>
                {children}

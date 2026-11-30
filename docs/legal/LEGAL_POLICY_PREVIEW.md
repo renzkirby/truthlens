@@ -4,7 +4,7 @@ The Terms of Use and Privacy Policy draft pages and account review flow are auto
 
 ## Scope
 
-- Public draft pages with version, draft status and effective-date metadata at the bottom, active section navigation, and related documents.
+- Public draft pages with a concise draft notice, active section navigation, and related documents. The detailed document information block is temporarily hidden; canonical version and effective-date metadata remain intact.
 - Password registration requires explicit acknowledgment of both exact document digests. Records are written atomically with the account. Google registration presents the checkbox, records acknowledgment after authentication, and falls back to the account review gate on failure.
 - Existing accounts receive the review modal on protected website entry unless they already acknowledged the current drafts. Sign-out, public policy pages and privacy contact remain accessible.
 - Separate acknowledgment records for the two documents remain in LegalPolicyPreviewAcceptance. The draft status/action is included in the digest; earlier preview records do not count as acknowledgment of the new bundle. Neither earlier nor current records count as acceptance of future adopted Terms.
@@ -23,7 +23,7 @@ The isolated test environment retains normal preexisting registration behavior. 
 
 ## Outstanding requirements
 
-This rollout does not establish legal compliance or cure existing data handling concerns. Draft labels remain in the account review UI and metadata. The documents contain current limitations and no effective date. The checkbox acknowledges drafts only. Actual Terms adoption, lawful processing assessment, controller/DPO arrangements, approved retention, provider eligibility, extension-specific informed consent, privacy rights procedures and verification/media access boundaries still need resolution under LEGAL_POLICY_RELEASE_PLAN.md. Formal adoption requires new effective documents and separate actual acceptance records. Do not use the review gate as global API authorization; Google/invitation account creation and existing API/extension clients are not globally intercepted.
+This rollout does not establish legal compliance or cure existing data handling concerns. Draft labels remain in the account review UI and document headings. The documents contain current limitations and no effective date. The checkbox acknowledges drafts only. Actual Terms adoption, lawful processing assessment, controller/DPO arrangements, approved retention, provider eligibility, extension-specific informed consent, privacy rights procedures and verification/media access boundaries still need resolution under LEGAL_POLICY_RELEASE_PLAN.md. Formal adoption requires new effective documents and separate actual acceptance records. Do not use the review gate as global API authorization; Google/invitation account creation and existing API/extension clients are not globally intercepted.
 
 ## Validation
 
@@ -31,10 +31,12 @@ Run Django checks and migration consistency, targeted legal tests and auth regre
 
 ## Website experience refinement
 
-- The repeating draft disclaimer was removed from registration and the required review dialog; the checkbox asks users to acknowledge the documents, while the review dialog and document metadata identify their draft status. The recorded action remains draft acknowledgment, not effective agreement.
+- The repeating draft disclaimer was removed from registration and the required review dialog; the checkbox asks users to acknowledge the documents, while the review dialog and document headings identify their draft status. The recorded action remains draft acknowledgment, not effective agreement.
 - The existing authentication loader is used while the server checks policy status. A modal opens only for a valid response confirming review is required. In-memory status is scoped to an authentication session/account, not persisted in browser storage. A fresh session or reload checks the server again; this is not a live policy-change push mechanism.
 - Legal links are removed from the ordinary sign-in form and account dropdown; Settings provides the dedicated Legal & policies section. A contextual notice is shown before Google OAuth on the login page because that entry point can create an account. New accounts still enter the existing required review flow on protected website entry. Invitation routes retain their existing account/membership behavior.
 - Five policy/guideline documents use shared reading layouts, navigation, metadata and responsive CSS without changing their canonical content, historical Community Guidelines versions or governance document access checks.
 - Formal adoption and immutable historical legal-document registry are not included. Draft digests and records remain unchanged; never promote draft acknowledgment to effective agreement.
 
 - Public legal and Community Guidelines reads have an independent, bounded 60/minute per-IP throttle. Legal document readers reuse a validated public response for at most 30 seconds and coalesce in-flight requests. Registration requests fresh documents, and acceptance still validates exact digests on the server. Errors are not cached. Normal loading contains no sign-out control; error and acknowledgment screens retain it.
+
+- Temporary pre-defense presentation refinement: the detailed Document information block and Partner change-history display are hidden; the Community Guidelines version-history section remains visible. Canonical content, metadata, acceptance digests and records remain unchanged. Restore the detailed display during post-defense policy finalization.

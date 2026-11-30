@@ -9,7 +9,7 @@ import {
 import { canAccessManagementConsole } from "../utils/management";
 import { canAccessWorkspace } from "../utils/workspace";
 
-import PolicyDocumentLayout, { PolicyDocumentMetadata } from "../components/policies/PolicyDocumentLayout";
+import PolicyDocumentLayout from "../components/policies/PolicyDocumentLayout";
 import usePolicyNavigation from "../hooks/usePolicyNavigation";
 import "./PartnerOrganizationGuidelinesPage.css";
 
@@ -89,32 +89,6 @@ function PolicySection({ section }) {
             <PolicyBlock block={block} key={`${section.id}-${index}`} />
          ))}
       </section>
-   );
-}
-
-function PolicyMetadata({ document }) {
-   const metadata = document.metadata || {};
-   return (
-      <PolicyDocumentMetadata fields={[
-         ["Version", metadata.version || "Not recorded"],
-         ["Status", metadata.status || "Not recorded"],
-         ["Effective date", metadata.effectiveDate || "Pending approval and publication"],
-         ["Last updated", metadata.lastUpdated || "Not recorded"],
-      ]}>
-         {document.changeHistory?.length ? (
-            <details className="partner-guidelines-change-history">
-               <summary>Change history</summary>
-               <div>
-                  {document.changeHistory.map((entry) => (
-                     <article key={`${entry.version}-${entry.date}`}>
-                        <strong>{entry.version} · {entry.date}</strong>
-                        <p>{entry.summary}</p>
-                     </article>
-                  ))}
-               </div>
-            </details>
-         ) : null}
-      </PolicyDocumentMetadata>
    );
 }
 
@@ -211,6 +185,7 @@ function PartnerOrganizationGuidelinesPage() {
          <PolicyDocumentLayout eyebrow="TruthLens Partner Governance" title={currentDocument.title}
             description={currentDocument.intro} sections={currentSections.map((section) => [section.anchor, section.title])}
             navigation={navigation} search={location.search} current="/partner-guidelines"
+            draft={currentDocument.metadata?.status?.toLowerCase() === "draft"}
             back={<Link className="partner-guidelines-sidebar-back" to={backTo}>← {backLabel}</Link>}
             headerExtra={<div className="partner-guidelines-access-note">
                <strong>Read-only policy</strong>
@@ -233,7 +208,6 @@ function PartnerOrganizationGuidelinesPage() {
             ) : null}>
             <article className="partner-guidelines-document policy-document-body" ref={navigation.articleRef}>
                {currentSections.map((section) => <PolicySection section={section} key={section.id} />)}
-               <PolicyMetadata document={currentDocument} />
             </article>
          </PolicyDocumentLayout>
       </div>

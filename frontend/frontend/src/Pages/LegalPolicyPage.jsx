@@ -1,7 +1,7 @@
 import { Link, useLocation } from "react-router-dom";
 import useLegalPreviewDocuments from "../hooks/useLegalPreviewDocuments";
 import { documentPath, matchesDocumentQuery } from "../utils/legalPolicyPreview";
-import PolicyDocumentLayout, { PolicyDocumentMetadata } from "../components/policies/PolicyDocumentLayout";
+import PolicyDocumentLayout from "../components/policies/PolicyDocumentLayout";
 import usePolicyNavigation from "../hooks/usePolicyNavigation";
 import Button from "../components/ui/Button";
 import "../components/legal/LegalPolicy.css";
@@ -29,7 +29,8 @@ export default function LegalPolicyPage({ documentKey }) {
       <PolicyDocumentLayout eyebrow="TruthLens policies" title={policy.title}
          description={documentKey === "terms" ? "Review the terms for using TruthLens." : "Understand how TruthLens handles your information."}
          sections={policy.sections.map((section, index) => [section.id, (index + 1) + ". " + section.title])}
-         navigation={navigation} search={search} current={documentPath(documentKey)}>
+         navigation={navigation} search={search} current={documentPath(documentKey)}
+         draft={policy.status === "DRAFT"}>
          <article className="policy-document-body" ref={navigation.articleRef}>
             {policy.sections.map((section, index) => (
                <section id={section.id} key={section.id} tabIndex={-1}>
@@ -38,11 +39,6 @@ export default function LegalPolicyPage({ documentKey }) {
                   {section.title === "Contact Us" && <a href="mailto:truthlens.dev@gmail.com">Email TruthLens</a>}
                </section>
             ))}
-            <PolicyDocumentMetadata fields={[
-               ["Version", policy.version],
-               ["Status", policy.status === "DRAFT" ? "Draft" : policy.status],
-               ["Effective date", policy.effective_date || "Not yet adopted"],
-            ]} />
          </article>
       </PolicyDocumentLayout>
    );
