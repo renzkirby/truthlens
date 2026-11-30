@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams, useLocation } from "react-router-dom";
+import { Link, useParams, useLocation, useNavigate } from "react-router-dom";
 import { MessageCircle, Share2, ArrowUpRight } from "lucide-react";
 import PublicationOptions from "../components/partners/PublicationOptions";
 import { useAuth } from "../hooks/useAuth";
@@ -27,6 +27,7 @@ export default function PartnerPostPage() {
 }
 
 function PartnerPostContent({ postId, isCommunity }) {
+   const navigate = useNavigate();
    const { user, authFetch } = useAuth();
    const { canContribute, canReport } = useCommunityAccess();
    const { addToast } = useNotification();
@@ -142,7 +143,7 @@ function PartnerPostContent({ postId, isCommunity }) {
                <Link className="partner-post-name" to={publisherPath}>{post.organization.name}</Link>
                <div className="partner-post-meta"><time dateTime={post.published_at}>{new Date(post.published_at).toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"})}</time>{post.edited_at ? " · Edited" : ""}</div>
             </div>
-            <PublicationOptions post={post} onCopyLink={share} disabled={busy || Boolean(report) || Boolean(confirmation)}/>
+            <PublicationOptions post={post} onCopyLink={share} onDeleted={()=>navigate(publisherPath,{replace:true})} disabled={busy || Boolean(report) || Boolean(confirmation)}/>
          </header>
          <p className="partner-post-category partner-detail-category">{[kind, categoryLabel(post.category)].filter(Boolean).join(" · ")}</p>
          {isArticle && <h1 className="partner-article-headline">{post.title}</h1>}

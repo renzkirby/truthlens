@@ -148,3 +148,7 @@
    .partner-publication-body--article .partner-detail-text { font-size:1rem; }
    .partner-detail-figure .partner-post-image { max-height:360px; }
 }
+
+.partner-publication-options-panel .partner-options-status { padding:4px 10px; color:var(--tl-color-text-muted); font-size:var(--tl-text-xs); }
+.partner-publication-options-panel .partner-options-delete { border-top:1px solid var(--tl-color-border-light); color:var(--tl-color-status-danger-text,var(--tl-color-text-main)); }
+.partner-publication-options-panel .partner-options-delete:hover { color:var(--tl-color-status-danger-text,var(--tl-color-text-main)); }

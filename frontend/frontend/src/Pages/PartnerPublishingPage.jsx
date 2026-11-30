@@ -43,6 +43,7 @@ function PublishingContent({ organizationId }) {
    const actionRef = useRef(false);
    const mounted = useRef(false);
    const createRequested = query.get("create") === "1";
+   const editRequested = query.get("edit");
    useDocumentTitle("Organization posts | TruthLens");
 
    useEffect(() => {
@@ -65,14 +66,31 @@ function PublishingContent({ organizationId }) {
       setQuery(next,{replace:true});
    },[createRequested,loading,result,canContribute,query,setQuery]);
 
+   useEffect(() => {
+      if (!editRequested || createRequested || loading || !result || openingRef.current || actionRef.current) return;
+      const next = new URLSearchParams(query); next.delete("edit");
+      setQuery(next,{replace:true});
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(editRequested)) {
+         addToast({type:"error",message:"Invalid publication link."}); return;
+      }
+      if (!result.can_create || !canContribute) {
+         addToast({type:"error",message:"You cannot edit this publication."}); return;
+      }
+      openPost({id:editRequested},true);
+   },[editRequested,createRequested,loading,result,canContribute,query,setQuery,addToast]);
+
    const organization = result?.organization || getWorkspaceMembership(user,organizationId)?.organization;
    const refresh = (nextState = state) => { setState(nextState); setOffset(0); setVersion(v=>v+1); };
 
-   async function openPost(row) {
+   async function openPost(row, requirePublishedEdit = false) {
       if (openingRef.current || actionRef.current) return;
       openingRef.current = true; setOpening(row.id);
       try {
-         const post = await authFetch(endpoint + `${row.id}/`);
+         const post = await authFetch(endpoint + `${encodeURIComponent(row.id)}/`);
+         if (requirePublishedEdit && (post.state !== "PUBLISHED" || post.can_edit !== true)) {
+            if (mounted.current) addToast({type:"error",message:"This publication is no longer available for editing."});
+            return;
+         }
          if (mounted.current) setEditor({post,generation:0});
       } catch (err) { addToast({type:"error",message:userFacingErrorMessage(err)}); }
       finally { openingRef.current = false; if (mounted.current) setOpening(null); }

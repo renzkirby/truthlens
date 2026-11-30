@@ -246,6 +246,7 @@ function CommunityFeed() {
 
    const [threads, setThreads] = useState([]);
    const [feedKind, setFeedKind] = useState("all");
+   const [publicationRefresh,setPublicationRefresh] = useState(0);
    const feedEndpoint = buildApiUrl("community-feed/");
    const [loading, setLoading] = useState(false);
    const [hasMore, setHasMore] = useState(true);
@@ -687,7 +688,7 @@ function CommunityFeed() {
       setCurrentCursor(null);
       setHasMore(true);
       fetchThreadsPage(null, generation);
-   }, [fetchThreadsPage]);
+   }, [fetchThreadsPage, publicationRefresh]);
 
    useEffect(() => {
       if (
@@ -1156,7 +1157,7 @@ function CommunityFeed() {
             {threads.length > 0 && (
                <div className="feed-posts" aria-label="Community feed">
                   {threads.map((thread) => {
-                     if (thread.item_type === "ORGANIZATION_POST") return <PartnerPostCard key={feedItemKey(thread)} post={thread} isCommunity />;
+                     if (thread.item_type === "ORGANIZATION_POST") return <PartnerPostCard key={feedItemKey(thread)} post={thread} isCommunity onDeleted={()=>setPublicationRefresh(v=>v+1)} />;
                      const claimText = thread.claim?.context_text?.trim() || "";
                      const captionText = thread.caption?.trim() || "";
                      const isEditing = editingThreadId === thread.id;

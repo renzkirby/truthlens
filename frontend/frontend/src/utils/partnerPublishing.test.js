@@ -64,3 +64,13 @@ test("republication errors distinguish missing format from invalid URL", () => {
    assert.deepEqual(republicationFieldErrors({republication_mode:"EXCERPT", original_source_url:"javascript:alert(1)"}), {original_source_url:"Enter a valid HTTP or HTTPS article URL."});
    assert.deepEqual(republicationFieldErrors({republication_mode:"FULL", original_source_url:"https://example.org/article"}), {});
 });
+
+import { publicationManagementActions } from "./partnerPublishing.js";
+test("publication shortcuts require matching authoritative published management response",()=>{
+   const post={id:"post-a",organization:{id:"org-a"}};
+   const managed={...post,state:"PUBLISHED",revision:3,can_edit:true,can_remove:true};
+   assert.deepEqual(publicationManagementActions(post,managed),{revision:3,canEdit:true,canRemove:true});
+   assert.deepEqual(publicationManagementActions(post,{...managed,can_edit:false,can_remove:false}),{revision:3,canEdit:false,canRemove:false});
+   assert.deepEqual(publicationManagementActions(post,{...managed,can_edit:false}),{revision:3,canEdit:false,canRemove:true});
+   for(const row of [null,{...managed,id:"post-b"},{...managed,organization:{id:"org-b"}},{...managed,state:"DRAFT"},{...managed,state:"WITHDRAWN"},{...managed,state:"REMOVED"},{...managed,revision:0},{...managed,revision:"3"}]) assert.equal(publicationManagementActions(post,row),null);
+});

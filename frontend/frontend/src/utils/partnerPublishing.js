@@ -97,3 +97,12 @@ export function republicationFieldErrors(payload) {
    }
    return errors;
 }
+
+// Public cards deliberately carry no private actor or revision fields. Only
+// a current authorized management response may enable a mutation shortcut.
+export function publicationManagementActions(post, managed) {
+   if (!post?.id || !post.organization?.id || managed?.id !== post.id
+      || managed.organization?.id !== post.organization.id || managed.state !== "PUBLISHED"
+      || !Number.isSafeInteger(managed.revision) || managed.revision < 1) return null;
+   return { revision: managed.revision, canEdit: managed.can_edit === true, canRemove: managed.can_remove === true };
+}

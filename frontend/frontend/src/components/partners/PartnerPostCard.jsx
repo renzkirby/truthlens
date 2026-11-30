@@ -8,7 +8,7 @@ import timeAgo from "../../utils/timeAgo";
 import { categoryLabel, publicationLabel } from "../../utils/partnerPublishing";
 import "./PartnerPublishing.css";
 
-export default function PartnerPostCard({ post, isCommunity = false }) {
+export default function PartnerPostCard({ post, isCommunity = false, onDeleted }) {
    const { addToast } = useNotification();
    const path = `${isCommunity ? "/community" : ""}/partner-posts/${post.id}`;
    async function share() {
@@ -27,7 +27,7 @@ export default function PartnerPostCard({ post, isCommunity = false }) {
                <Link to={`${isCommunity ? "/community" : ""}/partners/${organization.slug}`} className="partner-post-name">{organization.name}</Link>
                <div className="partner-post-meta">{publicationLabel(post)} · <time dateTime={post.published_at}>{timeAgo(post.published_at)}</time>{post.edited_at ? " · Edited" : ""}</div>
             </div>
-            <PublicationOptions post={post} onCopyLink={share}/>
+            <PublicationOptions post={post} onCopyLink={share} onDeleted={onDeleted}/>
          </header>
          <div className="partner-post-card-body">
          {category && <p className="partner-post-category">{category}</p>}

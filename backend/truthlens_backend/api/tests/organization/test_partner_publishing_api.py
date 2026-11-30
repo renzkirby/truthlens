@@ -172,3 +172,40 @@ class PartnerPublishingApiTests(TestCase):
         self.assertEqual(get_organization_admin_onboarding_policy(self.org)["code"], "RETIREMENT_REQUIRED")
         OrganizationPost.objects.filter(pk=post["id"]).update(withdrawn_at=timezone.now())
         self.assertTrue(organization_has_prior_partner_work(self.org))
+
+    def test_direct_management_shortcuts_use_existing_authority_and_revision(self):
+        post = self.publish(self.draft())
+        url = reverse("manage_partner_post", args=[self.org.pk, post["id"]])
+        public = reverse("partner_post_detail", args=[post["id"]])
+        owner = self.client.get(url).data
+        self.assertTrue(owner["can_edit"])
+        self.assertTrue(owner["can_remove"])
+        revision = owner["revision"]
+        peer = User.objects.create_user(username="api-peer")
+        OrganizationMembership.objects.create(user=peer, organization=self.org, role="LEAD_VERIFIER", status="ACTIVE")
+        self.client.force_authenticate(peer)
+        peer_view = self.client.get(url).data
+        self.assertFalse(peer_view["can_edit"])
+        self.assertFalse(peer_view["can_remove"])
+        self.assertEqual(self.client.delete(url, {"expected_revision":revision}, format="json").status_code,403)
+        self.assertEqual(self.client.patch(url, {"expected_revision":revision,"body_rich":plain_text_to_rich_text("Unauthorized")}, format="json").status_code,403)
+        self.client.force_authenticate(self.reader)
+        self.assertEqual(self.client.get(url).status_code,403)
+        self.assertEqual(self.client.delete(url, {"expected_revision":revision}, format="json").status_code,403)
+        public_data=self.client.get(public).data
+        for field in ("revision","can_edit","can_remove","published_by"):
+            self.assertNotIn(field,public_data)
+        admin=User.objects.create_user(username="api-post-admin")
+        OrganizationMembership.objects.create(user=admin,organization=self.org,role="ADMIN",status="ACTIVE")
+        self.client.force_authenticate(admin)
+        admin_view=self.client.get(url).data
+        self.assertTrue(admin_view["can_edit"])
+        self.assertTrue(admin_view["can_remove"])
+        self.assertEqual(self.client.patch(url, {"expected_revision":revision,"body_rich":plain_text_to_rich_text("Updated by admin")},format="json").status_code,200)
+        self.assertEqual(self.client.delete(url, {"expected_revision":revision}, format="json").status_code,409)
+        self.assertEqual(self.client.get(public).status_code,200)
+        current=self.client.get(url).data
+        self.assertEqual(self.client.delete(url, {"expected_revision":current["revision"]},format="json").status_code,204)
+        self.assertEqual(self.client.get(public).status_code,404)
+        self.assertIsNotNone(OrganizationPost.objects.get(pk=post["id"]).withdrawn_at)
+        self.assertEqual(self.client.get(url).data["state"],"WITHDRAWN")

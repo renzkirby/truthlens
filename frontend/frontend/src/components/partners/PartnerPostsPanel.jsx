@@ -4,7 +4,7 @@ import { buildApiUrl } from "../../utils/api";
 import { userFacingErrorMessage } from "../../utils/userFacingError";
 import PartnerPostCard from "./PartnerPostCard";
 
-export default function PartnerPostsPanel({ slug, isCommunity }) {
+export default function PartnerPostsPanel({ slug, isCommunity, createAction, manageAction }) {
    const { authFetch } = useAuth();
    const [kind, setKind] = useState("");
    const [offset, setOffset] = useState(0);
@@ -23,13 +23,17 @@ export default function PartnerPostsPanel({ slug, isCommunity }) {
    }, [authFetch, slug, kind, offset, key]);
    const current = result.key === key ? result : { rows: [], next: null, loading: true, error: "" };
    return <section className="partner-posts-panel" aria-busy={current.loading}>
-      <div className="partner-publishing-filters" aria-label="Publication format">
-         {[["", "All"], ["POST", "Posts"], ["ARTICLE", "Articles"]].map(([value,label]) => <button type="button" key={label} aria-pressed={kind === value} onClick={() => { setKind(value); setOffset(0); }}>{label}</button>)}
+      <div className="partner-profile-posts-toolbar">
+         <div className="partner-publishing-filters" aria-label="Publication format">
+            {[["", "All"], ["POST", "Posts"], ["ARTICLE", "Articles"]].map(([value,label]) => <button type="button" key={label} aria-pressed={kind === value} onClick={() => { setKind(value); setOffset(0); }}>{label}</button>)}
+         </div>
+         {createAction}
       </div>
+      {manageAction && <div className="partner-profile-posts-manage">{manageAction}</div>}
       {current.loading && <p role="status">Loading publications…</p>}
       {current.error && <div role="alert"><p>{current.error}</p><button type="button" onClick={() => setVersion(v => v + 1)}>Try again</button></div>}
       {!current.loading && !current.error && !current.rows.length && <p>No publications yet.</p>}
-      <div className="partner-post-list">{current.rows.map(post => <PartnerPostCard key={post.id} post={post} isCommunity={isCommunity} />)}</div>
+      <div className="partner-post-list">{current.rows.map(post => <PartnerPostCard key={post.id} post={post} isCommunity={isCommunity} onDeleted={()=>{setOffset(0);setVersion(v=>v+1);}} />)}</div>
       {!current.loading && !current.error && <nav className="partner-post-actions" aria-label="Publication pages">
          {offset > 0 && <button type="button" onClick={() => setOffset(Math.max(0, offset - 6))}>Previous</button>}
          {current.next != null && <button type="button" onClick={() => setOffset(current.next)}>Next</button>}
