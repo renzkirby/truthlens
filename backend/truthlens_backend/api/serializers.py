@@ -2191,6 +2191,9 @@ class SafetyCaseSummarySerializer(serializers.ModelSerializer):
             return getattr(obj, "case_linked_safety_reports", [])
 
         if obj.status in ACTIVE_CASE_STATUSES:
+            if obj.organization_post_id:
+                reports = getattr(obj.organization_post, "unresolved_safety_reports", [])
+                return [report for report in reports if report.target_type == obj.safety_target_type and report.organization_post_comment_id == obj.organization_post_comment_id]
             if not obj.thread:
                 return []
             reports = getattr(obj.thread, "unresolved_safety_reports", [])
@@ -2229,6 +2232,10 @@ class SafetyCaseSummarySerializer(serializers.ModelSerializer):
             target = obj.thread_comment
         elif obj.safety_target_type == ModerationCase.SafetyTargetType.EVIDENCE:
             target = obj.evidence_submission
+        elif obj.safety_target_type == "PARTNER_POST":
+            target = obj.organization_post
+        elif obj.safety_target_type == "PARTNER_COMMENT":
+            target = obj.organization_post_comment
         else:
             return None
 
@@ -2239,7 +2246,8 @@ class SafetyCaseSummarySerializer(serializers.ModelSerializer):
         return {
             "type": obj.safety_target_type,
             "id": str(target.pk),
-            "owner": SafetyUserSummarySerializer(owner).data,
+            "owner": None if obj.organization_post_id and owner is None else SafetyUserSummarySerializer(owner).data,
+            **({"organization": {"id": str(obj.organization_post.organization_id), "name": obj.organization_post.organization.name}, "post_id": str(obj.organization_post_id), "content_type": obj.organization_post.content_type} if obj.organization_post_id else {}),
             "excerpt": target_excerpt(obj.safety_target_type, target),
         }
 
@@ -2280,6 +2288,28 @@ class SafetyCaseDetailSerializer(SafetyCaseSummarySerializer):
     safety_decision = serializers.SerializerMethodField()
     account_enforcement = serializers.SerializerMethodField()
     account_enforcement_available = serializers.SerializerMethodField()
+    partner_content = serializers.SerializerMethodField()
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if not instance.organization_post_id:
+            data.pop("partner_content", None)
+        return data
+
+    def get_partner_content(self, obj):
+        if not obj.organization_post_id:
+            return None
+        post = obj.organization_post
+        comment = obj.organization_post_comment
+        # This is current review context, not an immutable decision snapshot.
+        return {
+            "id": str(post.pk), "title": post.title, "body": post.body,
+            "body_rich": post.body_rich, "published_at": post.published_at,
+            "withdrawn": bool(post.withdrawn_at), "safety_removed": bool(post.safety_removed_at),
+            "image_available": bool(post.image_object_key and obj.status in ACTIVE_CASE_STATUSES),
+            "image_alt": post.image_alt,
+            "comment": {"id": str(comment.pk), "body": comment.comment_text, "body_rich": comment.comment_rich, "withdrawn": bool(comment.withdrawn_at), "safety_removed": bool(comment.safety_removed_at)} if comment else None,
+        }
 
     def get_reports(self, obj):
         return SafetyReportDetailSerializer(
@@ -2333,7 +2363,7 @@ class SafetyCaseDetailSerializer(SafetyCaseSummarySerializer):
 
     def get_account_enforcement_available(self, obj):
         decision = getattr(obj, "community_safety_decision", None)
-        if decision is None or decision.action != "REMOVE":
+        if decision is None or decision.action != "REMOVE" or decision.target_type == "PARTNER_POST":
             return False
         if not community_policy_supports_account_enforcement(
             decision.policy_version
@@ -2387,6 +2417,7 @@ class SafetyCaseDetailSerializer(SafetyCaseSummarySerializer):
             "safety_decision",
             "account_enforcement",
             "account_enforcement_available",
+            "partner_content",
         ]
         read_only_fields = fields
 

@@ -19,12 +19,17 @@ class PartnerCapability:
 
     CLAIM_VERIFICATION_WORK = "CLAIM_VERIFICATION_WORK"
 
+    PUBLISH_ORGANIZATION_POST = "PUBLISH_ORGANIZATION_POST"
+    MANAGE_ORGANIZATION_POSTS = "MANAGE_ORGANIZATION_POSTS"
+
 
 SYSTEM_MODERATOR_CAPABILITIES = {
     PartnerCapability.REVIEW_SAFETY,
 }
 
 PARTNER_SCOPED_CAPABILITIES = {
+    PartnerCapability.PUBLISH_ORGANIZATION_POST,
+    PartnerCapability.MANAGE_ORGANIZATION_POSTS,
     PartnerCapability.REVIEW_EVIDENCE,
     PartnerCapability.ADJUDICATE,
     PartnerCapability.CREATE_FACT_CHECK_DRAFT,
@@ -47,6 +52,7 @@ MANAGEMENT_ROLE_CAPABILITIES = {
 
 VERIFIED_PARTNER_ROLE_CAPABILITIES = {
     OrganizationMembership.Role.LEAD_VERIFIER: {
+        PartnerCapability.PUBLISH_ORGANIZATION_POST,
         PartnerCapability.CLAIM_VERIFICATION_WORK,
         PartnerCapability.REVIEW_EVIDENCE,
         PartnerCapability.ADJUDICATE,
@@ -54,6 +60,7 @@ VERIFIED_PARTNER_ROLE_CAPABILITIES = {
         PartnerCapability.PUBLISH_FACT_CHECK,
     },
     OrganizationMembership.Role.VERIFICATION_REVIEWER: {
+        PartnerCapability.PUBLISH_ORGANIZATION_POST,
         PartnerCapability.REVIEW_EVIDENCE,
         PartnerCapability.ADJUDICATE,
         PartnerCapability.CREATE_FACT_CHECK_DRAFT,
@@ -65,9 +72,12 @@ VERIFIED_PARTNER_ROLE_CAPABILITIES = {
         PartnerCapability.CREATE_FACT_CHECK_DRAFT,
     },
     OrganizationMembership.Role.RESEARCHER: {
+        PartnerCapability.PUBLISH_ORGANIZATION_POST,
         PartnerCapability.CREATE_FACT_CHECK_DRAFT,
     },
     OrganizationMembership.Role.ADMIN: {
+        PartnerCapability.PUBLISH_ORGANIZATION_POST,
+        PartnerCapability.MANAGE_ORGANIZATION_POSTS,
         PartnerCapability.CLAIM_VERIFICATION_WORK,
         PartnerCapability.REVIEW_EVIDENCE,
         PartnerCapability.ADJUDICATE,

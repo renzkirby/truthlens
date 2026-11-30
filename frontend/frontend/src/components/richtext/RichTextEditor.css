@@ -232,11 +232,28 @@
   min-height: 88px;
 }
 
+.tl-richtext-editor[data-profile="publication"] {
+  --publication-editor-padding-block: 18px;
+  --publication-editor-padding-inline: 20px;
+  --publication-editor-font-size: var(--tl-text-base);
+  --publication-editor-line-height: 1.75;
+}
+
 .tl-richtext-editor[data-profile="publication"] .ProseMirror {
   min-height: 300px;
-  padding: 18px 20px;
-  font-size: var(--tl-text-base);
-  line-height: 1.75;
+  padding: var(--publication-editor-padding-block) var(--publication-editor-padding-inline);
+  font-size: var(--publication-editor-font-size);
+  line-height: var(--publication-editor-line-height);
+}
+
+/* The empty prompt must use the same text origin and line metrics as
+   the editable first paragraph, including the mobile padding. */
+.tl-richtext-editor[data-profile="publication"] .tl-richtext-editor__placeholder {
+  top: var(--publication-editor-padding-block);
+  left: var(--publication-editor-padding-inline);
+  right: var(--publication-editor-padding-inline);
+  font-size: var(--publication-editor-font-size);
+  line-height: var(--publication-editor-line-height);
 }
 
 .tl-richtext-editor .ProseMirror > :first-child,
@@ -325,8 +342,12 @@
     height: 32px;
   }
 
+  .tl-richtext-editor[data-profile="publication"] {
+    --publication-editor-padding-block: 15px;
+    --publication-editor-padding-inline: 14px;
+  }
+
   .tl-richtext-editor[data-profile="publication"] .ProseMirror {
     min-height: 240px;
-    padding: 15px 14px;
   }
 }

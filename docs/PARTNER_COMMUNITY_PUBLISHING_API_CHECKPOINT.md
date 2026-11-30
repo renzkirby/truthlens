@@ -1,0 +1,10 @@
+# Checkpoint 4A — HTTP contracts and mixed feed
+
+Checkpoint 3C passed 32 focused tests and the repaired extended suite (375 discovered, 1 skipped).
+New HTTP routes are available automatically on the feature branch; no activation setting is required. Keep the incomplete branch out of deployed environments until UI, policy, privacy, storage and migration gates are satisfied. Existing Thread and official publication routes remain intact.
+
+- Organization-scoped draft management: /api/organizations/{id}/posts/ and detail, publish, image subroutes. Draft creation, patch, publish and withdrawal are separate explicit operations using revision checks. Direct publishing in the eventual composer creates/saves the draft first and calls publish. Private organization profile allows drafts.
+- Public profile list /api/partners/{slug}/posts/; stable /api/partner-posts/{id}/ detail, image, comments and report. No raw model serialization, private actor attribution or storage keys on public endpoints. Public/private image bytes use no-store and nosniff. Review image route /api/safety/partner-publication-image/{case_id}/ uses the existing Safety authorization.
+- Existing discussion report endpoint remains restricted to its original three target types; new reports use the partner endpoint and existing throttles.
+- Mixed feed /api/community-feed/ reuses ThreadViewSet list query and serializer, bounded keyset merge (20 per page; up to 21 rows per source) with signed cursor bound to filters, stable (time, kind, UUID) ordering; no persistent feed model. Claim-specific filters return only discussions. Partner previews use bounded plain text. Lists for profile/drafts/comments use bounded offset pagination. No public-read cache.
+- The API currently has no user-facing frontend. Test contracts before frontend integration; confirm policy 1.3 and Safety UI, private bucket ACLs, actual PostgreSQL migration/locking, concurrency, rate limits, accessibility, and complete regressions before merging or deploying. No migration in this checkpoint. Tests authored, not executed here.

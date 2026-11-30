@@ -21,6 +21,8 @@ from .models import (
     ModerationCase,
     ModerationEvent,
     Thread,
+    Organization,
+    OrganizationPost,
 )
 
 
@@ -108,6 +110,8 @@ def create_moderation_case(
     evidence_submission=None,
     organization=None,
     safety_target_type=None,
+    organization_post=None,
+    organization_post_comment=None,
     creation_reason_code="",
     creation_notes="",
     creation_metadata=None,
@@ -131,6 +135,8 @@ def create_moderation_case(
         evidence_submission=evidence_submission,
         organization=organization,
         safety_target_type=safety_target_type,
+        organization_post=organization_post,
+        organization_post_comment=organization_post_comment,
     )
 
     try:
@@ -364,9 +370,11 @@ SAFETY_RESOLUTION_CONTENT_REMOVED = "CONTENT_REMOVED"
 def _safety_target_filters(
     *,
     target_type,
-    thread,
+    thread=None,
     comment=None,
     evidence_submission=None,
+    organization_post=None,
+    organization_post_comment=None,
 ):
     filters = {
         "case_type": ModerationCase.CaseType.SAFETY,
@@ -375,7 +383,17 @@ def _safety_target_filters(
         "thread": thread,
     }
 
-    if target_type == ModerationCase.SafetyTargetType.THREAD:
+    if target_type in {"PARTNER_POST", "PARTNER_COMMENT"}:
+        if thread is not None or comment is not None or evidence_submission is not None or organization_post is None:
+            raise InvalidModerationCaseTarget("A partner Safety case requires only its publication context.")
+        if (target_type == "PARTNER_COMMENT") != (organization_post_comment is not None):
+            raise InvalidModerationCaseTarget("Partner comment target is invalid.")
+        if organization_post_comment is not None and organization_post_comment.post_id != organization_post.pk:
+            raise InvalidModerationCaseTarget("Partner comment belongs to another publication.")
+        filters.update(organization_post=organization_post, organization_post_comment=organization_post_comment)
+    elif organization_post is not None or organization_post_comment is not None:
+        raise InvalidModerationCaseTarget("Unexpected partner target.")
+    elif target_type == ModerationCase.SafetyTargetType.THREAD:
         filters.update(
             thread_comment__isnull=True,
             evidence_submission__isnull=True,
@@ -401,12 +419,14 @@ def _safety_target_filters(
 
 
 def get_active_safety_case(
-    thread,
+    thread=None,
     *,
     target_type=ModerationCase.SafetyTargetType.THREAD,
     comment=None,
     evidence_submission=None,
     lock=False,
+    organization_post=None,
+    organization_post_comment=None,
 ):
     queryset = ModerationCase.objects.filter(
         **_safety_target_filters(
@@ -414,6 +434,8 @@ def get_active_safety_case(
             thread=thread,
             comment=comment,
             evidence_submission=evidence_submission,
+            organization_post=organization_post,
+            organization_post_comment=organization_post_comment,
         )
     )
 
@@ -425,17 +447,21 @@ def get_active_safety_case(
 
 def ensure_safety_case(
     *,
-    thread,
+    thread=None,
     actor=None,
     target_type=ModerationCase.SafetyTargetType.THREAD,
     comment=None,
     evidence_submission=None,
+    organization_post=None,
+    organization_post_comment=None,
 ):
     existing_case = get_active_safety_case(
         thread,
         target_type=target_type,
         comment=comment,
         evidence_submission=evidence_submission,
+        organization_post=organization_post,
+        organization_post_comment=organization_post_comment,
     )
 
     if existing_case:
@@ -449,6 +475,8 @@ def ensure_safety_case(
             thread=thread,
             thread_comment=comment,
             evidence_submission=evidence_submission,
+            organization_post=organization_post,
+            organization_post_comment=organization_post_comment,
             safety_target_type=target_type,
         )
 
@@ -458,6 +486,8 @@ def ensure_safety_case(
             target_type=target_type,
             comment=comment,
             evidence_submission=evidence_submission,
+            organization_post=organization_post,
+            organization_post_comment=organization_post_comment,
         )
 
         if existing_case:
@@ -533,7 +563,7 @@ def escalate_safety_case(
 
 def resolve_safety_case(
     *,
-    thread,
+    thread=None,
     actor,
     action,
     notes="",
@@ -542,6 +572,8 @@ def resolve_safety_case(
     target_type=ModerationCase.SafetyTargetType.THREAD,
     comment=None,
     evidence_submission=None,
+    organization_post=None,
+    organization_post_comment=None,
 ):
     if action not in {
         SAFETY_ACTION_DISMISS,
@@ -569,17 +601,27 @@ def resolve_safety_case(
             )
 
     with transaction.atomic():
-        try:
-            locked_thread = (
-                Thread.objects
-                .select_for_update()
-                .select_related("author", "claim")
-                .get(pk=thread.pk)
-            )
-        except Thread.DoesNotExist as error:
-            raise ModerationCaseError(
-                "The Safety case discussion no longer exists."
-            ) from error
+        locked_post = None
+        locked_thread = None
+        if target_type in {"PARTNER_POST", "PARTNER_COMMENT"}:
+            if organization_post is None or thread is not None:
+                raise ModerationCaseError("Partner publication context is required.")
+            # Same root lock order as publishing, comment writes and report intake.
+            Organization.objects.select_for_update().get(pk=organization_post.organization_id)
+            locked_post = OrganizationPost.objects.select_for_update().get(pk=organization_post.pk)
+        else:
+            try:
+                locked_thread = (
+                    Thread.objects
+                    .select_for_update()
+                    .select_related("author", "claim")
+                    .get(pk=thread.pk)
+                )
+            except Thread.DoesNotExist as error:
+                raise ModerationCaseError(
+                    "The Safety case discussion no longer exists."
+                ) from error
+
 
         case = get_active_safety_case(
             locked_thread,
@@ -587,6 +629,8 @@ def resolve_safety_case(
             comment=comment,
             evidence_submission=evidence_submission,
             lock=True,
+            organization_post=locked_post,
+            organization_post_comment=organization_post_comment,
         )
 
         if not case:
@@ -613,6 +657,12 @@ def resolve_safety_case(
             "comment": None,
             "evidence_submission": None,
         }
+        if locked_post is not None:
+            report_filters["organization_post"] = locked_post
+            outcome_target_kwargs["organization_post"] = locked_post
+            if case.safety_target_type == "PARTNER_COMMENT":
+                report_filters["organization_post_comment"] = locked_target
+                outcome_target_kwargs["organization_post_comment"] = locked_target
         if case.safety_target_type == ModerationCase.SafetyTargetType.COMMENT:
             report_filters["comment"] = locked_target
             outcome_target_kwargs["comment"] = locked_target
@@ -721,9 +771,12 @@ def resolve_safety_case(
             pre_removal_moderated_at=restoration["pre_removal_moderated_at"],
             pre_removal_moderator_notes=restoration["pre_removal_moderator_notes"],
             restoration_snapshot_complete=(action == SAFETY_ACTION_REMOVE),
-            thread_id_snapshot=locked_thread.pk,
+            thread_id_snapshot=locked_thread.pk if locked_thread else None,
+            post_id_snapshot=locked_post.pk if locked_post else None,
+            content_organization=locked_post.organization if case.safety_target_type == "PARTNER_POST" else None,
+            owner_organization_name_snapshot=locked_post.organization.name if case.safety_target_type == "PARTNER_POST" else "",
             content_owner=content_owner,
-            owner_username_snapshot=content_owner.username,
+            owner_username_snapshot=content_owner.username if content_owner else "",
             content_excerpt_snapshot=target_excerpt(
                 case.safety_target_type,
                 locked_target,
@@ -758,6 +811,7 @@ def resolve_safety_case(
                     reported_at=report.reported_at,
                     resolved_action=action,
                     is_valid_report=is_confirmed,
+                    reputation_eligible=report.reputation_eligible,
                     report_outcome=report_outcome,
                     safety_decision=decision,
                     resolved_by=actor,
@@ -770,6 +824,7 @@ def resolve_safety_case(
                     "reporter_id": report.reporter_id,
                     "reason": report.reason,
                     "outcome": report_outcome,
+                    **({"reputation_eligible": report.reputation_eligible} if locked_post else {}),
                 }
             )
 
@@ -786,7 +841,8 @@ def resolve_safety_case(
             "decision_id": str(decision.id),
             "target_type": case.safety_target_type,
             "target_id": str(locked_target.pk),
-            "thread_id": str(locked_thread.pk),
+            "thread_id": str(locked_thread.pk) if locked_thread else None,
+            **({"post_id": str(locked_post.pk)} if locked_post else {}),
             "report_count": len(active_reports),
             "confirmed_report_count": (
                 len(confirmed_ids)
@@ -857,5 +913,5 @@ def resolve_safety_case(
                 == CommunityReportOutcome.ReportOutcome.CONFIRMED
             },
             "contributor_ids": contributor_ids,
-            "content_owner_id": content_owner.pk,
+            "content_owner_id": content_owner.pk if content_owner else None,
         }

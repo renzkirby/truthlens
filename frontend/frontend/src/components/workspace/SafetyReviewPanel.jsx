@@ -3,7 +3,8 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../../hooks/useAuth";
 import { useNotification } from "../../hooks/useNotification";
-import { resolveApiEndpoint } from "../../utils/api";
+import { resolveApiEndpoint, buildApiUrl } from "../../utils/api";
+import { isPartnerSafetyTarget, partnerSafetyReversalLabel } from "../../utils/safetyReviewNavigation.js";
 import { userFacingErrorMessage } from "../../utils/userFacingError";
 import { showWorkspaceSuccess, WORKSPACE_LONG_TOAST_DURATION } from "../../utils/workspaceToast";
 import Icons from "../Icons.jsx";
@@ -50,9 +51,9 @@ const ACTION_DETAILS = {
       notesRequired: true,
    },
    REVERSE_RECONSIDERATION: {
-      label: "Restore content",
-      confirmation: "Restore the content",
-      consequence: "The original removal will be reversed, the content restored, and affected Trust Scores recalculated.",
+      label: "Reverse removal",
+      confirmation: "Reverse the original removal",
+      consequence: "The original removal will be reversed and affected Trust Scores recalculated. Content is only visible if all other visibility requirements are met.",
       notesRequired: true,
    },
 };
@@ -121,8 +122,48 @@ function getCaseTitle(caseItem) {
 }
 
 function getTargetOwnerLabel(caseItem) {
+   if (caseItem?.target?.type === "PARTNER_POST") return caseItem.target.organization?.name || "Partner organization";
    const username = caseItem?.target?.owner?.username;
    return username ? ("@" + username) : "Unknown owner";
+}
+
+function PartnerReviewContext({ detail }) {
+   const { authFetch } = useAuth();
+   const [image, setImage] = useState(null);
+   const [imageError, setImageError] = useState("");
+   const [showImage, setShowImage] = useState(false);
+   const content = detail.partner_content;
+   const hasImage = Boolean(content?.image_available);
+   useEffect(() => {
+      if (!showImage || !hasImage) return undefined;
+      let active = true, objectUrl;
+      setImageError("");
+      authFetch(buildApiUrl(`safety/partner-publication-image/${detail.id}/`), { responseType: "blob" })
+         .then(blob => {
+            if (!active) return;
+            if (!(blob instanceof Blob) || blob.type !== "image/png") throw new Error("Invalid image");
+            objectUrl = URL.createObjectURL(blob);
+            setImage(objectUrl);
+         })
+         .catch(() => { if (active) setImageError("The image could not be loaded."); });
+      return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); setImage(null); };
+   }, [authFetch, detail.id, showImage, hasImage]);
+   if (!content) return null;
+   return <div className="safety-partner-context">
+      <p><strong>{detail.target?.organization?.name || "Partner organization"}</strong> · {detail.target?.content_type === "ARTICLE" ? "Article" : "Post"}</p>
+      {content.title && <h5>{content.title}</h5>}
+      <p className="safety-partner-body">{content.body || "Publication content unavailable."}</p>
+      {content.withdrawn && <p>Publication withdrawn by the organization.</p>}
+      {content.safety_removed && <p>Publication removed by Platform Safety.</p>}
+      {content.comment && <div className="safety-partner-comment"><strong>Reported personal comment</strong><p className="safety-partner-body">{content.comment.body}</p>{content.comment.withdrawn && <p>Comment withdrawn.</p>}{content.comment.safety_removed && <p>Comment removed by Platform Safety.</p>}</div>}
+      <small>Current review context, not a historical decision snapshot.</small>
+      {hasImage && <div>
+         <Button variant="secondary" onClick={() => setShowImage(v => !v)}>{showImage ? "Hide image" : "View reported publication image"}</Button>
+         {showImage && !image && !imageError && <p role="status">Loading image…</p>}
+         {showImage && imageError && <p role="alert">{imageError}</p>}
+         {showImage && image && <img className="safety-partner-image" src={image} alt={content.image_alt || "Reported publication image"} />}
+      </div>}
+   </div>;
 }
 
 function getAssignmentLabel(caseItem, currentUserId) {
@@ -889,7 +930,7 @@ function SafetyReviewPanel() {
 
          const title =
             action === "REVERSE_RECONSIDERATION"
-               ? "Content restored"
+               ? partnerSafetyReversalLabel(detail?.safety_target_type)
                : action === "UPHOLD_RECONSIDERATION"
                  ? "Content remains removed"
                  : action === "REMOVE"
@@ -898,12 +939,14 @@ function SafetyReviewPanel() {
 
          const message =
             action === "REVERSE_RECONSIDERATION"
-               ? `Case ${formatCaseReference(caseId)} is complete and the content was restored.`
+               ? isPartnerSafetyTarget(detail?.safety_target_type)
+                 ? `Case ${formatCaseReference(caseId)} is complete. The removal was reversed; other visibility restrictions may still apply.`
+                 : `Case ${formatCaseReference(caseId)} is complete and the content was restored.`
                : action === "UPHOLD_RECONSIDERATION"
                  ? `Case ${formatCaseReference(caseId)} is complete and the original removal remains in place.`
                  : action === "REMOVE"
                    ? `Case ${formatCaseReference(caseId)} is complete and the reported content was removed from the Community.`
-                   : `Case ${formatCaseReference(caseId)} is complete. No policy violation was found and the reported content remains visible.`;
+                   : `Case ${formatCaseReference(caseId)} is complete. No policy violation was found in this review.`;
 
          showWorkspaceSuccess(addToast, {
             title,
@@ -1304,6 +1347,7 @@ function SafetyReviewPanel() {
 
                         <div className="safety-thread-context">
                            <p>{detail.target?.excerpt || "Content excerpt unavailable."}</p>
+                           {detail.partner_content && <PartnerReviewContext key={detail.id} detail={detail} />}
                            <dl className="safety-thread-provenance">
                               <div>
                                  <dt>Content type</dt>
@@ -1313,10 +1357,10 @@ function SafetyReviewPanel() {
                                  <dt>{detail.target?.type === "EVIDENCE" ? "Submitted by" : "Posted by"}</dt>
                                  <dd>{getTargetOwnerLabel(detail)}</dd>
                               </div>
-                              <div>
+                              {!detail.partner_content && <div>
                                  <dt>Related discussion</dt>
                                  <dd>{detail.thread?.claim?.context_text || detail.thread?.caption || "Unavailable"}</dd>
-                              </div>
+                              </div>}
                            </dl>
                         </div>
                      </section>
@@ -1371,7 +1415,7 @@ function SafetyReviewPanel() {
                            <div className="safety-reconsideration-card">
                               <span className="safety-reconsideration-label">
                                  {detail.reconsideration.outcome
-                                    ? ({ UPHELD: "Removal kept", REVERSED: "Content restored" }[detail.reconsideration.outcome] || formatLabel(detail.reconsideration.outcome))
+                                    ? ({ UPHELD: "Removal kept", REVERSED: partnerSafetyReversalLabel(detail.safety_target_type) }[detail.reconsideration.outcome] || formatLabel(detail.reconsideration.outcome))
                                     : "Awaiting decision"}
                               </span>
                               <blockquote>{detail.reconsideration.request_statement}</blockquote>
@@ -1523,7 +1567,7 @@ function SafetyReviewPanel() {
                                           disabled={isBusy || confirmingRelease}
                                           onClick={() => handleOpenDecision("REVERSE_RECONSIDERATION")}
                                        >
-                                          Restore content
+                                          {isPartnerSafetyTarget(detail.safety_target_type) ? "Reverse removal" : "Restore content"}
                                        </Button>
                                     </div>
                                  ) : (
@@ -1776,7 +1820,7 @@ function SafetyReviewPanel() {
                                           {event.reason_code && <p>Reason: {{
                                              RECONSIDERATION_REQUESTED: "Content removal review requested",
                                              RECONSIDERATION_REVIEW_STARTED: "Content removal review started",
-                                             RECONSIDERATION_REVERSED: "Content restored",
+                                             RECONSIDERATION_REVERSED: partnerSafetyReversalLabel(detail.safety_target_type),
                                              RECONSIDERATION_UPHELD: "Removal kept",
                                           }[event.reason_code] || formatLabel(event.reason_code)}</p>}
                                           {event.notes && <p>Notes: {event.notes}</p>}

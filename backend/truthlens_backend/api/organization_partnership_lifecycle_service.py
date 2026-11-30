@@ -766,7 +766,7 @@ def verify_partner_organization(*, organization_id, actor):
         and organization_has_prior_partner_work(organization)
     ):
         raise OrganizationPartnershipLifecycleConflict(
-            "This organization has prior Partner verification work and must complete "
+            "This organization has prior Partner work and must complete "
             "the governed retirement flow before verification can change."
         )
 
@@ -799,7 +799,7 @@ def reject_partner_organization_verification(*, organization_id, actor):
         )
     if organization_has_prior_partner_work(organization):
         raise OrganizationPartnershipLifecycleConflict(
-            "This organization has prior Partner verification work and must use "
+            "This organization has prior Partner work and must use "
             "the governed retirement flow instead."
         )
     if organization.verification_status not in {
@@ -842,7 +842,7 @@ def activate_partner_organization_partnership(*, organization_id, actor):
         )
     if organization_has_prior_partner_work(organization):
         raise OrganizationPartnershipLifecycleConflict(
-            "This organization has prior Partner verification work and must complete "
+            "This organization has prior Partner work and must complete "
             "the governed retirement flow before any later reinstatement."
         )
 
@@ -1034,7 +1034,7 @@ def _ensure_endable_partnership(organization):
         and not organization_has_prior_partner_work(organization)
     ):
         raise OrganizationPartnershipLifecycleConflict(
-            "This organization has no prior Partner verification work to retire."
+            "This organization has no prior Partner work to retire."
         )
 
 

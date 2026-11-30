@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ExternalLink, Info } from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink, Info, Plus } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useNotification } from "../hooks/useNotification";
@@ -13,9 +13,11 @@ import PartnerLogo from "../components/partners/PartnerLogo";
 import Icons from "../components/Icons.jsx";
 import "./UserProfile.css";
 import "./PartnerProfilePage.css";
+import PartnerPostsPanel from "../components/partners/PartnerPostsPanel";
+import { canManagePartnerPublications, partnerPublishingPath } from "../utils/partnerPublishing";
 
 const PUBLICATION_PAGE_SIZE = 6;
-const PARTNER_PROFILE_TABS = ["published", "about"];
+const PARTNER_PROFILE_TABS = ["published", "posts", "about"];
 
 const VERDICT_META = {
    FACT: { label: "Fact", className: "fact" },
@@ -519,7 +521,7 @@ function PartnerProfileContent({ slug, isCommunity }) {
    const currentTabDescription =
       activeTab === "published"
          ? `Institutionally published fact-checks from ${partner.name}.`
-         : `Public information about ${partner.name}.`;
+         : activeTab === "posts" ? `Posts and articles from ${partner.name}.` : `Public information about ${partner.name}.`;
 
    return (
       <section className="user-profile__profile-card partner-profile" aria-labelledby="partner-profile-heading">
@@ -630,7 +632,7 @@ function PartnerProfileContent({ slug, isCommunity }) {
                         tabIndex={activeTab === tab ? 0 : -1}
                         onClick={() => selectTab(tab)}
                      >
-                        {tab === "published" ? "Fact-Checks" : "About"}
+                        {tab === "published" ? "Fact-Checks" : tab === "posts" ? "Posts" : "About"}
                      </button>
                   ))}
                </div>
@@ -657,6 +659,13 @@ function PartnerProfileContent({ slug, isCommunity }) {
                />
             </div>
 
+            <div id="partner-profile-panel-posts" className="user-profile__tab-panel" role="tabpanel" aria-labelledby="partner-profile-tab-posts" hidden={activeTab !== "posts"} tabIndex={activeTab === "posts" ? 0 : -1}>
+               {activeTab === "posts" && <div className="partner-profile__posts-panel">
+                  <PartnerPostsPanel slug={slug} isCommunity={isCommunity}
+                     createAction={canManagePartnerPublications(user, partner.id) && canContribute ? <Link to={`${partnerPublishingPath(partner.id)}?create=1`} className="tl-button tl-button--primary tl-button--standard"><span className="tl-button__icon" aria-hidden="true"><Plus size={16}/></span><span className="tl-button__label">Create post</span></Link> : null}
+                     manageAction={canManagePartnerPublications(user, partner.id) ? <Link to={partnerPublishingPath(partner.id)}>Manage posts and drafts</Link> : null}/>
+               </div>}
+            </div>
             <div
                id="partner-profile-panel-about"
                className="user-profile__tab-panel"

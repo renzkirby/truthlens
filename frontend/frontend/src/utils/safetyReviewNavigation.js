@@ -3,6 +3,8 @@ export const CONTENT_TYPES = {
    THREAD: "Discussion",
    COMMENT: "Comment",
    EVIDENCE: "Evidence",
+   PARTNER_POST: "Partner post or article",
+   PARTNER_COMMENT: "Partner publication comment",
 };
 
 export const CASE_STATUS_LABELS = {
@@ -18,6 +20,8 @@ const CONTENT_TYPE_ICONS = {
    THREAD: "messages-square",
    COMMENT: "message-square",
    EVIDENCE: "file-text",
+   PARTNER_POST: "file-text",
+   PARTNER_COMMENT: "message-square",
 };
 
 export function safetyContentIcon(type) {
@@ -56,4 +60,12 @@ export function safetyCaseParams(params, caseId) {
       next.delete("source");
    }
    return next;
+}
+
+export function isPartnerSafetyTarget(type) {
+   return type === "PARTNER_POST" || type === "PARTNER_COMMENT";
+}
+
+export function partnerSafetyReversalLabel(type) {
+   return isPartnerSafetyTarget(type) ? "Removal reversed" : "Content restored";
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
    safetyContentLabel, safetyContentIcon, safetyCaseStatusLabel, safetyRoute,
-   safetyViewParams, safetyCaseParams,
+   safetyViewParams, safetyCaseParams, isPartnerSafetyTarget, partnerSafetyReversalLabel,
 } from "./safetyReviewNavigation.js";
 
 test("Safety Review opens content by default and honors account navigation", () => {
@@ -45,4 +45,13 @@ test("content types have distinct supplemental icons and safe fallbacks", () => 
    assert.equal(safetyContentIcon("EVIDENCE"), "file-text");
    assert.equal(safetyContentIcon("UNKNOWN"), null);
    assert.equal(safetyContentIcon("__proto__"), null);
+});
+
+test("partner Safety labels distinguish reversal from public restoration", () => {
+   assert.equal(safetyContentLabel("PARTNER_POST"), "Partner post or article");
+   assert.equal(safetyContentLabel("PARTNER_COMMENT"), "Partner publication comment");
+   assert.equal(isPartnerSafetyTarget("PARTNER_POST"), true);
+   assert.equal(isPartnerSafetyTarget("COMMENT"), false);
+   assert.equal(partnerSafetyReversalLabel("PARTNER_COMMENT"), "Removal reversed");
+   assert.equal(partnerSafetyReversalLabel("THREAD"), "Content restored");
 });

@@ -5,6 +5,7 @@ def organization_has_prior_partner_work(organization):
     return (
         organization.verification_assignments.exists()
         or organization.official_fact_checks.exists()
+        or organization.community_posts.filter(published_at__isnull=False).exists()
     )
 
 
@@ -42,7 +43,7 @@ def get_organization_admin_onboarding_policy(
                 "allowed": False,
                 "code": "RETIREMENT_REQUIRED",
                 "message": (
-                    "This organization has prior Partner verification work and must "
+                    "This organization has prior Partner work and must "
                     "complete the governed retirement lifecycle before Organization "
                     "Admin onboarding can resume."
                 ),

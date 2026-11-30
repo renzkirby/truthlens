@@ -167,7 +167,7 @@ class SafetyCaseApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["title"], "TruthLens Community Guidelines")
-        self.assertEqual(response.data["version"], "1.2")
+        self.assertEqual(response.data["version"], "1.3")
         self.assertIsNotNone(response.data["account_enforcement"])
         self.assertIsNotNone(response.data["public_explanation"])
         self.assertEqual(len(response.data["rules"]), 7)

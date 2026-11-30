@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { canManagePartnerPublications, partnerPublishingPath } from "../utils/partnerPublishing";
 
 import { useAuth } from "../hooks/useAuth";
 import Icons from "../components/Icons.jsx";
@@ -804,6 +805,9 @@ function WorkspacePage() {
                      Workspace Guide
                   </button>
 
+                  {canManagePartnerPublications(user, selectedOrganizationId) && <Link className="workspace-guide-launch" to={partnerPublishingPath(selectedOrganizationId)}>
+                     <Icons name="file-text" size={15} /> Organization posts
+                  </Link>}
                   <div className="workspace-organization-context" aria-label="Current partner organization">
                      <PartnerLogo
                         logoUrl={selectedOrganization?.logo_url}

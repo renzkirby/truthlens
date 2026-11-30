@@ -181,10 +181,14 @@ function CommunityModerationOutcomeContent({ decisionId }) {
    const removed = outcome.action === "REMOVE";
    const isAuthor = outcome.role === "AUTHOR";
    const targetType = outcome.target?.type || outcome.content?.target_type || "THREAD";
-   const targetLabel = targetType === "COMMENT" ? "comment" : targetType === "EVIDENCE" ? "evidence" : "discussion";
+   const institutional = outcome.institutional_notice === true;
+   const partnerTarget = targetType === "PARTNER_POST" || targetType === "PARTNER_COMMENT";
+   const targetLabel = targetType === "PARTNER_POST" ? "publication" : targetType === "PARTNER_COMMENT" || targetType === "COMMENT" ? "comment" : targetType === "EVIDENCE" ? "evidence" : "discussion";
    const targetLabelTitle = targetLabel.charAt(0).toUpperCase() + targetLabel.slice(1);
    const restoredTargetUrl =
-      targetType === "COMMENT"
+      partnerTarget
+         ? `/community/partner-posts/${outcome.target?.post_id || outcome.content?.post_id}`
+         : targetType === "COMMENT"
          ? `/thread/detail/${outcome.target?.thread_id || outcome.content?.thread_id}?tab=comments#comment-${outcome.target?.id || outcome.content?.target_id}`
          : targetType === "EVIDENCE"
            ? `/thread/detail/${outcome.target?.thread_id || outcome.content?.thread_id}?tab=evidence`
@@ -192,6 +196,7 @@ function CommunityModerationOutcomeContent({ decisionId }) {
    const report = outcome.report;
    const reconsideration = outcome.reconsideration;
    const reversed = reconsideration?.outcome === "REVERSED";
+   const restored = reversed && (!partnerTarget || reconsideration?.content_restored === true);
    const reconsiderationPending = reconsideration?.status === "SUBMITTED";
    const accountEnforcement = outcome.account_enforcement || null;
    const accountActionLabel = accountEnforcement
@@ -206,10 +211,10 @@ function CommunityModerationOutcomeContent({ decisionId }) {
 
    const heading = (() => {
       if (reversed) {
-         return isAuthor ? `Your ${targetLabel} was restored` : "Moderation decision updated";
+         return isAuthor ? restored ? `${institutional ? "Your organization’s" : "Your"} ${targetLabel} was restored` : "Content removal reversed" : "Moderation decision updated";
       }
       if (isAuthor) {
-         return removed ? `Your ${targetLabel} was removed` : "Safety review completed";
+         return removed ? `${institutional ? "Your organization’s" : "Your"} ${targetLabel} was removed` : "Safety review completed";
       }
       if (report?.outcome === "CONFIRMED") return "Your report was confirmed";
       if (report?.outcome === "NOT_CONFIRMED") return "The content you reported was removed";
@@ -225,6 +230,8 @@ function CommunityModerationOutcomeContent({ decisionId }) {
                <span>Platform Safety</span>
                <h1>{heading}</h1>
                <p>Original decision recorded {formatDate(outcome.decided_at)}</p>
+               {institutional && <p>Organization: {outcome.content?.organization_name || "Partner organization"}. This is an institutional content decision, not an individual account warning or restriction.</p>}
+               {outcome.historical_notice_only && <p>You received this notice while representing the organization. You can read the notice, but only a current eligible Organization Administrator can request a review.</p>}
             </header>
 
             <section className="community-outcome-card">
@@ -422,7 +429,7 @@ function CommunityModerationOutcomeContent({ decisionId }) {
                            {reconsiderationPending
                               ? "Content removal review requested"
                               : reconsideration.outcome === "REVERSED"
-                                ? "Content restored"
+                                ? restored ? "Content restored" : "Removal reversed"
                                 : "Removal confirmed after review"}
                         </h2>
                      </div>
@@ -430,7 +437,7 @@ function CommunityModerationOutcomeContent({ decisionId }) {
                         {reconsiderationPending
                            ? "Review requested"
                            : reconsideration.outcome === "REVERSED"
-                             ? "Restored"
+                             ? restored ? "Restored" : "Reversed"
                              : "Removal kept"}
                      </strong>
                   </div>
@@ -444,7 +451,7 @@ function CommunityModerationOutcomeContent({ decisionId }) {
                      <>
                         <p>
                            {reconsideration.outcome === "REVERSED"
-                              ? "Platform Safety reversed the original removal and restored the content."
+                              ? restored ? "Platform Safety reversed the original removal and restored the content." : "Platform Safety reversed the original removal. The content is not currently public because other visibility requirements still apply."
                               : "Platform Safety reviewed the request and kept the original removal in place."}
                         </p>
                         <div className="community-outcome-rationale">
@@ -537,7 +544,7 @@ function CommunityModerationOutcomeContent({ decisionId }) {
                   <span className="community-outcome-eyebrow">Affected {targetLabel}</span>
                   <h2>{targetLabelTitle} reviewed by Platform Safety</h2>
                   <blockquote>{outcome.content.excerpt || "Content excerpt unavailable."}</blockquote>
-                  {reversed ? (
+                  {restored ? (
                      <div className="community-outcome-restored">
                         <p className="community-outcome-helper">
                            The {targetLabel} was restored after review.
@@ -546,7 +553,7 @@ function CommunityModerationOutcomeContent({ decisionId }) {
                            View restored {targetLabel}
                         </Link>
                      </div>
-                  ) : removed ? (
+                  ) : reversed ? <p className="community-outcome-helper">The removal was reversed, but the content is not currently visible.</p> : removed ? (
                      <p className="community-outcome-helper">
                         The original {targetLabel} is no longer visible in the Community.
                      </p>
@@ -554,7 +561,7 @@ function CommunityModerationOutcomeContent({ decisionId }) {
                </section>
             ) : null}
 
-            {!isAuthor && report ? (
+            {report ? (
                <section className="community-outcome-card">
                   <span className="community-outcome-eyebrow">Your report</span>
                   <h2>{report.reason_label}</h2>
@@ -569,7 +576,7 @@ function CommunityModerationOutcomeContent({ decisionId }) {
                         <dd>
                            {report.counts_toward_reputation
                               ? "Counts as a confirmed report"
-                              : reversed && report.outcome === "CONFIRMED"
+                              : reversed && report.outcome === "CONFIRMED" && report.reputation_eligible === true
                                 ? "No longer counts toward reputation"
                                 : "No reputation change"}
                         </dd>

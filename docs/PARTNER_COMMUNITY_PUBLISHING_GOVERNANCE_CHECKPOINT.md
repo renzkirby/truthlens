@@ -1,0 +1,9 @@
+# Checkpoint 3C — institutional accountability, notices and Safety read contracts
+
+Checkpoint 3B passed 27 focused and 278 extended local SQLite tests.
+
+- Institutional publishing actions use the existing append-only AccountabilityEvent ledger. Prior draft editors, image editors and publishers cannot gain personal report reputation for that publication after leaving the organization.
+- Durable PartnerSafetyNotice records capture removal/reconsideration audiences at decision time. Current eligible admins can review institutional outcomes; past removal-notice recipients retain access only to the original notice, not new review information or authority. Delivery is post-commit and uses the existing moderation inbox destination. No-admin fallback uses the private governance contact (minimal email with no case details), or durable UNAVAILABLE state if absent. Failed delivery stays retryable by service; operator retry tooling/UI remains a release gate. No new partnership action is created.
+- Safety queue/detail serializers include partner target identity, reports and current review context. Institutional decisions cannot offer personal account enforcement. Existing API routes and frontend must be audited together before public intake; partner content remains unreachable via public publishing/report endpoints.
+- Active partner Safety review media has a staff-authorized internal read service. Future HTTP route must enforce no-store/nosniff; no historical image snapshot is claimed. Parent publication editing is blocked during any active review of its content or comments.
+- Policy 1.3, frontend Safety screens, public API, mixed feed, actual storage provisioning, PostgreSQL migration/concurrency checks and live usability review remain pending. Do not merge or apply to normal database. Tests authored but not run here.
