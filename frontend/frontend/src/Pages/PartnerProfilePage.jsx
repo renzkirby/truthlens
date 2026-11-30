@@ -659,7 +659,7 @@ function PartnerProfileContent({ slug, isCommunity }) {
                />
             </div>
 
-            <div id="partner-profile-panel-posts" className="user-profile__tab-panel" role="tabpanel" aria-labelledby="partner-profile-tab-posts" hidden={activeTab !== "posts"} tabIndex={activeTab === "posts" ? 0 : -1}>
+            <div id="partner-profile-panel-posts" className="user-profile__tab-panel partner-profile__posts-panel" role="tabpanel" aria-labelledby="partner-profile-tab-posts" hidden={activeTab !== "posts"} tabIndex={activeTab === "posts" ? 0 : -1}>
                {activeTab === "posts" && <>
                   {canManagePartnerPublications(user, partner.id) && <div className="partner-post-actions partner-publishing-entry">
                      {canContribute && <Link to={`${partnerPublishingPath(partner.id)}?create=1`} className="tl-button tl-button--primary tl-button--standard">Create post</Link>}

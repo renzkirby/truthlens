@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { MessageCircle, ArrowUpRight, Share2 } from "lucide-react";
 import { useNotification } from "../../hooks/useNotification";
 import PartnerLogo from "./PartnerLogo";
+import PublicationOptions from "./PublicationOptions";
 import { buildApiUrl } from "../../utils/api";
 import timeAgo from "../../utils/timeAgo";
 import { categoryLabel, publicationLabel } from "../../utils/partnerPublishing";
@@ -22,18 +23,18 @@ export default function PartnerPostCard({ post, isCommunity = false }) {
       <article className="feed-card partner-post-card" aria-label={`${publicationLabel(post)} by ${organization.name}`}>
          <header className="partner-post-identity">
             <PartnerLogo logoUrl={organization.logo_url} organizationName={organization.name} size="compact" />
-            <div>
+            <div className="partner-post-publisher">
                <Link to={`${isCommunity ? "/community" : ""}/partners/${organization.slug}`} className="partner-post-name">{organization.name}</Link>
                <div className="partner-post-meta">{publicationLabel(post)} · <time dateTime={post.published_at}>{timeAgo(post.published_at)}</time>{post.edited_at ? " · Edited" : ""}</div>
             </div>
+            <PublicationOptions post={post} onCopyLink={share}/>
          </header>
          <div className="partner-post-card-body">
          {category && <p className="partner-post-category">{category}</p>}
-         {post.title && <h2 className="partner-post-title"><Link to={path}>{post.title}</Link></h2>}
-         {post.content_type !== "ARTICLE" && post.preview && <p className="partner-post-preview">{post.preview}{post.preview.length === 600 ? "…" : ""}</p>}
-         {post.has_image && <Link to={path} className="partner-post-image-link"><img className="partner-post-image" src={buildApiUrl(`partner-posts/${post.id}/image/`)} alt={post.image_alt || "Publication image"} loading="lazy" /></Link>}
-         {post.content_type === "ARTICLE" && post.preview && <p className="partner-post-preview">{post.preview}{post.preview.length === 600 ? "…" : ""}</p>}
-         {post.article_origin === "REPUBLISHED" && <p className="partner-post-meta">{post.republication_mode === "EXCERPT" ? "Excerpt from an earlier publication" : "Republished article"}</p>}
+         {post.title && <h2 className="partner-post-title partner-post-title--editorial"><Link to={path}>{post.title}</Link></h2>}
+         {post.preview && <p className="partner-post-preview">{post.preview}{post.preview.length === 600 ? "…" : ""}</p>}
+         {post.article_origin === "REPUBLISHED" && <p className="partner-post-meta partner-card-attribution">{post.republication_mode === "EXCERPT" ? "Excerpt or summary" : "Republished article"}</p>}
+         {post.has_image && <Link to={path} className="partner-post-image-link" aria-label={`View ${publicationLabel(post).toLowerCase()} by ${organization.name}`}><img className="partner-post-image" src={buildApiUrl(`partner-posts/${post.id}/image/`)} alt={post.image_alt || "Publication image"} loading="lazy" /></Link>
          </div>
          <footer className="partner-card-actions">
             <Link to={path}><MessageCircle size={16} aria-hidden="true" /> {post.comment_count || 0} comments</Link>

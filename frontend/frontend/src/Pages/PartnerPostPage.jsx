@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams, useLocation } from "react-router-dom";
+import { MessageCircle, Share2, ArrowUpRight } from "lucide-react";
+import PublicationOptions from "../components/partners/PublicationOptions";
 import { useAuth } from "../hooks/useAuth";
 import { useCommunityAccess } from "../hooks/useCommunityAccess";
 import { useNotification } from "../hooks/useNotification";
@@ -121,28 +123,41 @@ function PartnerPostContent({ postId, isCommunity }) {
    if (!post) return <section className="partner-publication-page" aria-label="Partner publication"><Link to={isCommunity ? "/community" : "/partners"}>← {isCommunity ? "Community" : "Partners"}</Link>{error ? <div role="alert"><p>{error}</p><button type="button" onClick={() => setVersion(v => v+1)}>Try again</button></div> : <p role="status">Loading publication…</p>}</section>;
    const source = safeRichTextHref(post.original_source_url);
    const kind = publicationLabel(post);
+   const isArticle = post.content_type === "ARTICLE";
+   const publisherPath = `${isCommunity ? "/community" : ""}/partners/${post.organization.slug}`;
    const roots = comments.filter(row => !row.parent_id);
    const parentIds = new Set(roots.map(row => row.id));
    const ordered = roots.flatMap(root => [root, ...comments.filter(row => row.parent_id === root.id)]);
    ordered.push(...comments.filter(row => row.parent_id && !parentIds.has(row.parent_id)));
-   return <section className="partner-publication-page" aria-label="Partner publication">
-      <Link to={`${isCommunity ? "/community" : ""}/partners/${post.organization.slug}`}>← {post.organization.name}</Link>
-      <article className="partner-publication-body">
-         <p className="partner-post-category">{[kind, categoryLabel(post.category)].filter(Boolean).join(" · ")}</p>
-         <h1>{post.title || "Partner post"}</h1>
-         <header className="partner-post-identity"><PartnerLogo logoUrl={post.organization.logo_url} organizationName={post.organization.name} />
-            <div><Link className="partner-post-name" to={`${isCommunity ? "/community" : ""}/partners/${post.organization.slug}`}>{post.organization.name}</Link>
-            <div className="partner-post-meta"><time dateTime={post.published_at}>{new Date(post.published_at).toLocaleString()}</time>{post.edited_at ? " · Edited" : ""}</div></div>
+   return <section className="partner-publication-page partner-publication-detail" aria-label="Partner publication">
+      <nav className="partner-publication-breadcrumb" aria-label="Breadcrumb">
+         <Link to={isCommunity ? "/community" : "/partners"}>{isCommunity ? "Community" : "Partners"}</Link>
+         <span aria-hidden="true">/</span>
+         <Link to={publisherPath}>{post.organization.name}</Link>
+      </nav>
+      <article className={`partner-publication-body ${isArticle ? "partner-publication-body--article" : "partner-publication-body--post"}`} aria-label={`${kind} by ${post.organization.name}`}>
+         <header className="partner-post-identity">
+            <PartnerLogo logoUrl={post.organization.logo_url} organizationName={post.organization.name} size="compact"/>
+            <div className="partner-post-publisher">
+               <Link className="partner-post-name" to={publisherPath}>{post.organization.name}</Link>
+               <div className="partner-post-meta"><time dateTime={post.published_at}>{new Date(post.published_at).toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"})}</time>{post.edited_at ? " · Edited" : ""}</div>
+            </div>
+            <PublicationOptions post={post} onCopyLink={share} disabled={busy || Boolean(report) || Boolean(confirmation)}/>
          </header>
-         {post.byline && <p>By {post.byline}</p>}
-         {post.article_origin === "REPUBLISHED" && <aside className="partner-source-note">
-            <strong>{post.republication_mode === "EXCERPT" ? "Excerpt or summary" : "Republished article"}</strong>
-            {post.original_published_at && <p>Originally published on {post.original_published_at}</p>}
-            {source && <a href={source} target="_blank" rel="noopener noreferrer">View original publication ↗</a>}
+         <p className="partner-post-category partner-detail-category">{[kind, categoryLabel(post.category)].filter(Boolean).join(" · ")}</p>
+         {isArticle && <h1 className="partner-article-headline">{post.title}</h1>}
+         <RichTextRenderer className="partner-detail-text" value={post.body_rich} fallbackText={post.body} profile={isArticle ? "publication" : "discussion"}/>
+         {isArticle && post.byline && <p className="partner-detail-byline">By {post.byline}</p>}
+         {isArticle && post.article_origin === "REPUBLISHED" && <aside className="partner-republication-attribution" aria-label="Original publication">
+            <span>{post.republication_mode === "EXCERPT" ? "Excerpt or summary" : "Republished article"}</span>
+            {post.original_published_at && <span>Originally published on <time dateTime={post.original_published_at}>{post.original_published_at}</time></span>}
+            {source && <a href={source} target="_blank" rel="noopener noreferrer">View original publication <ArrowUpRight size={14} aria-hidden="true"/></a>}
          </aside>}
-         {post.has_image && <figure><img className="partner-post-image" src={endpoint + "image/"} alt={post.image_alt || "Publication image"} />{post.image_credit && <figcaption>{post.image_credit}</figcaption>}</figure>}
-         <RichTextRenderer value={post.body_rich} fallbackText={post.body} profile={post.content_type === "ARTICLE" ? "publication" : "discussion"} />
-         <footer className="partner-post-actions"><button type="button" onClick={share}>Copy link</button>{user && canReport && <button type="button" onClick={() => setReport({ label: kind.toLowerCase() })}>Report</button>}</footer>
+         {post.has_image && <figure className="partner-detail-figure"><img className="partner-post-image" src={endpoint + "image/"} alt={post.image_alt || "Publication image"}/>{post.image_credit && <figcaption>{post.image_credit}</figcaption>}</figure>}
+         <footer className="partner-detail-actions">
+            <a href="#partner-comments-heading"><MessageCircle size={17} aria-hidden="true"/> {post.comment_count || 0} comments</a>
+            <button type="button" onClick={share}><Share2 size={16} aria-hidden="true"/> Share</button>
+         </footer>
       </article>
       <section className="partner-publication-comments" aria-labelledby="partner-comments-heading">
          <h2 id="partner-comments-heading">Comments</h2>
@@ -171,6 +186,6 @@ function PartnerPostContent({ postId, isCommunity }) {
          </form> : <p className="partner-post-meta">{user ? "Your account cannot currently contribute to Community." : <Link to="/login">Sign in to comment or report.</Link>}</p>}
       </section>
       {confirmation && <PublicationConfirmDialog confirmation={confirmation} onClose={()=>setConfirmation(null)} busy={busy}/>}
-      {report && <CommunityReportDialog key={report.commentId || post.id} open busy={busy} targetLabel={report.label} onClose={() => setReport(null)} onSubmit={submitReport} />}
+      {report && <CommunityReportDialog key={report.commentId || post.id} open busy={busy} partnerPublication targetLabel={report.label} onClose={() => setReport(null)} onSubmit={submitReport} />}
    </section>;
 }

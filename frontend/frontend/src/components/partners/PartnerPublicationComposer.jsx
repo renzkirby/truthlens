@@ -38,7 +38,7 @@ function ImagePreview({ source, privateImage, file, alt }) {
 function errorMessage(error) {
    for (const field of ["body_rich","title","original_source_url","original_published_at","republication_mode","rights_confirmed","image","image_alt","image_credit","image_rights_confirmed"]) {
       const message = userFacingFieldError(error,field);
-      if (message) return message;
+      if (message) return field === "title" && message === "Enter an article title." ? "Enter an article headline." : message;
    }
    return userFacingErrorMessage(error,{fallback:"We couldn't complete your changes. Try again.",conflictMessage:"This publication changed while you were working. Reload the latest version before continuing."});
 }
@@ -154,7 +154,7 @@ export default function PartnerPublicationComposer({organization,initialPost,end
       if(imageIssue){setError(imageIssue);return;}
       if(mode==="publish" || published){
          if(!richTextToPlain(fields.body_rich).trim()){setError("Enter content before publishing.");return;}
-         if(article && !payload.title){setError("Enter an article title.");return;}
+         if(article && !payload.title){setFieldErrors({title:"Enter an article headline."});requestAnimationFrame(()=>document.getElementById("partner-field-title")?.focus());return;}
          if(republished){
             const issues=republicationFieldErrors(payload);
             setFieldErrors(issues);
@@ -219,7 +219,7 @@ export default function PartnerPublicationComposer({organization,initialPost,end
          {!saved && <div className="partner-publishing-filters" aria-label="Publication format">
             {["POST","ARTICLE"].map(value=><button key={value} type="button" aria-pressed={fields.content_type===value} onClick={()=>chooseType(value)}>{value==="POST"?"Post":"Article"}</button>)}
          </div>}
-         {article && <label><span>Article title <span className="partner-required" aria-hidden="true">*</span></span><input required value={fields.title} maxLength={255} onChange={e=>update("title",e.target.value)} placeholder="Enter article title"/></label>}
+         {article && <label><span>Headline <span className="partner-required" aria-hidden="true">*</span></span><input id="partner-field-title" required aria-invalid={!!fieldErrors.title} aria-describedby={fieldErrors.title?"partner-headline-error":undefined} value={fields.title} maxLength={255} onChange={e=>update("title",e.target.value)} placeholder="Enter your article headline"/>{fieldErrors.title && <small id="partner-headline-error" className="partner-field-error" role="alert">{fieldErrors.title}</small>}</label>}
          <label>Category (optional)<select value={fields.category} onChange={e=>update("category",e.target.value)}>{CATEGORIES.map(([value,label])=><option key={label} value={value}>{label}</option>)}</select></label>
          <div><p className="partner-field-label">{article?"Article content":"Post content"} <span className="partner-required" aria-hidden="true">*</span></p>
             {editable?<RichTextEditor key={fields.content_type} profile={article?"publication":"discussion"} value={fields.body_rich} onChange={v=>update("body_rich",v)} ariaLabel={article?"Article content":"Post content"} placeholder={article?"Write your article…":"What would your organization like to share?"} disabled={busy || conflict}/>:<RichTextRenderer profile={article?"publication":"discussion"} value={fields.body_rich} fallbackText={saved?.body || ""}/>}

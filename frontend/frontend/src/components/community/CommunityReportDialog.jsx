@@ -22,6 +22,7 @@ export default function CommunityReportDialog({
    onSubmit,
    fallbackFocusRef = null,
    returnFocusRef = null,
+   partnerPublication = false,
 }) {
    const [reason, setReason] = useState("");
    const [notes, setNotes] = useState("");
@@ -197,7 +198,7 @@ export default function CommunityReportDialog({
 
             {!isStaffFlag && (
                <p className="community-report-dialog-verify-note">
-                  Think a factual claim is wrong? <Link to="/verify">Use Verify</Link> or submit evidence instead of reporting it as a Safety violation.
+                  Think a factual claim is wrong? <Link to="/verify">Use Verify</Link>{partnerPublication ? " instead of reporting it as a Safety violation." : " or submit evidence instead of reporting it as a Safety violation."}
                </p>
             )}
 
