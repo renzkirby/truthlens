@@ -64,4 +64,3 @@ export default function usePolicyNavigation(ready, identity) {
    };
    return { articleRef, activeSection, onSectionClick };
 }
-
