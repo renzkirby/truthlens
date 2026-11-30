@@ -42,6 +42,18 @@ class TruthLensSimpleRateThrottle(FailSoftThrottleMixin, SimpleRateThrottle):
     pass
 
 
+class PublicPolicyRateThrottle(TruthLensSimpleRateThrottle):
+    """Bound public document reads independently of authentication and verification."""
+    scope = "public_policy"
+    rate = "60/minute"
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {
+            "scope": self.scope,
+            "ident": self.get_ident(request),
+        }
+
+
 class PasswordResetRateThrottle(TruthLensSimpleRateThrottle):
     scope = "password_reset"
 

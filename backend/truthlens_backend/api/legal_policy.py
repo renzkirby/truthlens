@@ -33,9 +33,9 @@ def expected_agreement(documents):
 
 def validate_preview_agreement(data, documents):
     if not isinstance(data, dict) or data.get("accepted") is not True:
-        raise ValidationError({"detail": "Acknowledge both draft documents before continuing."})
+        raise ValidationError({"detail": "Acknowledge both draft documents before continuing.", "code": "LEGAL_AGREEMENT_REQUIRED"})
     if data.get("documents") != expected_agreement(documents):
-        raise ValidationError({"detail": "The draft documents have changed. Reload and review them again."})
+        raise ValidationError({"detail": "The draft documents have changed. Reload and review them again.", "code": "LEGAL_DOCUMENTS_CHANGED"})
 
 
 def preview_required(user, documents):

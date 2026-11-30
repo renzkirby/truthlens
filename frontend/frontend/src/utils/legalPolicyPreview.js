@@ -32,3 +32,16 @@ export function matchesDocumentQuery(document, search) {
 export function canRetryPolicyLoad(error) {
    return error?.status == null || [408, 500, 502, 503, 504].includes(error.status);
 }
+
+export function policyStatusFromResponse(data) {
+   if (data?.preview !== true || !agreementFor(data.documents) || typeof data.required !== "boolean") return { kind: "error" };
+   return data.required ? { kind: "required", documents: data.documents } : { kind: "accepted" };
+}
+
+export function isPolicyAgreementError(status, data) {
+   return status === 400 && ["LEGAL_AGREEMENT_REQUIRED", "LEGAL_DOCUMENTS_CHANGED"].includes(data?.code);
+}
+
+export function policyStateForSession(stored, session) {
+   return session !== null && stored?.session === session ? stored.state : { kind: "loading" };
+}

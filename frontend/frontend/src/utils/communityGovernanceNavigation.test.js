@@ -61,6 +61,8 @@ test("active policy section follows the reading position in document order", () 
    assert.equal(activePolicySection(sections, 400), "reviews");
    assert.equal(activePolicySection(sections, -300), "first");
    assert.equal(activePolicySection([]), "");
+   assert.equal(activePolicySection(sections, 120, true), "reviews");
+   assert.equal(activePolicySection([], 120, true), "");
 });
 
 test("access labels require a recognized and consistent backend status", () => {

@@ -1,27 +1,27 @@
 import { useCallback, useEffect, useState } from "react";
 import { buildApiUrl } from "../utils/api";
-import { LEGAL_PREVIEW_ENABLED, agreementFor } from "../utils/legalPolicyPreview";
+import { LEGAL_PREVIEW_ENABLED } from "../utils/legalPolicyPreview";
+import { createPublicPolicyReader } from "../utils/publicPolicyReader";
 
-export default function useLegalPreviewDocuments() {
-   const [state, setState] = useState({ documents: null, error: false });
+const readDocuments = createPublicPolicyReader();
+
+export default function useLegalPreviewDocuments({ allowCached = false } = {}) {
+   const [state, setState] = useState({ documents: null, error: false, status: null });
    const [attempt, setAttempt] = useState(0);
    const retry = useCallback(() => {
-      setState({ documents: null, error: false });
+      setState({ documents: null, error: false, status: null });
       setAttempt((value) => value + 1);
    }, []);
    useEffect(() => {
       if (!LEGAL_PREVIEW_ENABLED) return;
-      const controller = new AbortController();
-      fetch(buildApiUrl("legal/policies/"), { signal: controller.signal, cache: "no-store" })
-         .then(async (response) => {
-            if (!response.ok) throw new Error("Policy unavailable");
-            const data = await response.json();
-            if (data.preview !== true || !agreementFor(data.documents)) throw new Error("Invalid policy preview");
-            if (!controller.signal.aborted) setState({ documents: data.documents, error: false });
-         }).catch(() => {
-            if (!controller.signal.aborted) setState({ documents: null, error: true });
+      let active = true;
+      readDocuments(buildApiUrl("legal/policies/"), { allowCached: allowCached && attempt === 0 })
+         .then((documents) => {
+            if (active) setState({ documents, error: false, status: null });
+         }).catch((error) => {
+            if (active) setState({ documents: null, error: true, status: error?.status ?? null });
          });
-      return () => controller.abort();
-   }, [attempt]);
+      return () => { active = false; };
+   }, [attempt, allowCached]);
    return { ...state, retry, loading: LEGAL_PREVIEW_ENABLED && !state.documents && !state.error };
 }

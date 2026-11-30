@@ -2,14 +2,16 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 import { resolveApiEndpoint } from "../utils/api";
-import { activePolicySection, normalizePolicyHash, policyLoadErrorKind, ruleAnchorId } from "../utils/communityGovernanceNavigation";
+import { policyLoadErrorKind, ruleAnchorId } from "../utils/communityGovernanceNavigation";
+import PolicyDocumentLayout, { PolicyDocumentMetadata } from "../components/policies/PolicyDocumentLayout";
+import usePolicyNavigation from "../hooks/usePolicyNavigation";
 import "./CommunityGuidelinesPage.css";
 
-function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
+function CommunityGuidelinesContent({ requestedVersion }) {
    const [policy, setPolicy] = useState(null);
    const [error, setError] = useState(null);
    const [attempt, setAttempt] = useState(0);
-   const [activeSection, setActiveSection] = useState("");
+   const navigation = usePolicyNavigation(Boolean(policy && !error), policy?.version);
 
    useEffect(() => {
       let active = true;
@@ -42,47 +44,6 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
          controller.abort();
       };
    }, [requestedVersion, attempt]);
-
-   useEffect(() => {
-      if (!policy && !error) return undefined;
-
-      const frame = window.requestAnimationFrame(() => {
-         if (error || !locationHash) {
-            window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-            return;
-         }
-
-         const targetId = normalizePolicyHash(locationHash);
-         const target = targetId ? document.getElementById(targetId) : null;
-         if (!target || !target.closest(".community-guidelines-content")) return;
-
-         target.scrollIntoView({ block: "start", behavior: "auto" });
-         target.focus({ preventScroll: true });
-      });
-
-      return () => window.cancelAnimationFrame(frame);
-   }, [locationHash, policy, error]);
-
-   useEffect(() => {
-      if (!policy) return undefined;
-      let frame = 0;
-      const update = () => {
-         frame = 0;
-         const sections = Array.from(document.querySelectorAll(".community-guidelines-content > section[id]"));
-         setActiveSection(activePolicySection(sections.map((section) => ({
-            id: section.id, top: section.getBoundingClientRect().top,
-         }))));
-      };
-      const schedule = () => { if (!frame) frame = window.requestAnimationFrame(update); };
-      schedule();
-      window.addEventListener("scroll", schedule, { passive: true });
-      window.addEventListener("resize", schedule);
-      return () => {
-         window.removeEventListener("scroll", schedule);
-         window.removeEventListener("resize", schedule);
-         window.cancelAnimationFrame(frame);
-      };
-   }, [policy, locationHash]);
 
    if (error) {
       return (
@@ -122,44 +83,24 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
    const restrictionCapabilities = explanation?.restriction_capabilities;
    const versionQuery = requestedVersion ? `?version=${encodeURIComponent(requestedVersion)}` : "";
 
+   const sections = [
+      ["how-reporting-works", "How reporting works"],
+      ["verification-boundary", explanation ? "When to report or use Verify" : "Safety and fact-checking"],
+      ...(explanation ? [["how-safety-works", "How Safety decisions work"]] : []),
+      ["community-rules", "Community safety rules"],
+      ...policy.rules.map((rule) => [ruleAnchorId(rule.code), rule.title]),
+      ...(enforcement ? [["account-enforcement", explanation ? "Warnings and restrictions" : "Account actions"]] : []),
+      ...(restrictionCapabilities ? [["restriction-access", "During a restriction"]] : []),
+      ...(enforcement ? [["reviews", explanation ? "Requesting a review" : "Review and continued access"]] : []),
+      ...(explanation && enforcement ? [["scope-limitations", "Other important information"]] : []),
+      ["version-history", "Version history"],
+   ];
+
    return (
-      <div className="community-guidelines-page">
-         <header className="community-guidelines-hero">
-            <span>TruthLens Community</span>
-            <h1>{policy.title}</h1>
-            <p>
-               {explanation ? "Learn what is allowed in the TruthLens Community and how Platform Safety, the team that reviews reports, makes decisions." : "These rules explain safe Community participation and how Platform Safety reviews Community conduct."}
-            </p>
-            <small>
-               Version {policy.version}
-               {policy.published_on ? ` · Published ${policy.published_on}` : " · Release date pending"}
-            </small>
-         </header>
-
-         <div className="community-guidelines-layout">
-            <aside className="community-guidelines-toc" aria-label="On this page">
-               <strong>On this page</strong>
-               <nav>
-                  {[
-                     ["how-reporting-works", "How reporting works"],
-                     ["verification-boundary", explanation ? "When to report or use Verify" : "Safety and fact-checking"],
-                     ...(explanation ? [["how-safety-works", "How Safety decisions work"]] : []),
-                     ["community-rules", "Community safety rules"],
-                     ...policy.rules.map((rule) => [ruleAnchorId(rule.code), rule.title]),
-                     ...(enforcement ? [["account-enforcement", explanation ? "Warnings and restrictions" : "Account actions"]] : []),
-                     ...(restrictionCapabilities ? [["restriction-access", "During a restriction"]] : []),
-                     ...(enforcement ? [["reviews", explanation ? "Requesting a review" : "Review and continued access"]] : []),
-                     ...(explanation ? [["scope-limitations", "Other important information"]] : []),
-                     ["version-history", "Version history"],
-                  ].map(([id, label]) => (
-                     <Link key={id} to={`${versionQuery}#${id}`} aria-current={activeSection === id ? "location" : undefined}>
-                        {label}
-                     </Link>
-                  ))}
-               </nav>
-            </aside>
-
-            <article className="community-guidelines-content">
+      <PolicyDocumentLayout eyebrow="TruthLens Community" title={policy.title}
+         description={explanation ? "Learn what is allowed in the TruthLens Community and how Platform Safety, the team that reviews reports, makes decisions." : "These rules explain safe Community participation and how Platform Safety reviews Community conduct."}
+         sections={sections} navigation={navigation} search={versionQuery} current="/community-guidelines">
+            <article className="community-guidelines-content policy-document-body" ref={navigation.articleRef}>
                <section id="how-reporting-works" tabIndex="-1">
                   <h2>How reporting works</h2>
                   <p>{policy.reporting_note}</p>
@@ -320,6 +261,10 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
                   </section>
                ) : null}
 
+               <PolicyDocumentMetadata fields={[
+                  ["Version", policy.version],
+                  ["Published", policy.published_on || "Release date pending"],
+               ]} />
                <section id="version-history" tabIndex="-1">
                   <h2>Version history</h2>
                   <p className="community-guidelines-version-note">
@@ -348,8 +293,7 @@ function CommunityGuidelinesContent({ requestedVersion, locationHash }) {
                   </div>
                </section>
             </article>
-         </div>
-      </div>
+      </PolicyDocumentLayout>
    );
 }
 
@@ -364,7 +308,6 @@ function CommunityGuidelinesPage() {
       <CommunityGuidelinesContent
          key={requestedVersion || "current"}
          requestedVersion={requestedVersion}
-         locationHash={location.hash}
       />
    );
 }

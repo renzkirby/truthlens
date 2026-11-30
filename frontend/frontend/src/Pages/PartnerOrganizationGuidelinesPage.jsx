@@ -9,6 +9,8 @@ import {
 import { canAccessManagementConsole } from "../utils/management";
 import { canAccessWorkspace } from "../utils/workspace";
 
+import PolicyDocumentLayout, { PolicyDocumentMetadata } from "../components/policies/PolicyDocumentLayout";
+import usePolicyNavigation from "../hooks/usePolicyNavigation";
 import "./PartnerOrganizationGuidelinesPage.css";
 
 function PolicyBlock({ block }) {
@@ -80,6 +82,7 @@ function PolicySection({ section }) {
          className="partner-guidelines-section"
          id={section.anchor}
          data-policy-section-id={section.id}
+         tabIndex={-1}
       >
          <h2>{section.title}</h2>
          {section.blocks.map((block, index) => (
@@ -92,27 +95,12 @@ function PolicySection({ section }) {
 function PolicyMetadata({ document }) {
    const metadata = document.metadata || {};
    return (
-      <footer className="partner-guidelines-policy-meta" aria-labelledby="partner-policy-document-information">
-         <h2 id="partner-policy-document-information">Document information</h2>
-         <dl>
-            <div>
-               <dt>Version</dt>
-               <dd>{metadata.version || "Not recorded"}</dd>
-            </div>
-            <div>
-               <dt>Status</dt>
-               <dd>{metadata.status || "Not recorded"}</dd>
-            </div>
-            <div>
-               <dt>Effective date</dt>
-               <dd>{metadata.effectiveDate || "Pending approval and publication"}</dd>
-            </div>
-            <div>
-               <dt>Last updated</dt>
-               <dd>{metadata.lastUpdated || "Not recorded"}</dd>
-            </div>
-         </dl>
-
+      <PolicyDocumentMetadata fields={[
+         ["Version", metadata.version || "Not recorded"],
+         ["Status", metadata.status || "Not recorded"],
+         ["Effective date", metadata.effectiveDate || "Pending approval and publication"],
+         ["Last updated", metadata.lastUpdated || "Not recorded"],
+      ]}>
          {document.changeHistory?.length ? (
             <details className="partner-guidelines-change-history">
                <summary>Change history</summary>
@@ -126,7 +114,7 @@ function PolicyMetadata({ document }) {
                </div>
             </details>
          ) : null}
-      </footer>
+      </PolicyDocumentMetadata>
    );
 }
 
@@ -144,10 +132,6 @@ function PartnerOrganizationGuidelinesPage() {
       () => currentDocument.sections || [],
       [currentDocument],
    );
-   const [activeSection, setActiveSection] = useState(currentSections[0]?.anchor || "");
-   const resolvedActiveSection = currentSections.some((section) => section.anchor === activeSection)
-      ? activeSection
-      : (currentSections[0]?.anchor || "");
    const [showFloatingBack, setShowFloatingBack] = useState(false);
    const lastScrollYRef = useRef(0);
    const upwardDistanceRef = useRef(0);
@@ -158,6 +142,7 @@ function PartnerOrganizationGuidelinesPage() {
    const professionalIdentity = user?.community_identity?.professional_identity || null;
    const canView = publicView || isPlatformAdmin || Boolean(professionalIdentity);
    const managementView = location.pathname.startsWith("/management/");
+   const navigation = usePolicyNavigation(canView && (!publicView || requestedDocument === "guidelines"), currentDocument.key);
 
    useEffect(() => {
       lastScrollYRef.current = window.scrollY;
@@ -188,58 +173,6 @@ function PartnerOrganizationGuidelinesPage() {
       return () => window.removeEventListener("scroll", handleScroll);
    }, []);
 
-   useEffect(() => {
-      const sectionNodes = currentSections
-         .map((section) => document.getElementById(section.anchor))
-         .filter(Boolean);
-      if (!sectionNodes.length) return undefined;
-
-      let frameId = null;
-
-      const updateActiveSection = () => {
-         frameId = null;
-         const readingLine = 120;
-         let nextActive = sectionNodes[0].id;
-
-         for (const node of sectionNodes) {
-            if (node.getBoundingClientRect().top <= readingLine) {
-               nextActive = node.id;
-            } else {
-               break;
-            }
-         }
-
-         const nearPageBottom =
-            window.innerHeight + window.scrollY
-            >= document.documentElement.scrollHeight - 8;
-
-         if (nearPageBottom) {
-            nextActive = sectionNodes[sectionNodes.length - 1].id;
-         }
-
-         setActiveSection((current) => (
-            current === nextActive ? current : nextActive
-         ));
-      };
-
-      const scheduleActiveSectionUpdate = () => {
-         if (frameId !== null) return;
-         frameId = window.requestAnimationFrame(updateActiveSection);
-      };
-
-      updateActiveSection();
-      window.addEventListener("scroll", scheduleActiveSectionUpdate, { passive: true });
-      window.addEventListener("resize", scheduleActiveSectionUpdate);
-
-      return () => {
-         window.removeEventListener("scroll", scheduleActiveSectionUpdate);
-         window.removeEventListener("resize", scheduleActiveSectionUpdate);
-         if (frameId !== null) {
-            window.cancelAnimationFrame(frameId);
-         }
-      };
-   }, [currentSections]);
-
    if (!canView) {
       return <Navigate to="/community" replace />;
    }
@@ -268,109 +201,42 @@ function PartnerOrganizationGuidelinesPage() {
             : "Community";
 
    return (
-      <main
-         className={`partner-guidelines-page ${managementView ? "partner-guidelines-page--management" : ""} ${publicView ? "partner-guidelines-page--public" : ""}`}
-      >
-         <div className="partner-guidelines-page__content">
-            {!publicView ? (
-               <>
-                  <Link className="partner-guidelines-back" to={backTo}>
-                     ← {backLabel}
-                  </Link>
-
-                  <Link
-                     className={`partner-guidelines-floating-back ${showFloatingBack ? "is-visible" : ""}`}
-                     to={backTo}
-                     aria-hidden={!showFloatingBack}
-                     tabIndex={showFloatingBack ? 0 : -1}
-                  >
-                     ← {backLabel}
-                  </Link>
-               </>
-            ) : null}
-
-            <div className="partner-guidelines-layout">
-               <aside className="partner-guidelines-sidebar partner-guidelines-sidebar--toc" aria-label="On this page">
-                  <div className="partner-guidelines-sidebar__sticky">
-                     {publicView ? (
-                        <Link className="partner-guidelines-sidebar-back" to={backTo}>
-                           ← {backLabel}
-                        </Link>
-                     ) : null}
-                     <span className="partner-guidelines-sidebar__eyebrow">On this page</span>
-                     <nav className="partner-guidelines-toc">
-                        {currentSections.map((section) => (
-                           <a
-                              href={`#${section.anchor}`}
-                              key={section.id}
-                              className={resolvedActiveSection === section.anchor ? "is-active" : ""}
-                              aria-current={resolvedActiveSection === section.anchor ? "location" : undefined}
-                              onClick={() => setActiveSection(section.anchor)}
-                           >
-                              {section.title}
-                           </a>
-                        ))}
-                     </nav>
-                  </div>
-               </aside>
-
-               <div className="partner-guidelines-main">
-                  <header className="partner-guidelines-header">
-                     <span>TruthLens Partner Governance</span>
-                     <h1>{currentDocument.title}</h1>
-                     <p>{currentDocument.intro}</p>
-                     <div className="partner-guidelines-access-note">
-                        <strong>Read-only policy</strong>
-                        <p>
-                           {currentDocument.key === "guidelines"
-                              ? "These Guidelines define the professional and organizational standards expected of Partner Organizations and members using professional privileges."
-                              : "This Policy defines how TruthLens classifies and handles material Partner governance concerns. It reflects the current implemented governance model and its documented limitations."}
-                        </p>
-                     </div>
-                  </header>
-
-                  <article className="partner-guidelines-document">
-                     {currentSections.map((section) => (
-                        <PolicySection section={section} key={section.id} />
-                     ))}
-                  </article>
-
-                  <PolicyMetadata document={currentDocument} />
+      <div className="partner-guidelines-page">
+         {!publicView && (
+            <Link className={`partner-guidelines-floating-back ${showFloatingBack ? "is-visible" : ""}`}
+               to={backTo} aria-hidden={!showFloatingBack} tabIndex={showFloatingBack ? 0 : -1}>
+               ← {backLabel}
+            </Link>
+         )}
+         <PolicyDocumentLayout eyebrow="TruthLens Partner Governance" title={currentDocument.title}
+            description={currentDocument.intro} sections={currentSections.map((section) => [section.anchor, section.title])}
+            navigation={navigation} search={location.search} current="/partner-guidelines"
+            back={<Link className="partner-guidelines-sidebar-back" to={backTo}>← {backLabel}</Link>}
+            headerExtra={<div className="partner-guidelines-access-note">
+               <strong>Read-only policy</strong>
+               <p>{currentDocument.key === "guidelines"
+                  ? "These Guidelines define the professional and organizational standards expected of Partner Organizations and members using professional privileges."
+                  : "This Policy defines how TruthLens classifies and handles material Partner governance concerns. It reflects the current implemented governance model and its documented limitations."}</p>
+            </div>}
+            related={!publicView ? (
+               <div className="partner-governance-documents">
+                  <strong className="policy-document-rail-heading">Governance documents</strong>
+                  {partnerGovernanceDocuments.map((item) => {
+                     const href = item.key === "guidelines" ? location.pathname : location.pathname + "?document=" + item.key;
+                     return <Link key={item.key} to={href} aria-current={currentDocument.key === item.key ? "page" : undefined}
+                        className={`partner-governance-document-card ${currentDocument.key === item.key ? "is-current" : ""}`}>
+                        <strong>{item.title}</strong><p>{item.description}</p>
+                     </Link>;
+                  })}
+                  <p className="partner-guidelines-sidebar__note">The Guidelines define Partner standards. The Governance &amp; Enforcement Policy defines how material concerns are handled.</p>
                </div>
-
-               {!publicView ? (
-                  <aside className="partner-guidelines-sidebar partner-guidelines-sidebar--documents" aria-label="Partner governance documents">
-                     <div className="partner-guidelines-sidebar__sticky">
-                        <span className="partner-guidelines-sidebar__eyebrow">Governance documents</span>
-                        <div className="partner-governance-documents">
-                           {partnerGovernanceDocuments.map((item) => {
-                              const documentHref = item.key === "guidelines"
-                                 ? location.pathname
-                                 : `${location.pathname}?document=${item.key}`;
-                              const isCurrent = currentDocument.key === item.key;
-                              return (
-                                 <Link
-                                    key={item.key}
-                                    to={documentHref}
-                                    className={`partner-governance-document-card ${isCurrent ? "is-current" : ""}`}
-                                 >
-                                    <div className="partner-governance-document-card__title-row">
-                                       <strong>{item.title}</strong>
-                                    </div>
-                                    <p>{item.description}</p>
-                                 </Link>
-                              );
-                           })}
-                        </div>
-                        <p className="partner-guidelines-sidebar__note">
-                           The Guidelines define Partner standards. The Governance & Enforcement Policy defines how material concerns are handled.
-                        </p>
-                     </div>
-                  </aside>
-               ) : null}
-            </div>
-         </div>
-      </main>
+            ) : null}>
+            <article className="partner-guidelines-document policy-document-body" ref={navigation.articleRef}>
+               {currentSections.map((section) => <PolicySection section={section} key={section.id} />)}
+               <PolicyMetadata document={currentDocument} />
+            </article>
+         </PolicyDocumentLayout>
+      </div>
    );
 }
 

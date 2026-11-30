@@ -378,6 +378,7 @@ from .throttles import (
     PasswordResetRateThrottle,
     EmailVerificationRateThrottle,
     PublicPartnerRateThrottle,
+    PublicPolicyRateThrottle,
     PublicReachRateThrottle,
     TruthLensUserRateThrottle,
     CommunityReportBurstRateThrottle,
@@ -1569,6 +1570,7 @@ def safety_case_detail(request, case_id):
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
+@throttle_classes([PublicPolicyRateThrottle])
 def community_guidelines(request):
     version = request.query_params.get("version")
     payload = community_policy_payload(version=version)
