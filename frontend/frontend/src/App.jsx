@@ -5,6 +5,7 @@ import LoginPage from "./Pages/LoginPage";
 import RegisterPage from "./Pages/RegisterPage";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import PrivateRoute from "./components/PrivateRoute";
+import { LegalPolicySessionProvider } from "./components/legal/LegalPolicyGate";
 import CreateThreadPage from "./Pages/CreateThreadPage";
 import UserProfile from "./Pages/UserProfile.jsx";
 import ThreadDetailPage from "./Pages/ThreadDetailPage";
@@ -81,6 +82,7 @@ function App() {
       <>
          <Toast />
          <BrowserRouter>
+            <LegalPolicySessionProvider>
             <Routes>
                <Route element={<PublicShell />}>
                   <Route path="/landing" element={<LandingPage />} />
@@ -200,6 +202,7 @@ function App() {
                   </Route>
                </Route>
             </Routes>
+            </LegalPolicySessionProvider>
          </BrowserRouter>
       </>
    );

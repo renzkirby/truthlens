@@ -538,6 +538,7 @@ export function AuthProvider({ children }) {
             loading,
             refreshUser,
             sessionRestoreError,
+            sessionGeneration: authGenerationRef.current,
             retrySessionRestore,
          }}
       >

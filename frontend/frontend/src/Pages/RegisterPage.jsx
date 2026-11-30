@@ -20,7 +20,7 @@
 import { useRef, useState } from "react";
 import useLegalPreviewDocuments from "../hooks/useLegalPreviewDocuments";
 import LegalAgreementCheckbox from "../components/legal/LegalAgreementCheckbox";
-import { LEGAL_PREVIEW_ENABLED, agreementMatches } from "../utils/legalPolicyPreview";
+import { LEGAL_PREVIEW_ENABLED, agreementMatches, isPolicyAgreementError } from "../utils/legalPolicyPreview";
 import { useAuth } from "../hooks/useAuth";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import Icons from "../components/Icons.jsx";
@@ -288,7 +288,7 @@ function RegisterPage() {
          const data = await response.json().catch(() => ({}));
 
          if (!response.ok) {
-            if (LEGAL_PREVIEW_ENABLED && response.status === 400 && data?.detail) {
+            if (LEGAL_PREVIEW_ENABLED && isPolicyAgreementError(response.status, data)) {
                setAgreement(null);
                policyPreview.retry();
             }
@@ -485,7 +485,6 @@ function RegisterPage() {
 
                {LEGAL_PREVIEW_ENABLED && (
                   <div className="legal-registration-agreement">
-                     <p className="legal-preview-note">Draft documents — acknowledgment is not legal agreement or consent to data processing.</p>
                      {policyPreview.loading && <p role="status">Loading legal documents…</p>}
                      {policyPreview.error && <p role="alert">Legal documents are unavailable. <button type="button" onClick={policyPreview.retry}>Try again</button></p>}
                      {policyPreview.documents && <LegalAgreementCheckbox documents={policyPreview.documents} agreement={agreement} onChange={setAgreement} disabled={isSigningIn} />}

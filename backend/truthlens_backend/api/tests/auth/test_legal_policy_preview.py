@@ -53,6 +53,11 @@ class LegalPolicyPreviewTests(APITestCase):
             self.assertEqual(self.client.post("/api/legal/acceptance/", payload, format="json").status_code, 400)
         self.assertFalse(LegalPolicyPreviewAcceptance.objects.exists())
 
+    def test_agreement_errors_have_stable_codes(self):
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.post("/api/legal/acceptance/", {}, format="json").data["code"], "LEGAL_AGREEMENT_REQUIRED")
+        self.assertEqual(self.client.post("/api/legal/acceptance/", {"accepted": True, "documents": {}}, format="json").data["code"], "LEGAL_DOCUMENTS_CHANGED")
+
     @patch("api.views.send_email_verification")
     def test_password_registration_requires_agreement_and_records_it(self, send_email):
         credentials = {"username": "preview-new", "email": "preview-new@example.test", "password": "StrongPassword123!"}

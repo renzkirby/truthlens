@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { buildApiUrl } from "../../utils/api";
-import { agreementFor, agreementMatches, documentPath, canRetryPolicyLoad } from "../../utils/legalPolicyPreview";
+import { agreementMatches, documentPath, canRetryPolicyLoad, policyStatusFromResponse, isPolicyAgreementError } from "../../utils/legalPolicyPreview";
 import LegalAgreementCheckbox from "./LegalAgreementCheckbox";
 import LegalPolicyLinks from "./LegalPolicyLinks";
 import Button from "../ui/Button";
+import AuthRouteLoader from "../AuthRouteLoader";
 import "./LegalPolicy.css";
 
 function AgreementDialog({ documents, onAccept, onSignOut }) {
@@ -41,7 +42,6 @@ function AgreementDialog({ documents, onAccept, onSignOut }) {
    return (
       <dialog ref={dialogRef} className="legal-agreement-dialog" aria-labelledby="legal-dialog-title" onCancel={(event) => event.preventDefault()}>
          <form onSubmit={submit}>
-            <p className="legal-preview-note">Draft documents — acknowledgment is not legal agreement or consent to data processing.</p>
             <h1 id="legal-dialog-title" tabIndex={-1} autoFocus>Our Terms and Privacy Policy</h1>
             <p>Before continuing, review our draft documents about how TruthLens works and how we handle your information.</p>
             <div className="legal-dialog-documents">
@@ -58,91 +58,85 @@ function AgreementDialog({ documents, onAccept, onSignOut }) {
    );
 }
 
-function PolicyLoadDialog({ loading, onRetry, onSignOut }) {
-   const dialogRef = useRef(null);
-   useEffect(() => {
-      const dialog = dialogRef.current;
-      dialog.showModal();
-      return () => { if (dialog.open) dialog.close(); };
-   }, []);
+function PolicyLoadError({ onRetry, onSignOut }) {
    return (
-      <dialog ref={dialogRef} className="legal-agreement-dialog" aria-labelledby="legal-load-title" onCancel={(event) => event.preventDefault()}>
-         <div className="legal-load-content">
-            <h1 id="legal-load-title" tabIndex={-1} autoFocus>Our Terms and Privacy Policy</h1>
-            {loading ? <p role="status">Loading your policy review…</p> : (
-               <>
-                  <p role="alert">We couldn't load the policies. Please try again.</p>
-                  <Button type="button" fullWidth onClick={onRetry}>Try again</Button>
-               </>
-            )}
-            <LegalPolicyLinks newTab />
-            <a className="legal-contact-link" href="mailto:truthlens.dev@gmail.com">Contact us about your privacy</a>
-            <button type="button" className="legal-text-button" onClick={onSignOut}>Sign out</button>
-         </div>
-      </dialog>
+      <div className="legal-gate-state">
+         <h1>Our Terms and Privacy Policy</h1>
+         <p role="alert">We couldn't load the policies. Please try again.</p>
+         <Button type="button" onClick={onRetry}>Try again</Button>
+         <LegalPolicyLinks newTab />
+         <a className="legal-contact-link" href="mailto:truthlens.dev@gmail.com">Contact us about your privacy</a>
+         <button type="button" className="legal-text-button" onClick={onSignOut}>Sign out</button>
+      </div>
    );
 }
 
-export default function LegalPolicyGate({ children }) {
-   const { authFetch, logout } = useAuth();
-   const [state, setState] = useState({ kind: "loading" });
+const PolicySessionContext = createContext(null);
+
+export function LegalPolicySessionProvider({ children }) {
+   const { authFetch, logout, user, loading, sessionGeneration } = useAuth();
+   const session = !loading && user?.id != null ? sessionGeneration + ":" + user.id : null;
+   const [stored, setStored] = useState(null);
+   const [requested, setRequested] = useState(null);
    const [attempt, setAttempt] = useState(0);
+   const state = stored?.session === session && session !== null ? stored.state : { kind: "loading" };
    const endpoint = buildApiUrl("legal/acceptance/");
+   const start = useCallback(() => { if (session !== null) setRequested(session); }, [session]);
+   const retry = useCallback(() => {
+      if (session === null) return;
+      setStored({ session, state: { kind: "loading" } });
+      setAttempt((value) => value + 1);
+   }, [session]);
 
    useEffect(() => {
+      if (session === null || requested !== session) return;
       let cancelled = false;
       let retryTimer;
+      const update = (state) => { if (!cancelled) setStored({ session, state }); };
       const load = async (retried = false) => {
          try {
-            const data = await authFetch(endpoint);
-            if (cancelled) return;
-            if (data?.preview !== true || !agreementFor(data.documents) || typeof data.required !== "boolean") {
-               setState({ kind: "error" });
-               return;
-            }
-            setState(data.required ? { kind: "required", documents: data.documents } : { kind: "accepted" });
+            update(policyStatusFromResponse(await authFetch(endpoint)));
          } catch (error) {
             if (cancelled) return;
-            // Retry a transient read once, without resubmitting agreement or
-            // bypassing authentication. The original request may have failed
-            // during a development server restart or temporary network outage.
             if (!retried && canRetryPolicyLoad(error)) {
                retryTimer = window.setTimeout(() => load(true), 750);
                return;
             }
-            setState({ kind: "error" });
+            update({ kind: "error" });
          }
       };
+      update({ kind: "loading" });
       load();
       return () => {
          cancelled = true;
          window.clearTimeout(retryTimer);
       };
-   }, [authFetch, endpoint, attempt]);
+   }, [authFetch, endpoint, attempt, requested, session]);
 
    const accept = async (agreement) => {
       try {
          const data = await authFetch(endpoint, { method: "POST", body: agreement });
-         if (data?.preview !== true || data.required !== false) throw new Error("Agreement not recorded");
-         setState({ kind: "accepted" });
+         if (policyStatusFromResponse(data).kind !== "accepted") throw new Error("Agreement not recorded");
+         setStored((previous) => previous?.session === session ? { session, state: { kind: "accepted" } } : previous);
       } catch (error) {
-         if (error?.status === 400) {
-            setState({ kind: "loading" });
+         if (isPolicyAgreementError(error?.status, error)) {
+            setStored((previous) => previous?.session === session ? { session, state: { kind: "loading" } } : previous);
             setAttempt((value) => value + 1);
          }
          throw error;
       }
    };
 
+   return <PolicySessionContext.Provider value={{ state, start, retry, accept, logout }}>{children}</PolicySessionContext.Provider>;
+}
+
+export default function LegalPolicyGate({ children }) {
+   const { state, start, retry, accept, logout } = useContext(PolicySessionContext);
+   useEffect(() => { start(); }, [start]);
    if (state.kind === "accepted") return children;
    if (state.kind === "required") {
       return <AgreementDialog key={state.documents.terms.digest + state.documents.privacy.digest} documents={state.documents} onAccept={accept} onSignOut={logout} />;
    }
-   return (
-      <PolicyLoadDialog
-         loading={state.kind === "loading"}
-         onRetry={() => { setState({ kind: "loading" }); setAttempt((value) => value + 1); }}
-         onSignOut={logout}
-      />
-   );
+   if (state.kind === "loading") return <AuthRouteLoader />;
+   return <PolicyLoadError onRetry={retry} onSignOut={logout} />;
 }

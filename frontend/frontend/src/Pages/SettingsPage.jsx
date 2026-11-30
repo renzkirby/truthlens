@@ -1,4 +1,4 @@
-import LegalPolicyLinks from "../components/legal/LegalPolicyLinks";
+import { Link } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 
 import Icons from "../components/Icons";
@@ -317,7 +317,11 @@ function SettingsPage() {
                      <Icons name="lock" size={18} aria-hidden="true" />
                      <span>Account &amp; security</span>
                   </button>
-                  <LegalPolicyLinks />
+                  <button type="button" className={`settings-nav__item ${activeSection === "legal" ? "is-active" : ""}`}
+                      onClick={() => setActiveSection("legal")} aria-current={activeSection === "legal" ? "page" : undefined}>
+                      <Icons name="book-open" size={18} aria-hidden="true" />
+                      <span>Legal &amp; policies</span>
+                   </button>
                </nav>
 
                <div className="settings-content">
@@ -526,6 +530,36 @@ function SettingsPage() {
                                  explicit Light or Dark preference; choose System here to follow your device again.
                               </p>
                            </div>
+                        </div>
+                     </section>
+                  ) : activeSection === "legal" ? (
+                     <section aria-labelledby="legal-settings-title">
+                        <div className="settings-section__header">
+                           <h2 id="legal-settings-title">Legal &amp; policies</h2>
+                           <p>Review the policies that apply to your use of TruthLens.</p>
+                        </div>
+                        <div className="settings-account-list">
+                           {[
+                              ["Terms of Use", "Conditions for using TruthLens.", "/terms-of-use"],
+                              ["Privacy Policy", "How TruthLens handles your information.", "/privacy-policy"],
+                           ].map(([title, description, href]) => (
+                              <section className="settings-account-row" key={href}>
+                                 <div className="settings-account-row__icon" aria-hidden="true"><Icons name="book-open" size={19} /></div>
+                                 <div className="settings-account-row__content">
+                                    <h3>{title}</h3>
+                                    <p className="settings-account-row__description">{description}</p>
+                                    <Link to={href} target="_blank" rel="noopener noreferrer">Read {title} (opens in a new tab)</Link>
+                                 </div>
+                              </section>
+                           ))}
+                           <section className="settings-account-row">
+                              <div className="settings-account-row__icon" aria-hidden="true"><Icons name="mail" size={19} /></div>
+                              <div className="settings-account-row__content">
+                                 <h3>Privacy inquiries</h3>
+                                 <p className="settings-account-row__description">Contact the TruthLens team about your personal information.</p>
+                                 <a href="mailto:truthlens.dev@gmail.com">Contact us</a>
+                              </div>
+                           </section>
                         </div>
                      </section>
                   ) : (
