@@ -31,7 +31,7 @@ Run Django checks and migration consistency, targeted legal tests and auth regre
 
 ## Website experience refinement
 
-- The repeating draft disclaimer was removed from registration and the required review dialog; the checkbox and document metadata still explicitly identify draft acknowledgment, not effective agreement.
+- The repeating draft disclaimer was removed from registration and the required review dialog; the checkbox asks users to acknowledge the documents, while the review dialog and document metadata identify their draft status. The recorded action remains draft acknowledgment, not effective agreement.
 - The existing authentication loader is used while the server checks policy status. A modal opens only for a valid response confirming review is required. In-memory status is scoped to an authentication session/account, not persisted in browser storage. A fresh session or reload checks the server again; this is not a live policy-change push mechanism.
 - Legal links are removed from the ordinary sign-in form and account dropdown; Settings provides the dedicated Legal & policies section. A contextual notice is shown before Google OAuth on the login page because that entry point can create an account. New accounts still enter the existing required review flow on protected website entry. Invitation routes retain their existing account/membership behavior.
 - Five policy/guideline documents use shared reading layouts, navigation, metadata and responsive CSS without changing their canonical content, historical Community Guidelines versions or governance document access checks.
