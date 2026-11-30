@@ -150,10 +150,6 @@ export default function LegalPolicyGate({ children }) {
    if (state.kind === "required") {
       return <AgreementDialog key={state.documents.terms.digest + state.documents.privacy.digest} documents={state.documents} onAccept={accept} onSignOut={logout} />;
    }
-   if (state.kind === "loading") return (
-      <AuthRouteLoader>
-         <button type="button" className="legal-text-button" onClick={logout}>Sign out</button>
-      </AuthRouteLoader>
-   );
+   if (state.kind === "loading") return <AuthRouteLoader />;
    return <PolicyLoadError onRetry={retry} onSignOut={logout} />;
 }

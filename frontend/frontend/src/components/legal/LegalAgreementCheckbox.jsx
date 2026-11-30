@@ -11,7 +11,7 @@ export default function LegalAgreementCheckbox({ documents, agreement, onChange,
             onChange={(event) => onChange(event.target.checked ? agreementFor(documents) : null)}
             disabled={disabled || !documents} aria-labelledby={id + "-label"} />
          <div id={id + "-label"}>
-            <label htmlFor={id}>I acknowledge the draft </label>
+            <label htmlFor={id}>I have read and acknowledge the </label>
             <Link to={documentPath("terms", documents?.terms)} target="_blank" rel="noopener noreferrer">Terms of Use</Link>
             {" and "}
             <Link to={documentPath("privacy", documents?.privacy)} target="_blank" rel="noopener noreferrer">Privacy Policy</Link>.

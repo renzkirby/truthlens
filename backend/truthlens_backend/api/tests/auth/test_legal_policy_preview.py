@@ -53,6 +53,19 @@ class LegalPolicyPreviewTests(APITestCase):
             self.assertEqual(self.client.post("/api/legal/acceptance/", payload, format="json").status_code, 400)
         self.assertFalse(LegalPolicyPreviewAcceptance.objects.exists())
 
+    def test_public_policy_navigation_has_a_separate_bounded_throttle(self):
+        from api.throttles import PublicPolicyRateThrottle
+        from django.urls import reverse
+
+        for _ in range(4):
+            self.assertEqual(self.client.get("/api/legal/policies/").status_code, 200)
+            self.assertEqual(self.client.get(reverse("community_guidelines")).status_code, 200)
+        # A separate IP demonstrates the dedicated limit is still enforced.
+        with patch.object(PublicPolicyRateThrottle, "rate", "2/minute"):
+            for _ in range(2):
+                self.assertEqual(self.client.get("/api/legal/policies/", REMOTE_ADDR="192.0.2.55").status_code, 200)
+            self.assertEqual(self.client.get(reverse("community_guidelines"), REMOTE_ADDR="192.0.2.55").status_code, 429)
+
     def test_agreement_errors_have_stable_codes(self):
         self.client.force_authenticate(self.user)
         self.assertEqual(self.client.post("/api/legal/acceptance/", {}, format="json").data["code"], "LEGAL_AGREEMENT_REQUIRED")

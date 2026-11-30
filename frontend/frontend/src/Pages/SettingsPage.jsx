@@ -34,6 +34,7 @@ function SettingsPage() {
    const { user, authFetch, refreshUser, logout } = useAuth();
    const { themePreference, setThemePreference } = useTheme();
    const [activeSection, setActiveSection] = useState("profile");
+   const [privacyCopyMessage, setPrivacyCopyMessage] = useState("");
    const [formData, setFormData] = useState(() => profileFromUser(user));
    const [savedProfile, setSavedProfile] = useState(() => profileFromUser(user));
    const [avatarBase64, setAvatarBase64] = useState("");
@@ -548,7 +549,7 @@ function SettingsPage() {
                                  <div className="settings-account-row__content">
                                     <h3>{title}</h3>
                                     <p className="settings-account-row__description">{description}</p>
-                                    <Link to={href} target="_blank" rel="noopener noreferrer">Read {title} (opens in a new tab)</Link>
+                                    <Link to={href} target="_blank" rel="noopener noreferrer">Read {title}</Link>
                                  </div>
                               </section>
                            ))}
@@ -557,7 +558,18 @@ function SettingsPage() {
                               <div className="settings-account-row__content">
                                  <h3>Privacy inquiries</h3>
                                  <p className="settings-account-row__description">Contact the TruthLens team about your personal information.</p>
-                                 <a href="mailto:truthlens.dev@gmail.com">Contact us</a>
+                                 <p className="settings-account-row__value">truthlens.dev@gmail.com</p>
+                                 <div className="settings-account-row__actions">
+                                    <Button type="button" variant="secondary" density="compact" onClick={async () => {
+                                       try {
+                                          await navigator.clipboard.writeText("truthlens.dev@gmail.com");
+                                          setPrivacyCopyMessage("Email address copied.");
+                                       } catch {
+                                          setPrivacyCopyMessage("Select the email address above to copy it manually.");
+                                       }
+                                    }}>Copy email</Button>
+                                 </div>
+                                 {privacyCopyMessage && <p className="settings-inline-message" role="status">{privacyCopyMessage}</p>}
                               </div>
                            </section>
                         </div>
