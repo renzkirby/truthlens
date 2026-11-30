@@ -1,6 +1,6 @@
 import "./AuthRouteLoader.css";
 
-function AuthRouteLoader({ error = null, onRetry = null }) {
+function AuthRouteLoader({ error = null, onRetry = null, children }) {
    return (
       <div className="auth-route-loader">
          {!error && <div className="auth-route-loader__spinner" aria-hidden="true" />}
@@ -14,6 +14,7 @@ function AuthRouteLoader({ error = null, onRetry = null }) {
                Try again
             </button>
          )}
+         {children}
       </div>
    );
 }

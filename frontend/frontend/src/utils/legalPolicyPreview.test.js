@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { agreementFor, agreementMatches, documentPath, matchesDocumentQuery, canRetryPolicyLoad, LEGAL_PREVIEW_ENABLED, policyStatusFromResponse, isPolicyAgreementError } from "./legalPolicyPreview.js";
+import { agreementFor, agreementMatches, documentPath, matchesDocumentQuery, canRetryPolicyLoad, LEGAL_PREVIEW_ENABLED, policyStatusFromResponse, isPolicyAgreementError, policyStateForSession } from "./legalPolicyPreview.js";
 const docs = { terms: { version: "1.0", digest: "a".repeat(64) }, privacy: { version: "1.0", digest: "b".repeat(64) } };
 test("draft review is included in all website builds", () => {
    assert.equal(LEGAL_PREVIEW_ENABLED, true);
@@ -40,4 +40,13 @@ test("registration preserves the checkbox for unrelated validation errors", () =
    assert.equal(isPolicyAgreementError(400, { code: "LEGAL_DOCUMENTS_CHANGED" }), true);
    assert.equal(isPolicyAgreementError(400, { code: "LEGAL_AGREEMENT_REQUIRED" }), true);
    assert.equal(isPolicyAgreementError(500, { code: "LEGAL_DOCUMENTS_CHANGED" }), false);
+});
+
+test("a confirmed policy state cannot be reused by another account or authentication generation", () => {
+   const stored = { session: "1:42", state: { kind: "accepted" } };
+   assert.deepEqual(policyStateForSession(stored, "1:42"), { kind: "accepted" });
+   assert.deepEqual(policyStateForSession(stored, "2:42"), { kind: "loading" });
+   assert.deepEqual(policyStateForSession(stored, "1:43"), { kind: "loading" });
+   assert.deepEqual(policyStateForSession(stored, null), { kind: "loading" });
+   assert.deepEqual(policyStateForSession(null, "1:42"), { kind: "loading" });
 });

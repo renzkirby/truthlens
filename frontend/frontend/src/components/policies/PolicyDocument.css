@@ -141,3 +141,5 @@
 @media (max-width: 560px) {
    .policy-document-metadata > dl { grid-template-columns: 1fr; }
 }
+
+.policy-document-body > section > a, .policy-document-body p a { color: var(--tl-color-brand-primary); text-decoration: underline; text-underline-offset: 2px; }

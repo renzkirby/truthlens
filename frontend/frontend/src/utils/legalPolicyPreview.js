@@ -41,3 +41,7 @@ export function policyStatusFromResponse(data) {
 export function isPolicyAgreementError(status, data) {
    return status === 400 && ["LEGAL_AGREEMENT_REQUIRED", "LEGAL_DOCUMENTS_CHANGED"].includes(data?.code);
 }
+
+export function policyStateForSession(stored, session) {
+   return session !== null && stored?.session === session ? stored.state : { kind: "loading" };
+}

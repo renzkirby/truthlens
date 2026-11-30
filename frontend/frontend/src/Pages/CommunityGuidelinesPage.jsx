@@ -3,7 +3,8 @@ import { Link, useLocation } from "react-router-dom";
 
 import { resolveApiEndpoint } from "../utils/api";
 import { policyLoadErrorKind, ruleAnchorId } from "../utils/communityGovernanceNavigation";
-import PolicyDocumentLayout, { PolicyDocumentMetadata, usePolicyNavigation } from "../components/policies/PolicyDocumentLayout";
+import PolicyDocumentLayout, { PolicyDocumentMetadata } from "../components/policies/PolicyDocumentLayout";
+import usePolicyNavigation from "../hooks/usePolicyNavigation";
 import "./CommunityGuidelinesPage.css";
 
 function CommunityGuidelinesContent({ requestedVersion }) {

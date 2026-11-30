@@ -37,8 +37,9 @@ export function policyLoadErrorKind(status, requestedVersion) {
 }
 
 // Sections are supplied in document order; the last section above the reading line wins.
-export function activePolicySection(sections, readingLine = 120) {
+export function activePolicySection(sections, readingLine = 120, nearBottom = false) {
    if (!sections.length) return "";
+   if (nearBottom) return sections[sections.length - 1].id;
    let active = sections[0].id;
    for (const section of sections) {
       if (section.top > readingLine) break;

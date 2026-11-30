@@ -9,7 +9,8 @@ import {
 import { canAccessManagementConsole } from "../utils/management";
 import { canAccessWorkspace } from "../utils/workspace";
 
-import PolicyDocumentLayout, { PolicyDocumentMetadata, usePolicyNavigation } from "../components/policies/PolicyDocumentLayout";
+import PolicyDocumentLayout, { PolicyDocumentMetadata } from "../components/policies/PolicyDocumentLayout";
+import usePolicyNavigation from "../hooks/usePolicyNavigation";
 import "./PartnerOrganizationGuidelinesPage.css";
 
 function PolicyBlock({ block }) {

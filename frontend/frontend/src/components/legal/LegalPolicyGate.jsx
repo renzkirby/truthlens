@@ -1,8 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { buildApiUrl } from "../../utils/api";
-import { agreementMatches, documentPath, canRetryPolicyLoad, policyStatusFromResponse, isPolicyAgreementError } from "../../utils/legalPolicyPreview";
+import { agreementMatches, documentPath, canRetryPolicyLoad, policyStatusFromResponse, isPolicyAgreementError, policyStateForSession } from "../../utils/legalPolicyPreview";
 import LegalAgreementCheckbox from "./LegalAgreementCheckbox";
 import LegalPolicyLinks from "./LegalPolicyLinks";
 import Button from "../ui/Button";
@@ -79,7 +79,18 @@ export function LegalPolicySessionProvider({ children }) {
    const [stored, setStored] = useState(null);
    const [requested, setRequested] = useState(null);
    const [attempt, setAttempt] = useState(0);
-   const state = stored?.session === session && session !== null ? stored.state : { kind: "loading" };
+   const activeSessionRef = useRef(null);
+   const state = policyStateForSession(stored, session);
+   useLayoutEffect(() => {
+      activeSessionRef.current = session;
+      return () => { activeSessionRef.current = null; };
+   }, [session]);
+   useEffect(() => {
+      if (session === null) {
+         setStored(null);
+         setRequested(null);
+      }
+   }, [session]);
    const endpoint = buildApiUrl("legal/acceptance/");
    const start = useCallback(() => { if (session !== null) setRequested(session); }, [session]);
    const retry = useCallback(() => {
@@ -92,7 +103,7 @@ export function LegalPolicySessionProvider({ children }) {
       if (session === null || requested !== session) return;
       let cancelled = false;
       let retryTimer;
-      const update = (state) => { if (!cancelled) setStored({ session, state }); };
+      const update = (state) => { if (!cancelled && activeSessionRef.current === session) setStored({ session, state }); };
       const load = async (retried = false) => {
          try {
             update(policyStatusFromResponse(await authFetch(endpoint)));
@@ -114,12 +125,14 @@ export function LegalPolicySessionProvider({ children }) {
    }, [authFetch, endpoint, attempt, requested, session]);
 
    const accept = async (agreement) => {
+      if (session === null || activeSessionRef.current !== session) throw new Error("Authentication session changed");
       try {
          const data = await authFetch(endpoint, { method: "POST", body: agreement });
+         if (activeSessionRef.current !== session) throw new Error("Authentication session changed");
          if (policyStatusFromResponse(data).kind !== "accepted") throw new Error("Agreement not recorded");
          setStored((previous) => previous?.session === session ? { session, state: { kind: "accepted" } } : previous);
       } catch (error) {
-         if (isPolicyAgreementError(error?.status, error)) {
+         if (activeSessionRef.current === session && isPolicyAgreementError(error?.status, error)) {
             setStored((previous) => previous?.session === session ? { session, state: { kind: "loading" } } : previous);
             setAttempt((value) => value + 1);
          }
@@ -137,6 +150,10 @@ export default function LegalPolicyGate({ children }) {
    if (state.kind === "required") {
       return <AgreementDialog key={state.documents.terms.digest + state.documents.privacy.digest} documents={state.documents} onAccept={accept} onSignOut={logout} />;
    }
-   if (state.kind === "loading") return <AuthRouteLoader />;
+   if (state.kind === "loading") return (
+      <AuthRouteLoader>
+         <button type="button" className="legal-text-button" onClick={logout}>Sign out</button>
+      </AuthRouteLoader>
+   );
    return <PolicyLoadError onRetry={retry} onSignOut={logout} />;
 }

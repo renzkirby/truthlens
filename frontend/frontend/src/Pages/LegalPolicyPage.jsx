@@ -1,7 +1,8 @@
 import { Link, useLocation } from "react-router-dom";
 import useLegalPreviewDocuments from "../hooks/useLegalPreviewDocuments";
 import { documentPath, matchesDocumentQuery } from "../utils/legalPolicyPreview";
-import PolicyDocumentLayout, { PolicyDocumentMetadata, usePolicyNavigation } from "../components/policies/PolicyDocumentLayout";
+import PolicyDocumentLayout, { PolicyDocumentMetadata } from "../components/policies/PolicyDocumentLayout";
+import usePolicyNavigation from "../hooks/usePolicyNavigation";
 import "../components/legal/LegalPolicy.css";
 
 export default function LegalPolicyPage({ documentKey }) {
