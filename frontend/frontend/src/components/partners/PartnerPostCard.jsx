@@ -31,7 +31,7 @@ export default function PartnerPostCard({ post, isCommunity = false }) {
          </header>
          <div className="partner-post-card-body">
          {category && <p className="partner-post-category">{category}</p>}
-         {post.title && <h2 className="partner-post-title partner-post-title--editorial"><Link to={path}>{post.title}</Link></h2>}
+         {post.title && <h2 className="partner-post-title"><Link to={path}>{post.title}</Link></h2>}
          {post.preview && <p className="partner-post-preview">{post.preview}{post.preview.length === 600 ? "…" : ""}</p>}
          {post.article_origin === "REPUBLISHED" && <p className="partner-post-meta partner-card-attribution">{post.republication_mode === "EXCERPT" ? "Excerpt or summary" : "Republished article"}</p>}
          {post.has_image && <Link to={path} className="partner-post-image-link" aria-label={`View ${publicationLabel(post).toLowerCase()} by ${organization.name}`}><img className="partner-post-image" src={buildApiUrl(`partner-posts/${post.id}/image/`)} alt={post.image_alt || "Publication image"} loading="lazy" /></Link>}

@@ -15,7 +15,7 @@
 .partner-post-name:hover { text-decoration:underline; }
 .partner-post-meta, .partner-post-category { font-size:.85rem; color:var(--tl-color-text-muted, var(--tl-color-text-main)); }
 .partner-post-category { margin:0; font-weight:600; }
-.partner-post-title { font-size:1.16rem; margin:0; overflow-wrap:anywhere; }
+.partner-post-title { font-family:var(--tl-font-sans,inherit); font-size:1.16rem; font-weight:700; line-height:1.35; margin:0; overflow-wrap:anywhere; }
 .partner-post-title a { color:inherit; text-decoration:none; }
 .partner-post-title a:hover { text-decoration:underline; }
 .partner-post-preview { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; line-height:1.55; }
@@ -110,7 +110,6 @@
 .partner-publication-options-panel button { display:flex; align-items:center; text-align:left; gap:8px; min-height:36px; padding:8px 10px; border:0; border-radius:var(--tl-radius-md); color:var(--tl-color-text-body); background:transparent; font:inherit; font-size:var(--tl-text-ui); cursor:pointer; white-space:nowrap; }
 .partner-publication-options-panel button:hover { background:var(--tl-color-bg-subtle); color:var(--tl-color-text-main); }
 .partner-publication-options-panel button:focus-visible { outline:2px solid var(--tl-focus-color); outline-offset:-2px; }
-.partner-post-title--editorial { font-family:Georgia,"Times New Roman",serif; font-size:clamp(1.25rem,2vw,1.65rem); line-height:1.25; letter-spacing:-.015em; }
 .partner-card-attribution { margin:0; }
 
 /* Editorial detail borrows the fact-check reading measure and type, not its

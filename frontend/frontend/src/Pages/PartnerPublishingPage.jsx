@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Plus } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useCommunityAccess } from "../hooks/useCommunityAccess";
@@ -100,7 +101,7 @@ function PublishingContent({ organizationId }) {
       <Link to={organization?.slug && result?.public_profile_available ? `/community/partners/${organization.slug}` : "/workspace"}>← {result?.public_profile_available ? "Organization profile" : "Verification Workspace"}</Link>
       <header className="partner-management-heading">
          <div><h1 id="partner-management-heading">Organization posts</h1><p className="partner-post-meta">{organization?.name || "Partner organization"}</p></div>
-         {result?.can_create && canContribute && <Button onClick={()=>setEditor({post:null,generation:0})} disabled={loading || busy || !!opening}>Create post</Button>}
+         {result?.can_create && canContribute && <Button leadingIcon={<Plus size={16}/>} onClick={()=>setEditor({post:null,generation:0})} disabled={loading || busy || !!opening}>Create post</Button>}
       </header>
       {result && !result.public_profile_available && <p role="note" className="partner-source-note">Your public profile is unavailable. You can prepare private drafts, but publishing requires an eligible public profile.</p>}
       {result && !canContribute && <p role="note">Your Community contribution access is restricted. You can still view and remove eligible content.</p>}
