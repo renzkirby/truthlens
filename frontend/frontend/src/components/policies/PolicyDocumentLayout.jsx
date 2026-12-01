@@ -2,10 +2,10 @@ import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import "./PolicyDocument.css";
 
-export function PolicyTableOfContents({ sections, navigation, search = "", back }) {
+export function PolicyTableOfContents({ sections, activeSection, onSectionClick, search = "", back }) {
    const detailsRef = useRef(null);
    const railRef = useRef(null);
-   const activeId = sections.some(([id]) => id === navigation.activeSection) ? navigation.activeSection : sections[0]?.[0];
+   const activeId = sections.some(([id]) => id === activeSection) ? activeSection : sections[0]?.[0];
    useEffect(() => {
       const rail = railRef.current;
       const active = rail?.querySelector('.policy-document-toc-desktop a[aria-current="location"]');
@@ -20,7 +20,7 @@ export function PolicyTableOfContents({ sections, navigation, search = "", back 
          aria-current={activeId === id ? "location" : undefined}
          onClick={() => {
             if (detailsRef.current) detailsRef.current.open = false;
-            window.requestAnimationFrame(() => navigation.onSectionClick(id));
+            window.requestAnimationFrame(() => onSectionClick(id));
          }}>{label}</Link>
    ));
    return (
@@ -68,11 +68,11 @@ export function PolicyDocumentMetadata({ fields, children }) {
    );
 }
 
-export default function PolicyDocumentLayout({ eyebrow, title, description, sections, navigation, search, current, related, back, headerExtra, draft = false, children }) {
+export default function PolicyDocumentLayout({ eyebrow, title, description, sections, activeSection, onSectionClick, search, current, related, back, headerExtra, draft = false, children }) {
    return (
       <div className="policy-document-page">
          <div className="policy-document-layout">
-            <PolicyTableOfContents sections={sections} navigation={navigation} search={search} back={back} />
+            <PolicyTableOfContents sections={sections} activeSection={activeSection} onSectionClick={onSectionClick} search={search} back={back} />
             <div className="policy-document-main">
                <header className="policy-document-header">
                   <span>{eyebrow}</span>

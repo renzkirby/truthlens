@@ -116,7 +116,7 @@ function PartnerOrganizationGuidelinesPage() {
    const professionalIdentity = user?.community_identity?.professional_identity || null;
    const canView = publicView || isPlatformAdmin || Boolean(professionalIdentity);
    const managementView = location.pathname.startsWith("/management/");
-   const navigation = usePolicyNavigation(canView && (!publicView || requestedDocument === "guidelines"), currentDocument.key);
+   const { setArticleNode, activeSection, onSectionClick } = usePolicyNavigation(canView && (!publicView || requestedDocument === "guidelines"), currentDocument.key);
 
    useEffect(() => {
       lastScrollYRef.current = window.scrollY;
@@ -184,7 +184,7 @@ function PartnerOrganizationGuidelinesPage() {
          )}
          <PolicyDocumentLayout eyebrow="TruthLens Partner Governance" title={currentDocument.title}
             description={currentDocument.intro} sections={currentSections.map((section) => [section.anchor, section.title])}
-            navigation={navigation} search={location.search} current="/partner-guidelines"
+            activeSection={activeSection} onSectionClick={onSectionClick} search={location.search} current="/partner-guidelines"
             draft={currentDocument.metadata?.status?.toLowerCase() === "draft"}
             back={<Link className="partner-guidelines-sidebar-back" to={backTo}>← {backLabel}</Link>}
             headerExtra={<div className="partner-guidelines-access-note">
@@ -206,7 +206,7 @@ function PartnerOrganizationGuidelinesPage() {
                   <p className="partner-guidelines-sidebar__note">The Guidelines define Partner standards. The Governance &amp; Enforcement Policy defines how material concerns are handled.</p>
                </div>
             ) : null}>
-            <article className="partner-guidelines-document policy-document-body" ref={navigation.articleRef}>
+            <article className="partner-guidelines-document policy-document-body" ref={setArticleNode}>
                {currentSections.map((section) => <PolicySection section={section} key={section.id} />)}
             </article>
          </PolicyDocumentLayout>

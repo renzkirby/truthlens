@@ -11,7 +11,7 @@ function CommunityGuidelinesContent({ requestedVersion }) {
    const [policy, setPolicy] = useState(null);
    const [error, setError] = useState(null);
    const [attempt, setAttempt] = useState(0);
-   const navigation = usePolicyNavigation(Boolean(policy && !error), policy?.version);
+   const { setArticleNode, activeSection, onSectionClick } = usePolicyNavigation(Boolean(policy && !error), policy?.version);
 
    useEffect(() => {
       let active = true;
@@ -99,8 +99,8 @@ function CommunityGuidelinesContent({ requestedVersion }) {
    return (
       <PolicyDocumentLayout eyebrow="TruthLens Community" title={policy.title}
          description={explanation ? "Learn what is allowed in the TruthLens Community and how Platform Safety, the team that reviews reports, makes decisions." : "These rules explain safe Community participation and how Platform Safety reviews Community conduct."}
-         sections={sections} navigation={navigation} search={versionQuery} current="/community-guidelines">
-            <article className="community-guidelines-content policy-document-body" ref={navigation.articleRef}>
+         sections={sections} activeSection={activeSection} onSectionClick={onSectionClick} search={versionQuery} current="/community-guidelines">
+            <article className="community-guidelines-content policy-document-body" ref={setArticleNode}>
                <section id="how-reporting-works" tabIndex="-1">
                   <h2>How reporting works</h2>
                   <p>{policy.reporting_note}</p>

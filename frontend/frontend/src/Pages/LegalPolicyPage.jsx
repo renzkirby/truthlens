@@ -12,7 +12,7 @@ export default function LegalPolicyPage({ documentKey }) {
    const policy = documents?.[documentKey];
    const title = documentKey === "terms" ? "Terms of Use" : "Privacy Policy";
    const ready = Boolean(policy && matchesDocumentQuery(policy, search));
-   const navigation = usePolicyNavigation(ready, policy?.digest);
+   const { setArticleNode, activeSection, onSectionClick } = usePolicyNavigation(ready, policy?.digest);
    if (loading || error || !ready) {
       return (
          <div className="legal-gate-state">
@@ -29,9 +29,9 @@ export default function LegalPolicyPage({ documentKey }) {
       <PolicyDocumentLayout eyebrow="TruthLens policies" title={policy.title}
          description={documentKey === "terms" ? "Review the terms for using TruthLens." : "Understand how TruthLens handles your information."}
          sections={policy.sections.map((section, index) => [section.id, (index + 1) + ". " + section.title])}
-         navigation={navigation} search={search} current={documentPath(documentKey)}
+         activeSection={activeSection} onSectionClick={onSectionClick} search={search} current={documentPath(documentKey)}
          draft={policy.status === "DRAFT"}>
-         <article className="policy-document-body" ref={navigation.articleRef}>
+         <article className="policy-document-body" ref={setArticleNode}>
             {policy.sections.map((section, index) => (
                <section id={section.id} key={section.id} tabIndex={-1}>
                   <h2>{index + 1}. {section.title}</h2>
