@@ -93,6 +93,10 @@
   min-width: 0;
 }
 
+.feed-toolbar-kind {
+  width: 156px;
+}
+
 .feed-toolbar-topic {
   flex: 1 1 auto;
   max-width: 290px;
@@ -202,8 +206,19 @@
   overflow-y: auto;
 }
 
+.feed-content-menu {
+  min-width: 190px;
+}
+
 .feed-filter-menu {
   min-width: 230px;
+}
+
+.feed-layout--partner-posts .feed-toolbar-topic,
+.feed-layout--partner-posts .feed-toolbar-review,
+.feed-layout--partner-posts .feed-toolbar-filter,
+.feed-layout--partner-posts .partner-claim-filter {
+  display: none;
 }
 
 .feed-popup-item {
@@ -1108,8 +1123,22 @@
     gap: var(--tl-space-2);
   }
 
-  .feed-toolbar-topic {
-    max-width: 250px;
+  .feed-toolbar-kind,
+  .feed-toolbar-topic,
+  .feed-mobile-controls {
+    flex: 1 1 0;
+    width: auto;
+    max-width: none;
+  }
+
+  .feed-toolbar-review,
+  .feed-toolbar-sort,
+  .feed-toolbar-filter {
+    display: none;
+  }
+
+  .feed-mobile-controls {
+    display: block;
   }
 }
 
@@ -1124,9 +1153,11 @@
     gap: var(--tl-space-2);
   }
 
+  .feed-toolbar-kind,
   .feed-toolbar-topic,
   .feed-mobile-controls {
     flex: 1 1 0;
+    width: auto;
     max-width: none;
   }
 

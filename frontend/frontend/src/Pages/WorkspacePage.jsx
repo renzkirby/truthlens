@@ -806,7 +806,7 @@ function WorkspacePage() {
                   </button>
 
                   {canManagePartnerPublications(user, selectedOrganizationId) && <Link className="workspace-guide-launch" to={partnerPublishingPath(selectedOrganizationId)}>
-                     <Icons name="file-text" size={15} /> Organization posts
+                     <Icons name="file-text" size={15} /> Organization publications
                   </Link>}
                   <div className="workspace-organization-context" aria-label="Current partner organization">
                      <PartnerLogo

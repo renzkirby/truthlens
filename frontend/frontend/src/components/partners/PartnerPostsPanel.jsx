@@ -27,12 +27,11 @@ export default function PartnerPostsPanel({ slug, isCommunity, createAction, man
          <div className="partner-publishing-filters" aria-label="Publication format">
             {[["", "All"], ["POST", "Posts"], ["ARTICLE", "Articles"]].map(([value,label]) => <button type="button" key={label} aria-pressed={kind === value} onClick={() => { setKind(value); setOffset(0); }}>{label}</button>)}
          </div>
-         {createAction}
+         {(manageAction || createAction) && <div className="partner-profile-posts-actions">{manageAction}{createAction}</div>}
       </div>
-      {manageAction && <div className="partner-profile-posts-manage">{manageAction}</div>}
       {current.loading && <p role="status">Loading publications…</p>}
       {current.error && <div role="alert"><p>{current.error}</p><button type="button" onClick={() => setVersion(v => v + 1)}>Try again</button></div>}
-      {!current.loading && !current.error && !current.rows.length && <p>No publications yet.</p>}
+      {!current.loading && !current.error && !current.rows.length && <div className="partner-profile-posts-empty"><strong>No publications yet</strong><span>This organization has not published any {kind === "POST" ? "posts" : kind === "ARTICLE" ? "articles" : "posts or articles"} in this view.</span></div>}
       <div className="partner-post-list">{current.rows.map(post => <PartnerPostCard key={post.id} post={post} isCommunity={isCommunity} onDeleted={()=>{setOffset(0);setVersion(v=>v+1);}} />)}</div>
       {!current.loading && !current.error && <nav className="partner-post-actions" aria-label="Publication pages">
          {offset > 0 && <button type="button" onClick={() => setOffset(Math.max(0, offset - 6))}>Previous</button>}

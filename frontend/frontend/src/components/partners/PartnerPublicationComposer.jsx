@@ -13,26 +13,47 @@ import Button from "../ui/Button";
 
 const CATEGORIES = [["","No category"],["GENERAL","General"],["MEDIA_LITERACY","Media literacy"],["ANNOUNCEMENT","Announcement"],["ADVISORY","Advisory"],["WARNING","Warning"],["EVENT","Event"]];
 
-function ImagePreview({ source, privateImage, file, alt }) {
+function LocalImagePreview({ file, alt }) {
+   const [preview,setPreview] = useState(null);
+   const [error,setError] = useState("");
+   useEffect(() => {
+      const objectUrl = URL.createObjectURL(file);
+      let live = true;
+      queueMicrotask(() => { if (live) setPreview(objectUrl); });
+      return () => { live = false; URL.revokeObjectURL(objectUrl); };
+   },[file]);
+   return <>{preview && <img className="partner-post-image" src={preview} alt={alt || "Selected publication image"} onError={()=>setError("Image preview unavailable.")}/>}
+      {error && <p role="status">{error}</p>}</>;
+}
+
+function PrivateImagePreview({ source, alt }) {
    const { authFetch } = useAuth();
    const [preview,setPreview] = useState(null);
    const [error,setError] = useState("");
    useEffect(() => {
       let live = true, objectUrl;
-      setPreview(null); setError("");
-      if (file) {
-         objectUrl = URL.createObjectURL(file); setPreview(objectUrl);
-      } else if (source && privateImage) {
-         authFetch(source,{responseType:"blob"}).then(blob=>{
-            if (!live) return;
-            if (!(blob instanceof Blob) || blob.type !== "image/png") throw new Error("Invalid image");
-            objectUrl = URL.createObjectURL(blob); setPreview(objectUrl);
-         }).catch(()=>{if(live)setError("Image preview unavailable.");});
-      } else if (source) setPreview(source);
+      authFetch(source,{responseType:"blob"}).then(blob=>{
+         if (!live) return;
+         if (!(blob instanceof Blob) || blob.type !== "image/png") throw new Error("Invalid image");
+         objectUrl = URL.createObjectURL(blob); setPreview(objectUrl);
+      }).catch(()=>{if(live)setError("Image preview unavailable.");});
       return ()=>{live=false;if(objectUrl)URL.revokeObjectURL(objectUrl);};
-   },[authFetch,source,privateImage,file]);
+   },[authFetch,source]);
    return <>{preview && <img className="partner-post-image" src={preview} alt={alt || "Selected publication image"} onError={()=>setError("Image preview unavailable.")}/>}
       {error && <p role="status">{error}</p>}</>;
+}
+
+function PublicImagePreview({ source, alt }) {
+   const [error,setError] = useState("");
+   if (error) return <p role="status">{error}</p>;
+   return <img className="partner-post-image" src={source} alt={alt || "Selected publication image"} onError={()=>setError("Image preview unavailable.")}/>;
+}
+
+function ImagePreview({ source, privateImage, file, alt }) {
+   if (file) return <LocalImagePreview key={`${file.name}:${file.size}:${file.lastModified}`} file={file} alt={alt}/>;
+   if (source && privateImage) return <PrivateImagePreview key={source} source={source} alt={alt}/>;
+   if (source) return <PublicImagePreview key={source} source={source} alt={alt}/>;
+   return null;
 }
 
 function errorMessage(error) {
@@ -43,7 +64,7 @@ function errorMessage(error) {
    return userFacingErrorMessage(error,{fallback:"We couldn't complete your changes. Try again.",conflictMessage:"This publication changed while you were working. Reload the latest version before continuing."});
 }
 
-export default function PartnerPublicationComposer({organization,initialPost,endpoint,canCreate,publicAvailable,onClose,onSaved,onReload}) {
+export default function PartnerPublicationComposer({organization,initialPost,endpoint,canCreate,publicAvailable,onClose,onSaved,onPersisted,onReload}) {
    const { authFetch } = useAuth();
    const { addToast } = useNotification();
    const [saved,setSaved] = useState(initialPost);
@@ -197,8 +218,8 @@ export default function PartnerPublicationComposer({organization,initialPost,end
             addToast({type:"success",message:`${kind} published.`});onSaved("published");return;
          }
          addToast({type:"success",message:published?"Changes saved.":"Draft saved."});
-         setStatus(published?"Changes saved.":"Draft saved privately.");
-         onSaved(published?"published":"drafts");
+         setStatus(published?"Changes saved.":"Draft saved privately. You can keep editing.");
+         onPersisted?.(published?"published":"drafts");
       } catch(err) {
          setConflict(err?.status===409);
          setError(errorMessage(err));
@@ -206,7 +227,7 @@ export default function PartnerPublicationComposer({organization,initialPost,end
       } finally {actionRef.current=false;setBusy(false);}
    }
    return <section className="partner-publication-page partner-composer" aria-labelledby="partner-composer-heading">
-      <Button variant="ghost" onClick={close} disabled={busy}>← Organization posts</Button>
+      <Button variant="ghost" onClick={close} disabled={busy}>← Organization publications</Button>
       <header><h1 id="partner-composer-heading">{!saved?`Create ${kind.toLowerCase()}`:editable?published?`Edit ${kind.toLowerCase()}`:`Edit ${kind.toLowerCase()} draft`:`${kind} details`}</h1>
          <p>Publishing as <strong>{organization?.name}</strong></p>
          {saved && <p className="partner-post-meta">{saved.state==="DRAFT"?"Private draft":saved.state==="REMOVED"?"Removed by Platform Safety":saved.state==="WITHDRAWN"?"Withdrawn":"Published"}</p>}

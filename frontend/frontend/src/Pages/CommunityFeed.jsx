@@ -42,6 +42,12 @@ const ASSESSMENT_FILTERS = [
    { value: ASSESSMENT_SOURCES.AI, label: "AI Analysis" },
 ];
 
+const FEED_KIND_FILTERS = [
+   { value: "all", label: "All content" },
+   { value: "discussions", label: "Discussions" },
+   { value: "partner_posts", label: "Partner posts" },
+];
+
 const SORT_OPTIONS = [
    { value: "newest", label: "Latest" },
    { value: "oldest", label: "Oldest" },
@@ -257,6 +263,7 @@ function CommunityFeed() {
    const [activeContentType, setActiveContentType] = useState(CATEGORIES.ALL);
    const [sortOrder, setSortOrder] = useState("newest");
 
+   const [isFeedKindMenuOpen, setIsFeedKindMenuOpen] = useState(false);
    const [isTopicMenuOpen, setIsTopicMenuOpen] = useState(false);
    const [isAssessmentMenuOpen, setIsAssessmentMenuOpen] = useState(false);
    const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
@@ -277,6 +284,8 @@ function CommunityFeed() {
    const observerTarget = useRef(null);
    const requestedPagesRef = useRef(new Set());
    const requestGenerationRef = useRef(0);
+   const feedKindTriggerRef = useRef(null);
+   const feedKindMenuRef = useRef(null);
    const topicTriggerRef = useRef(null);
    const topicMenuRef = useRef(null);
    const assessmentTriggerRef = useRef(null);
@@ -317,6 +326,11 @@ function CommunityFeed() {
       restoreDialogFocus();
    }, [reportingThreadId, restoreDialogFocus]);
 
+   const closeFeedKindMenu = useCallback(() => {
+      setIsFeedKindMenuOpen(false);
+      window.setTimeout(() => feedKindTriggerRef.current?.focus(), 0);
+   }, []);
+
    const closeTopicMenu = useCallback(() => {
       setIsTopicMenuOpen(false);
       window.setTimeout(() => topicTriggerRef.current?.focus(), 0);
@@ -351,6 +365,7 @@ function CommunityFeed() {
    useEffect(() => {
       const handleClickOutside = (event) => {
          if (!event.target.closest(".feed-thread-menu-wrap")) setOpenMenuThreadId(null);
+         if (!event.target.closest(".feed-toolbar-kind")) setIsFeedKindMenuOpen(false);
          if (!event.target.closest(".feed-toolbar-topic")) setIsTopicMenuOpen(false);
          if (!event.target.closest(".feed-toolbar-review")) setIsAssessmentMenuOpen(false);
          if (!event.target.closest(".feed-toolbar-sort")) setIsSortMenuOpen(false);
@@ -360,6 +375,11 @@ function CommunityFeed() {
       document.addEventListener("mousedown", handleClickOutside);
       return () => document.removeEventListener("mousedown", handleClickOutside);
    }, []);
+
+   useEffect(() => {
+      if (!isFeedKindMenuOpen) return;
+      window.requestAnimationFrame(() => feedKindMenuRef.current?.querySelector('[role="menuitemradio"]')?.focus());
+   }, [isFeedKindMenuOpen]);
 
    useEffect(() => {
       if (!isTopicMenuOpen) return;
@@ -719,13 +739,25 @@ function CommunityFeed() {
       navigate(query ? `${detailPath}?${query}` : detailPath);
    };
 
+   const selectFeedKind = (value) => {
+      setFeedKind(value);
+      if (value !== "discussions") {
+         setActiveTopic(TOPIC_ALL);
+         setActiveAssessmentSource(ASSESSMENT_SOURCES.ALL);
+         setActiveContentType(CATEGORIES.ALL);
+      }
+      closeFeedKindMenu();
+   };
+
    const selectTopic = (value) => {
       setActiveTopic(value);
+      if (value !== TOPIC_ALL) setFeedKind("discussions");
       closeTopicMenu();
    };
 
    const selectAssessmentSource = (value) => {
       setActiveAssessmentSource(value);
+      if (value !== ASSESSMENT_SOURCES.ALL) setFeedKind("discussions");
       closeAssessmentMenu();
    };
 
@@ -736,6 +768,7 @@ function CommunityFeed() {
 
    const selectContentType = (value) => {
       setActiveContentType(value);
+      if (value !== CATEGORIES.ALL) setFeedKind("discussions");
       closeFilterMenu();
    };
 
@@ -744,6 +777,7 @@ function CommunityFeed() {
    };
 
    const retryUrl = threads.length > 0 ? currentCursor : null;
+   const activeFeedKindLabel = FEED_KIND_FILTERS.find((option) => option.value === feedKind)?.label || "All content";
    const activeTopicLabel = TOPIC_FILTERS.find((topic) => topic.value === activeTopic)?.label || "All Topics";
    const activeAssessmentLabel =
       ASSESSMENT_FILTERS.find((source) => source.value === activeAssessmentSource)?.label || "All Reviews";
@@ -759,7 +793,7 @@ function CommunityFeed() {
       (activeContentType === CATEGORIES.ALL ? 0 : 1);
 
    return (
-      <div className={`feed-layout ${feedKind === "partner_posts" ? "partner-publishing-feed--posts" : ""}`}>
+      <div className={`feed-layout ${feedKind === "partner_posts" ? "feed-layout--partner-posts" : ""}`}>
          <main ref={mainRef} className="feed-container" aria-busy={loading} tabIndex="-1">
             <h1 className="feed-visually-hidden">Community</h1>
 
@@ -776,18 +810,61 @@ function CommunityFeed() {
                </div>
             )}
 
-            <div className="partner-publishing-filters" aria-label="Community content">
-               {[["all", "All"], ["discussions", "Discussions"], ["partner_posts", "Partner Posts"]].map(([value, label]) => <button key={value} type="button" aria-pressed={feedKind === value} onClick={() => { setFeedKind(value); if (value !== "discussions") { setActiveTopic(TOPIC_ALL); setActiveAssessmentSource(ASSESSMENT_SOURCES.ALL); setActiveContentType(CATEGORIES.ALL); } }}>{label}</button>)}
-            </div>
-            {feedKind === "all" && hasActiveFilters && <p className="partner-post-meta">Claim filters show discussions only.</p>}
             <section className="feed-controls" aria-label="Community feed controls">
                <div className="feed-toolbar">
+                  <div className="feed-toolbar-control feed-toolbar-kind">
+                     <button
+                        ref={feedKindTriggerRef}
+                        type="button"
+                        className={`feed-toolbar-trigger ${feedKind !== "all" ? "is-active" : ""}`}
+                        onClick={() => {
+                           setIsTopicMenuOpen(false);
+                           setIsAssessmentMenuOpen(false);
+                           setIsSortMenuOpen(false);
+                           setIsFilterMenuOpen(false);
+                           setIsMobileControlsOpen(false);
+                           setIsFeedKindMenuOpen((isOpen) => !isOpen);
+                        }}
+                        aria-haspopup="menu"
+                        aria-expanded={isFeedKindMenuOpen}
+                        aria-controls="community-content-menu"
+                     >
+                        <span className="feed-control-trigger-label">{activeFeedKindLabel}</span>
+                        <Icons name="chevron-down" size={15} aria-hidden="true" />
+                     </button>
+
+                     {isFeedKindMenuOpen && (
+                        <div
+                           ref={feedKindMenuRef}
+                           id="community-content-menu"
+                           className="feed-popup-menu feed-toolbar-menu feed-content-menu"
+                           role="menu"
+                           aria-label="Filter by content type"
+                           onKeyDown={(event) => moveMenuFocus(event, closeFeedKindMenu)}
+                        >
+                           {FEED_KIND_FILTERS.map((option) => (
+                              <button
+                                 key={option.value}
+                                 type="button"
+                                 role="menuitemradio"
+                                 aria-checked={feedKind === option.value}
+                                 className="feed-popup-item"
+                                 onClick={() => selectFeedKind(option.value)}
+                              >
+                                 <span>{option.label}</span>
+                                 {feedKind === option.value && <Icons name="check" size={15} aria-hidden="true" />}
+                              </button>
+                           ))}
+                        </div>
+                     )}
+                  </div>
                   <div className="feed-toolbar-control feed-toolbar-topic">
                      <button
                         ref={topicTriggerRef}
                         type="button"
                         className={`feed-toolbar-trigger ${activeTopic !== TOPIC_ALL ? "is-active" : ""}`}
                         onClick={() => {
+                           setIsFeedKindMenuOpen(false);
                            setIsAssessmentMenuOpen(false);
                            setIsSortMenuOpen(false);
                            setIsFilterMenuOpen(false);
@@ -838,6 +915,7 @@ function CommunityFeed() {
                            activeAssessmentSource !== ASSESSMENT_SOURCES.ALL ? "is-active" : ""
                         }`}
                         onClick={() => {
+                           setIsFeedKindMenuOpen(false);
                            setIsTopicMenuOpen(false);
                            setIsSortMenuOpen(false);
                            setIsFilterMenuOpen(false);
@@ -886,6 +964,7 @@ function CommunityFeed() {
                         type="button"
                         className={`feed-toolbar-trigger ${sortOrder !== "newest" ? "is-active" : ""}`}
                         onClick={() => {
+                           setIsFeedKindMenuOpen(false);
                            setIsTopicMenuOpen(false);
                            setIsAssessmentMenuOpen(false);
                            setIsFilterMenuOpen(false);
@@ -906,7 +985,7 @@ function CommunityFeed() {
                            id="community-sort-menu"
                            className="feed-popup-menu feed-toolbar-menu"
                            role="menu"
-                           aria-label="Sort discussions"
+                           aria-label="Sort Community content"
                            onKeyDown={(event) => moveMenuFocus(event, closeSortMenu)}
                         >
                            {SORT_OPTIONS.map((option) => (
@@ -932,6 +1011,7 @@ function CommunityFeed() {
                         type="button"
                         className={`feed-toolbar-trigger ${desktopFilterCount ? "is-active" : ""}`}
                         onClick={() => {
+                           setIsFeedKindMenuOpen(false);
                            setIsTopicMenuOpen(false);
                            setIsAssessmentMenuOpen(false);
                            setIsSortMenuOpen(false);
@@ -1000,6 +1080,7 @@ function CommunityFeed() {
                         type="button"
                         className={`feed-toolbar-trigger ${mobileControlCount ? "is-active" : ""}`}
                         onClick={() => {
+                           setIsFeedKindMenuOpen(false);
                            setIsTopicMenuOpen(false);
                            setIsAssessmentMenuOpen(false);
                            setIsSortMenuOpen(false);
@@ -1021,7 +1102,7 @@ function CommunityFeed() {
                            id="community-mobile-controls-menu"
                            className="feed-popup-menu feed-mobile-controls-menu"
                            role="menu"
-                           aria-label="Sort and filter discussions"
+                           aria-label="Sort and filter Community content"
                            onKeyDown={(event) => moveMenuFocus(event, closeMobileControls)}
                         >
                            <div className="feed-mobile-section partner-claim-filter">
@@ -1033,7 +1114,7 @@ function CommunityFeed() {
                                     role="menuitemradio"
                                     aria-checked={activeAssessmentSource === source.value}
                                     className="feed-popup-item"
-                                    onClick={() => setActiveAssessmentSource(source.value)}
+                                    onClick={() => { setActiveAssessmentSource(source.value); if (source.value !== ASSESSMENT_SOURCES.ALL) setFeedKind("discussions"); }}
                                  >
                                     <span>{source.label}</span>
                                     {activeAssessmentSource === source.value && (
@@ -1075,7 +1156,7 @@ function CommunityFeed() {
                                     role="menuitemradio"
                                     aria-checked={activeContentType === category.value}
                                     className="feed-popup-item"
-                                    onClick={() => setActiveContentType(category.value)}
+                                    onClick={() => { setActiveContentType(category.value); if (category.value !== CATEGORIES.ALL) setFeedKind("discussions"); }}
                                  >
                                     <span className="feed-popup-item-label">
                                        {category.icon && <Icons name={category.icon} size={15} aria-hidden="true" />}
@@ -1097,7 +1178,8 @@ function CommunityFeed() {
                                  className="feed-popup-item feed-popup-action"
                                  disabled={mobileControlCount === 0}
                                  onClick={() => {
-                                    setActiveAssessmentSource(ASSESSMENT_SOURCES.ALL);
+                                    setFeedKind("all");
+                                     setActiveAssessmentSource(ASSESSMENT_SOURCES.ALL);
                                     setSortOrder("newest");
                                     setActiveContentType(CATEGORIES.ALL);
                                  }}
@@ -1142,13 +1224,17 @@ function CommunityFeed() {
                <section className="feed-empty" aria-labelledby="feed-empty-title">
                   <Icons name="message-square" size={24} aria-hidden="true" />
                   <h2 id="feed-empty-title">
-                     {feedKind !== "discussions" ? "No matching publications yet." : activeSearchTerm
-                        ? `No discussions found for “${activeSearchTerm}”.`
-                        : activeTopic !== TOPIC_ALL ||
-                            activeAssessmentSource !== ASSESSMENT_SOURCES.ALL ||
-                            activeContentType !== CATEGORIES.ALL
-                          ? "No discussions match these filters."
-                          : "No community discussions yet."}
+                     {feedKind === "partner_posts"
+                         ? "No matching partner posts yet."
+                         : feedKind === "all"
+                           ? "No matching Community content yet."
+                           : activeSearchTerm
+                             ? `No discussions found for “${activeSearchTerm}”.`
+                             : activeTopic !== TOPIC_ALL ||
+                                 activeAssessmentSource !== ASSESSMENT_SOURCES.ALL ||
+                                 activeContentType !== CATEGORIES.ALL
+                               ? "No discussions match these filters."
+                               : "No community discussions yet."}
                   </h2>
                   <p>Try another filter or return later as new content is added.</p>
                </section>

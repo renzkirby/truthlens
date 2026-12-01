@@ -662,8 +662,8 @@ function PartnerProfileContent({ slug, isCommunity }) {
             <div id="partner-profile-panel-posts" className="user-profile__tab-panel" role="tabpanel" aria-labelledby="partner-profile-tab-posts" hidden={activeTab !== "posts"} tabIndex={activeTab === "posts" ? 0 : -1}>
                {activeTab === "posts" && <div className="partner-profile__posts-panel">
                   <PartnerPostsPanel slug={slug} isCommunity={isCommunity}
-                     createAction={canManagePartnerPublications(user, partner.id) && canContribute ? <Link to={`${partnerPublishingPath(partner.id)}?create=1`} className="tl-button tl-button--primary tl-button--standard"><span className="tl-button__icon" aria-hidden="true"><Plus size={16}/></span><span className="tl-button__label">Create post</span></Link> : null}
-                     manageAction={canManagePartnerPublications(user, partner.id) ? <Link to={partnerPublishingPath(partner.id)}>Manage posts and drafts</Link> : null}/>
+                     createAction={canManagePartnerPublications(user, partner.id) && canContribute ? <Link to={`${partnerPublishingPath(partner.id)}?create=1`} className="tl-button tl-button--primary tl-button--standard"><span className="tl-button__icon" aria-hidden="true"><Plus size={16}/></span><span className="tl-button__label">Create publication</span></Link> : null}
+                     manageAction={canManagePartnerPublications(user, partner.id) ? <Link className="tl-button tl-button--secondary tl-button--standard" to={partnerPublishingPath(partner.id)}>Manage publications</Link> : null}/>
                </div>}
             </div>
             <div
