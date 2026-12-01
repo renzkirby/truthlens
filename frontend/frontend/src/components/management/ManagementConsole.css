@@ -2227,3 +2227,25 @@
    .management-form-dialog__heading,
    .management-form-dialog__body { padding: 16px; }
 }
+
+
+.management-shell .legal-management-links {
+  padding: var(--tl-space-3) var(--tl-space-1) 0;
+}
+
+.management-shell .legal-management-links .legal-policy-links {
+  color: color-mix(in srgb, var(--tl-color-text-inverse) 54%, transparent);
+  font-size: var(--tl-text-xs);
+}
+
+.management-shell .legal-management-links .legal-policy-links a {
+  color: color-mix(in srgb, var(--tl-color-text-inverse) 72%, transparent);
+  text-decoration: none;
+}
+
+.management-shell .legal-management-links .legal-policy-links a:hover,
+.management-shell .legal-management-links .legal-policy-links a:focus-visible {
+  color: var(--tl-color-text-inverse);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

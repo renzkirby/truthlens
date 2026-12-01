@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { activePolicySection, normalizePolicyHash } from "../utils/communityGovernanceNavigation";
 
@@ -51,6 +51,10 @@ export default function usePolicyNavigation(ready, identity) {
       };
    }, [ready, identity, hash]);
 
+   const setArticleNode = useCallback((node) => {
+      articleRef.current = node;
+   }, []);
+
    const onSectionClick = (id) => {
       // A second click on an unchanged hash must still navigate.
       if (normalizePolicyHash(hash) !== id) return;
@@ -62,5 +66,5 @@ export default function usePolicyNavigation(ready, identity) {
          setActiveSection(id);
       }
    };
-   return { articleRef, activeSection, onSectionClick };
+   return { setArticleNode, activeSection, onSectionClick };
 }

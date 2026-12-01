@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
@@ -59,6 +59,24 @@ function PublishingContent({ organizationId }) {
          .finally(() => { if (live) setLoading(false); });
       return () => { live = false; };
    },[authFetch,endpoint,state,offset,version]);
+   const openPost = useCallback(async (row, requirePublishedEdit = false) => {
+      if (openingRef.current || actionRef.current) return;
+      openingRef.current = true; setOpening(row.id);
+      try {
+         const post = await authFetch(endpoint + `${encodeURIComponent(row.id)}/`);
+         if (requirePublishedEdit && (post.state !== "PUBLISHED" || post.can_edit !== true)) {
+            if (mounted.current) addToast({type:"error",message:"This publication is no longer available for editing."});
+            return;
+         }
+         if (mounted.current) setEditor({post,generation:0});
+      } catch (err) {
+         if (mounted.current) addToast({type:"error",message:userFacingErrorMessage(err)});
+      } finally {
+         openingRef.current = false;
+         if (mounted.current) setOpening(null);
+      }
+   }, [addToast, authFetch, endpoint]);
+
    useEffect(() => {
       if (!createRequested || loading || !result) return;
       if (result.can_create && canContribute) setEditor({ post:null, generation:0 });
@@ -77,24 +95,10 @@ function PublishingContent({ organizationId }) {
          addToast({type:"error",message:"You cannot edit this publication."}); return;
       }
       openPost({id:editRequested},true);
-   },[editRequested,createRequested,loading,result,canContribute,query,setQuery,addToast]);
+   },[editRequested,createRequested,loading,result,canContribute,query,setQuery,addToast,openPost]);
 
    const organization = result?.organization || getWorkspaceMembership(user,organizationId)?.organization;
    const refresh = (nextState = state) => { setState(nextState); setOffset(0); setVersion(v=>v+1); };
-
-   async function openPost(row, requirePublishedEdit = false) {
-      if (openingRef.current || actionRef.current) return;
-      openingRef.current = true; setOpening(row.id);
-      try {
-         const post = await authFetch(endpoint + `${encodeURIComponent(row.id)}/`);
-         if (requirePublishedEdit && (post.state !== "PUBLISHED" || post.can_edit !== true)) {
-            if (mounted.current) addToast({type:"error",message:"This publication is no longer available for editing."});
-            return;
-         }
-         if (mounted.current) setEditor({post,generation:0});
-      } catch (err) { addToast({type:"error",message:userFacingErrorMessage(err)}); }
-      finally { openingRef.current = false; if (mounted.current) setOpening(null); }
-   }
 
    async function remove(row, confirmed = false) {
       if (actionRef.current || openingRef.current) return;

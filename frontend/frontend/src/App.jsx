@@ -35,6 +35,7 @@ import PartnersPage from "./Pages/PartnersPage.jsx";
 import PartnerProfilePage from "./Pages/PartnerProfilePage.jsx";
 import PartnerPostPage from "./Pages/PartnerPostPage.jsx";
 import PartnerPublishingPage from "./Pages/PartnerPublishingPage.jsx";
+import { PARTNER_ORGANIZATION_POSTS_ENABLED } from "./config/featureFlags.js";
 import PublicFactCheckPage from "./Pages/PublicFactCheckPage.jsx";
 import AppShell from "./components/app/AppShell.jsx";
 import PublicShell from "./components/public/PublicShell.jsx";
@@ -94,7 +95,7 @@ function App() {
                   {LEGAL_PREVIEW_ENABLED && <Route path="/terms-of-use" element={<LegalPolicyPage key="terms" documentKey="terms" />} />}
                   {LEGAL_PREVIEW_ENABLED && <Route path="/privacy-policy" element={<LegalPolicyPage key="privacy" documentKey="privacy" />} />}
                   <Route path="/partners/:slug" element={<PartnerProfilePage />} />
-                  <Route path="/partner-posts/:postId" element={<PartnerPostPage />} />
+                  {PARTNER_ORGANIZATION_POSTS_ENABLED && <Route path="/partner-posts/:postId" element={<PartnerPostPage />} />}
                   <Route path="/partners/:slug/fact-checks/:publicationId" element={<PublicFactCheckPage />} />
                </Route>
                <Route path="/login" element={<LoginPage />} />
@@ -161,8 +162,8 @@ function App() {
                   <Route element={<AppShell />}>
                      <Route path="/community" element={<CommunityFeed />} />
                      <Route path="/community/partners/:slug" element={<PartnerProfilePage />} />
-                     <Route path="/community/partner-posts/:postId" element={<PartnerPostPage />} />
-                     <Route path="/community/organizations/:organizationId/posts" element={<PartnerPublishingPage />} />
+                     {PARTNER_ORGANIZATION_POSTS_ENABLED && <Route path="/community/partner-posts/:postId" element={<PartnerPostPage />} />}
+                     {PARTNER_ORGANIZATION_POSTS_ENABLED && <Route path="/community/organizations/:organizationId/posts" element={<PartnerPublishingPage />} />}
                      <Route
                         path="/community/partners/:slug/fact-checks/:publicationId"
                         element={<CommunityFactCheckPage />}

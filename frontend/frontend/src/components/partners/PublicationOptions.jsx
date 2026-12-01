@@ -51,7 +51,7 @@ export default function PublicationOptions({ post, onCopyLink, onDeleted, disabl
          if (live) setManaged(null);
       }).finally(()=>{if(live)setChecking(false);});
       return ()=>{live=false;};
-   },[open,eligible,scope,managementEndpoint,authFetch,post.id,organizationId]);
+   },[open,eligible,scope,managementEndpoint,authFetch,post,organizationId]);
 
    useEffect(() => {
       if (!open) return;

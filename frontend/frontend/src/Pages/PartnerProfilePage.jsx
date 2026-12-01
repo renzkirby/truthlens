@@ -15,9 +15,12 @@ import "./UserProfile.css";
 import "./PartnerProfilePage.css";
 import PartnerPostsPanel from "../components/partners/PartnerPostsPanel";
 import { canManagePartnerPublications, partnerPublishingPath } from "../utils/partnerPublishing";
+import { PARTNER_ORGANIZATION_POSTS_ENABLED } from "../config/featureFlags.js";
 
 const PUBLICATION_PAGE_SIZE = 6;
-const PARTNER_PROFILE_TABS = ["published", "posts", "about"];
+const PARTNER_PROFILE_TABS = PARTNER_ORGANIZATION_POSTS_ENABLED
+   ? ["published", "posts", "about"]
+   : ["published", "about"];
 
 const VERDICT_META = {
    FACT: { label: "Fact", className: "fact" },
@@ -659,13 +662,15 @@ function PartnerProfileContent({ slug, isCommunity }) {
                />
             </div>
 
-            <div id="partner-profile-panel-posts" className="user-profile__tab-panel" role="tabpanel" aria-labelledby="partner-profile-tab-posts" hidden={activeTab !== "posts"} tabIndex={activeTab === "posts" ? 0 : -1}>
-               {activeTab === "posts" && <div className="partner-profile__posts-panel">
-                  <PartnerPostsPanel slug={slug} isCommunity={isCommunity}
-                     createAction={canManagePartnerPublications(user, partner.id) && canContribute ? <Link to={`${partnerPublishingPath(partner.id)}?create=1`} className="tl-button tl-button--primary tl-button--standard"><span className="tl-button__icon" aria-hidden="true"><Plus size={16}/></span><span className="tl-button__label">Create post</span></Link> : null}
-                     manageAction={canManagePartnerPublications(user, partner.id) ? <Link to={partnerPublishingPath(partner.id)}>Manage posts and drafts</Link> : null}/>
-               </div>}
-            </div>
+            {PARTNER_ORGANIZATION_POSTS_ENABLED && (
+               <div id="partner-profile-panel-posts" className="user-profile__tab-panel" role="tabpanel" aria-labelledby="partner-profile-tab-posts" hidden={activeTab !== "posts"} tabIndex={activeTab === "posts" ? 0 : -1}>
+                  {activeTab === "posts" && <div className="partner-profile__posts-panel">
+                     <PartnerPostsPanel slug={slug} isCommunity={isCommunity}
+                        createAction={canManagePartnerPublications(user, partner.id) && canContribute ? <Link to={`${partnerPublishingPath(partner.id)}?create=1`} className="tl-button tl-button--primary tl-button--standard"><span className="tl-button__icon" aria-hidden="true"><Plus size={16}/></span><span className="tl-button__label">Create post</span></Link> : null}
+                        manageAction={canManagePartnerPublications(user, partner.id) ? <Link to={partnerPublishingPath(partner.id)}>Manage posts and drafts</Link> : null}/>
+                  </div>}
+               </div>
+            )}
             <div
                id="partner-profile-panel-about"
                className="user-profile__tab-panel"
