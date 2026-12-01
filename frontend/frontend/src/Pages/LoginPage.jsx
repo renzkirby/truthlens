@@ -11,7 +11,7 @@
  * - Success/error feedback
  */
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "../hooks/useAuth";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import Icons from "../components/Icons.jsx";
@@ -44,9 +44,6 @@ function LoginPage() {
    const navigate = useNavigate();
    const location = useLocation();
    const [showPassword, setShowPassword] = useState(false);
-   const [showGoogleNotice, setShowGoogleNotice] = useState(false);
-   const googleButtonRef = useRef(null);
-   const googleNoticeRef = useRef(null);
    const [isSigningIn, setIsSigningIn] = useState(false);
    const [justLoggedIn, setJustLoggedIn] = useState(false);
    const loginEndpoint = resolveApiEndpoint("LOGIN");
@@ -405,9 +402,7 @@ function LoginPage() {
                <button
                   type="button"
                   className="account-google-button"
-                  ref={googleButtonRef}
-                  onClick={() => { setShowGoogleNotice(true); window.requestAnimationFrame(() => googleNoticeRef.current?.focus()); }}
-                  aria-expanded={showGoogleNotice}
+                  onClick={() => loginWithGoogle()}
                   disabled={isSigningIn}
                   aria-label="Continue with Google"
                >
@@ -449,14 +444,13 @@ function LoginPage() {
                      </span>
                   </div>
                </button>
-               {showGoogleNotice && (
-                  <section className="legal-google-notice" ref={googleNoticeRef} tabIndex={-1} aria-label="Before continuing with Google">
-                     <p>Google shares account information with TruthLens to sign you in. If you are new to TruthLens, an account may be created. Review how your information is handled before continuing.</p>
-                     <LegalPolicyLinks newTab />
-                     <Button type="button" fullWidth disabled={isSigningIn} onClick={() => { setShowGoogleNotice(false); loginWithGoogle(); }}>Continue</Button>
-                     <button type="button" className="legal-text-button" onClick={() => { setShowGoogleNotice(false); googleButtonRef.current?.focus(); }}>Cancel</button>
-                  </section>
-               )}
+               <section className="legal-google-disclosure" aria-label="Google sign-in information">
+                  <p>
+                     Google shares account information with TruthLens to sign you in. If you are new to TruthLens,
+                     an account may be created.
+                  </p>
+                  <LegalPolicyLinks newTab />
+               </section>
             </div>
          </AuthShell>
       </>

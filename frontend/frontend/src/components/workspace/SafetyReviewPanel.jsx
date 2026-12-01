@@ -130,25 +130,43 @@ function getTargetOwnerLabel(caseItem) {
 function PartnerReviewContext({ detail }) {
    const { authFetch } = useAuth();
    const [image, setImage] = useState(null);
-   const [imageError, setImageError] = useState("");
+   const [imageError, setImageError] = useState(null);
    const [showImage, setShowImage] = useState(false);
    const content = detail.partner_content;
    const hasImage = Boolean(content?.image_available);
+
    useEffect(() => {
       if (!showImage || !hasImage) return undefined;
-      let active = true, objectUrl;
-      setImageError("");
+      let active = true;
+      let objectUrl;
+
       authFetch(buildApiUrl(`safety/partner-publication-image/${detail.id}/`), { responseType: "blob" })
          .then(blob => {
             if (!active) return;
             if (!(blob instanceof Blob) || blob.type !== "image/png") throw new Error("Invalid image");
             objectUrl = URL.createObjectURL(blob);
-            setImage(objectUrl);
+            setImage({ caseId: detail.id, url: objectUrl });
          })
-         .catch(() => { if (active) setImageError("The image could not be loaded."); });
-      return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); setImage(null); };
+         .catch(() => {
+            if (active) {
+               setImageError({
+                  caseId: detail.id,
+                  message: "The image could not be loaded.",
+               });
+            }
+         });
+
+      return () => {
+         active = false;
+         if (objectUrl) URL.revokeObjectURL(objectUrl);
+      };
    }, [authFetch, detail.id, showImage, hasImage]);
+
    if (!content) return null;
+
+   const currentImage = image?.caseId === detail.id ? image.url : null;
+   const currentImageError = imageError?.caseId === detail.id ? imageError.message : "";
+
    return <div className="safety-partner-context">
       <p><strong>{detail.target?.organization?.name || "Partner organization"}</strong> · {detail.target?.content_type === "ARTICLE" ? "Article" : "Post"}</p>
       {content.title && <h5>{content.title}</h5>}
@@ -158,10 +176,16 @@ function PartnerReviewContext({ detail }) {
       {content.comment && <div className="safety-partner-comment"><strong>Reported personal comment</strong><p className="safety-partner-body">{content.comment.body}</p>{content.comment.withdrawn && <p>Comment withdrawn.</p>}{content.comment.safety_removed && <p>Comment removed by Platform Safety.</p>}</div>}
       <small>Current review context, not a historical decision snapshot.</small>
       {hasImage && <div>
-         <Button variant="secondary" onClick={() => setShowImage(v => !v)}>{showImage ? "Hide image" : "View reported publication image"}</Button>
-         {showImage && !image && !imageError && <p role="status">Loading image…</p>}
-         {showImage && imageError && <p role="alert">{imageError}</p>}
-         {showImage && image && <img className="safety-partner-image" src={image} alt={content.image_alt || "Reported publication image"} />}
+         <Button variant="secondary" onClick={() => {
+            if (!showImage) {
+               setImage(null);
+               setImageError(null);
+            }
+            setShowImage(value => !value);
+         }}>{showImage ? "Hide image" : "View reported publication image"}</Button>
+         {showImage && !currentImage && !currentImageError && <p role="status">Loading image…</p>}
+         {showImage && currentImageError && <p role="alert">{currentImageError}</p>}
+         {showImage && currentImage && <img className="safety-partner-image" src={currentImage} alt={content.image_alt || "Reported publication image"} />}
       </div>}
    </div>;
 }

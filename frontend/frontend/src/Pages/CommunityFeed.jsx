@@ -24,6 +24,7 @@ import {
 import "./CommunityFeed.css";
 import PartnerPostCard from "../components/partners/PartnerPostCard";
 import { buildMixedFeedQuery, normalizeMixedFeed, feedItemKey } from "../utils/partnerPublishing";
+import { PARTNER_ORGANIZATION_POSTS_ENABLED } from "../config/featureFlags.js";
 
 const ASSESSMENT_SOURCES = { ALL: "ALL", HUMAN: "human", AI: "ai" };
 const CATEGORIES = { ALL: "ALL", TEXT: "TEXT", IMAGE: "IMAGE", VIDEO: "VIDEO", FILE: "FILE", URL: "URL" };
@@ -245,7 +246,7 @@ function CommunityFeed() {
    const threadsEndpoint = resolveApiEndpoint("THREADS");
 
    const [threads, setThreads] = useState([]);
-   const [feedKind, setFeedKind] = useState("all");
+   const [feedKind, setFeedKind] = useState(PARTNER_ORGANIZATION_POSTS_ENABLED ? "all" : "discussions");
    const [publicationRefresh,setPublicationRefresh] = useState(0);
    const feedEndpoint = buildApiUrl("community-feed/");
    const [loading, setLoading] = useState(false);
@@ -654,7 +655,9 @@ function CommunityFeed() {
 
             const response = await authFetch(url, { method: "GET" });
             if (generation !== requestGenerationRef.current) return;
-            const newThreads = normalizeMixedFeed(response);
+            const newThreads = normalizeMixedFeed(response).filter(
+               (item) => PARTNER_ORGANIZATION_POSTS_ENABLED || item?.item_type !== "ORGANIZATION_POST",
+            );
             setThreads((currentThreads) => {
                const existingIds = new Set(currentThreads.map(feedItemKey));
                const uniqueIncoming = newThreads.filter((thread) => thread?.id && !existingIds.has(feedItemKey(thread)));
@@ -776,10 +779,12 @@ function CommunityFeed() {
                </div>
             )}
 
-            <div className="partner-publishing-filters" aria-label="Community content">
-               {[["all", "All"], ["discussions", "Discussions"], ["partner_posts", "Partner Posts"]].map(([value, label]) => <button key={value} type="button" aria-pressed={feedKind === value} onClick={() => { setFeedKind(value); if (value !== "discussions") { setActiveTopic(TOPIC_ALL); setActiveAssessmentSource(ASSESSMENT_SOURCES.ALL); setActiveContentType(CATEGORIES.ALL); } }}>{label}</button>)}
-            </div>
-            {feedKind === "all" && hasActiveFilters && <p className="partner-post-meta">Claim filters show discussions only.</p>}
+            {PARTNER_ORGANIZATION_POSTS_ENABLED && (
+               <div className="partner-publishing-filters" aria-label="Community content">
+                  {[["all", "All"], ["discussions", "Discussions"], ["partner_posts", "Partner Posts"]].map(([value, label]) => <button key={value} type="button" aria-pressed={feedKind === value} onClick={() => { setFeedKind(value); if (value !== "discussions") { setActiveTopic(TOPIC_ALL); setActiveAssessmentSource(ASSESSMENT_SOURCES.ALL); setActiveContentType(CATEGORIES.ALL); } }}>{label}</button>)}
+               </div>
+            )}
+            {PARTNER_ORGANIZATION_POSTS_ENABLED && feedKind === "all" && hasActiveFilters && <p className="partner-post-meta">Claim filters show discussions only.</p>}
             <section className="feed-controls" aria-label="Community feed controls">
                <div className="feed-toolbar">
                   <div className="feed-toolbar-control feed-toolbar-topic">
