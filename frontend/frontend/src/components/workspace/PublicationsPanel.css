@@ -636,7 +636,8 @@
 }
 
 .publications-article-copy {
-   max-width: 75ch;
+   width: 100%;
+   max-width: 112ch;
    margin-top: var(--tl-space-5);
 }
 
