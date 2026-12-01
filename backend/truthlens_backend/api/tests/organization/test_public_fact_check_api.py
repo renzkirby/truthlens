@@ -362,6 +362,26 @@ class PublicFactCheckApiTests(
             published.publication_snapshot.payload["article_body_rich"],
         )
 
+    def test_internal_verification_team_publications_remain_readable(self):
+        self.organization.name = "TruthLens Internal Verification Team"
+        self.organization.save(update_fields=["name", "updated_at"])
+        context = self.make_published("internal-team-publication")
+
+        collection = APIClient().get(self.collection_url())
+        detail = APIClient().get(self.detail_url(context["published"]))
+
+        self.assertEqual(collection.status_code, status.HTTP_200_OK)
+        self.assertEqual(collection.data["count"], 1)
+        self.assertEqual(
+            collection.data["results"][0]["publication_id"],
+            str(context["published"].id),
+        )
+        self.assertEqual(detail.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            detail.data["organization"]["name"],
+            "TruthLens Internal Verification Team",
+        )
+
     def test_existing_public_partner_profile_contract_is_unchanged(self):
         response = APIClient().get(
             reverse("public_partner_detail", kwargs={"slug": self.organization.slug})
