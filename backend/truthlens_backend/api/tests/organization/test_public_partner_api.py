@@ -143,6 +143,33 @@ class PublicPartnerApiTests(APITestCase):
             ],
         )
 
+    def test_internal_verification_team_is_hidden_from_directory_but_profile_remains_public(self):
+        internal_team = self.create_organization(
+            name="TruthLens Internal Verification Team",
+            slug="truthlens-internal-verification-team",
+            description="TruthLens internal verification operations.",
+            organization_type=Organization.OrganizationType.OTHER,
+        )
+        client = APIClient()
+
+        directory = client.get(self.directory_url)
+        search = client.get(
+            self.directory_url,
+            {"search": "TruthLens Internal Verification Team"},
+        )
+        detail = client.get(self.detail_url(internal_team))
+
+        self.assertEqual(directory.status_code, status.HTTP_200_OK)
+        self.assertNotIn(
+            internal_team.slug,
+            [item["slug"] for item in directory.data["results"]],
+        )
+        self.assertEqual(search.status_code, status.HTTP_200_OK)
+        self.assertEqual(search.data["count"], 0)
+        self.assertEqual(search.data["results"], [])
+        self.assertEqual(detail.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail.data["slug"], internal_team.slug)
+
     def test_directory_reuses_cached_payload_for_identical_query(self):
         client = APIClient()
         first = client.get(self.directory_url)

@@ -9,6 +9,13 @@ PUBLIC_PARTNER_ELIGIBILITY = {
     "partner_status": Organization.PartnerStatus.ACTIVE,
 }
 
+# The internal verification team remains publicly resolvable for its profile and
+# published fact-checks, but it is not an external Partner Organization and
+# should not appear in the public partner directory.
+PUBLIC_PARTNER_DIRECTORY_EXCLUDED_NAMES = {
+    "TruthLens Internal Verification Team",
+}
+
 
 def is_public_partner_eligible(organization):
     return all(
@@ -34,7 +41,9 @@ def get_public_partner_directory(
     search="",
     organization_type="",
 ):
-    organizations = get_public_partner_organizations()
+    organizations = get_public_partner_organizations().exclude(
+        name__in=PUBLIC_PARTNER_DIRECTORY_EXCLUDED_NAMES,
+    )
 
     if search:
         organizations = organizations.filter(
