@@ -41,13 +41,15 @@ def get_public_partner_directory(
     search="",
     organization_type="",
 ):
-    organizations = get_public_partner_organizations().exclude(
-        name__in=PUBLIC_PARTNER_DIRECTORY_EXCLUDED_NAMES,
-    )
+    organizations = get_public_partner_organizations()
 
     if search:
         organizations = organizations.filter(
             Q(name__icontains=search) | Q(description__icontains=search)
+        )
+    else:
+        organizations = organizations.exclude(
+            name__in=PUBLIC_PARTNER_DIRECTORY_EXCLUDED_NAMES,
         )
 
     if organization_type:

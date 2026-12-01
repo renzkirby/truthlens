@@ -143,7 +143,7 @@ class PublicPartnerApiTests(APITestCase):
             ],
         )
 
-    def test_internal_verification_team_is_hidden_from_directory_but_profile_remains_public(self):
+    def test_internal_verification_team_is_hidden_from_browse_but_searchable_and_public(self):
         internal_team = self.create_organization(
             name="TruthLens Internal Verification Team",
             slug="truthlens-internal-verification-team",
@@ -155,7 +155,7 @@ class PublicPartnerApiTests(APITestCase):
         directory = client.get(self.directory_url)
         search = client.get(
             self.directory_url,
-            {"search": "TruthLens Internal Verification Team"},
+            {"search": "internal verification"},
         )
         detail = client.get(self.detail_url(internal_team))
 
@@ -165,8 +165,11 @@ class PublicPartnerApiTests(APITestCase):
             [item["slug"] for item in directory.data["results"]],
         )
         self.assertEqual(search.status_code, status.HTTP_200_OK)
-        self.assertEqual(search.data["count"], 0)
-        self.assertEqual(search.data["results"], [])
+        self.assertEqual(search.data["count"], 1)
+        self.assertEqual(
+            [item["slug"] for item in search.data["results"]],
+            [internal_team.slug],
+        )
         self.assertEqual(detail.status_code, status.HTTP_200_OK)
         self.assertEqual(detail.data["slug"], internal_team.slug)
 
