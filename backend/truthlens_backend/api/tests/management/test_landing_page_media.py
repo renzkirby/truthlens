@@ -1,7 +1,6 @@
 from io import BytesIO
 import math
 from unittest.mock import patch
-import uuid
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
@@ -14,7 +13,7 @@ from rest_framework.test import APITestCase, APIClient
 
 from api.landing_page_media_schema import DEFAULT_CROP, normalize_crop
 from api.landing_page_media_service import (
-    MAX_INPUT_BYTES, LandingPageMediaError, normalize_source, render_variants,
+    MAX_INPUT_BYTES, LandingPageMediaError, PrivateLandingPageStorage, normalize_source, render_variants,
 )
 from api.landing_page_schema import default_landing_page_content
 from api.models import AccountabilityEvent, LandingPageMedia, LandingPageMediaSource, LandingPageRevision, LandingPageState
@@ -92,6 +91,32 @@ class LandingPageImageProcessingTests(SimpleTestCase):
         ):
             with self.subTest(name=invalid.name), self.assertRaises(ValidationError):
                 normalize_source(invalid)
+
+    def test_animated_webp_is_rejected(self):
+        data = BytesIO()
+        first = Image.new("RGB", (100, 100), "red")
+        second = Image.new("RGB", (100, 100), "blue")
+        first.save(data, format="WEBP", save_all=True, append_images=[second], duration=100, loop=0)
+        with self.assertRaises(ValidationError):
+            normalize_source(SimpleUploadedFile("animated.webp", data.getvalue(), content_type="image/webp"))
+
+    @override_settings(APP_ENV="test")
+    def test_runtime_storage_cannot_contact_provider_in_test_environment(self):
+        with patch("api.landing_page_media_service.create_client") as provider:
+            with self.assertRaises(LandingPageMediaError):
+                PrivateLandingPageStorage()
+            provider.assert_not_called()
+
+    @override_settings(APP_ENV="development")
+    def test_runtime_storage_rejects_public_bucket(self):
+        with patch.dict("os.environ", {
+            "SUPABASE_URL": "https://example.supabase.co", "SUPABASE_SERVICE_KEY": "fake-test-key",
+        }), patch("api.landing_page_media_service.create_client") as provider:
+            storage = provider.return_value.storage
+            storage.get_bucket.return_value = {"public": True}
+            with self.assertRaises(LandingPageMediaError):
+                PrivateLandingPageStorage()
+            storage.from_.assert_not_called()
 
     def test_crop_aspect_ratio_clamp_zoom_and_no_upscaling(self):
         source = normalize_source(make_image(size=(1200, 800)))
@@ -261,6 +286,14 @@ class LandingPageMediaApiTests(APITestCase):
         self.assertFalse(self.storage.objects)
         self.assertFalse(LandingPageMediaSource.objects.exists())
         self.assertEqual(LandingPageState.objects.get(pk=1).draft_content["hero"]["title"], "Concurrent edit")
+
+    def test_revoked_administrator_cannot_commit_staged_media(self):
+        self.storage.on_upload = lambda: User.objects.filter(pk=self.admin.pk).update(is_superuser=False)
+        response = self.upload()
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(self.storage.objects)
+        self.assertFalse(LandingPageMediaSource.objects.exists())
+        self.assertFalse(LandingPageState.objects.exists())
 
     def test_unknown_public_version_or_width_never_downloads_from_storage(self):
         self.assertEqual(self.upload().status_code, 200)
