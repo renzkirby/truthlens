@@ -1,6 +1,6 @@
 # AI Confidence Score Breakdown — Phase 1 design contract
 
-Status: proposed implementation contract (Final Defense Revision 2).
+Status: Phase 2A trace primitives implemented; runtime integration pending (Final Defense Revision 2).
 Audit baseline: `5eba3849505ea5ce73ee9951587fff200dd59352`.
 This document does not change the running system, scoring rules, prompts, dependencies, or pipeline version.
 
@@ -53,6 +53,7 @@ Public shape (illustrative, not historical data):
   "policy_version": "evidence-ceilings-v1",
   "scope": "FACTUAL_VERDICT",
   "origin": "PRIMARY_EVALUATOR",
+  "origin_reason": "PERSISTED_EVIDENCE",
   "reused": false,
   "base_verdict": "FACT",
   "base_score": 96,
@@ -60,6 +61,7 @@ Public shape (illustrative, not historical data):
   "final_score": 93,
   "factors": {
     "evidence_basis": "VERDICT_ALIGNED",
+    "evaluated_verdict": "FACT",
     "contributing_source_count": 2,
     "average_quality": 0.83,
     "conflict_level": "NONE",
@@ -67,10 +69,10 @@ Public shape (illustrative, not historical data):
     "contextual_basis_status": "NOT_APPLICABLE"
   },
   "steps": [
-    {"code": "ABSOLUTE_AI_LIMIT", "kind": "CAP", "limit": 99, "before_score": 96, "after_score": 96, "before_verdict": "FACT", "after_verdict": "FACT"},
-    {"code": "SOURCE_IDENTITY_LIMIT", "kind": "CAP", "limit": 95, "before_score": 96, "after_score": 95, "before_verdict": "FACT", "after_verdict": "FACT"},
-    {"code": "EVIDENCE_QUALITY_LIMIT", "kind": "CAP", "limit": 93, "before_score": 95, "after_score": 93, "before_verdict": "FACT", "after_verdict": "FACT"},
-    {"code": "DECISIVE_SUPPORT", "kind": "GUARD", "limit": null, "before_score": 93, "after_score": 93, "before_verdict": "FACT", "after_verdict": "FACT"}
+    {"code": "ABSOLUTE_AI_LIMIT", "kind": "CAP", "status": "APPLIED", "limit": 99, "before_score": 96, "after_score": 96, "before_verdict": "FACT", "after_verdict": "FACT"},
+    {"code": "SOURCE_IDENTITY_LIMIT", "kind": "CAP", "status": "APPLIED", "limit": 95, "before_score": 96, "after_score": 95, "before_verdict": "FACT", "after_verdict": "FACT"},
+    {"code": "EVIDENCE_QUALITY_LIMIT", "kind": "CAP", "status": "APPLIED", "limit": 93, "before_score": 95, "after_score": 93, "before_verdict": "FACT", "after_verdict": "FACT"},
+    {"code": "DECISIVE_SUPPORT", "kind": "GUARD", "status": "PASSED", "limit": null, "before_score": 93, "after_score": 93, "before_verdict": "FACT", "after_verdict": "FACT"}
   ]
 }
 ```
@@ -90,3 +92,7 @@ Public shape (illustrative, not historical data):
 5. Regression tests: exact parity of old scores/verdicts/summary/score_context; boundary matrix (0/1/2/3+ identities, duplicate sources, quality 0.50/0.60/0.75/0.90, moderate/strong conflict, contextual valid/invalid, missing assessment, lower evaluator score); audit/recovery/caps and final persistence, invalid/stale data, cached/historical data, published/human suppression, API parity, cancellation, frontend null/malformed and mobile/extension rendering. Confirm no extra calls, no extra query count on result reads, and no reliability/latency regression. Use dedicated local test DB for schema changes; all Django tests use --keepdb --settings=truthlens_backend.test_settings. Update release notes and capstone methodology description only to reflect implemented behavior.
 
 Phase 1 acceptance: document reviewed and contract agreed; no runtime changes. Phase 2 begins after approval of this design. Any alteration of confidence methodology itself is out of scope and requires separate evaluation and approval.
+
+## Phase 2A implementation notes
+
+The standalone `api/verification/confidence_trace.py` defines immutable trace, factor and step records, explicit origin_reason and step status codes, strict snapshot validation and detached reuse. evaluated_verdict identifies the verdict to which the recorded metrics belong even if a later guard downgrades it. The allowlisted enums in the module are the v1 contract; future instrumentation may refine them before public exposure. Validation checks observed cap values against recorded metrics and rejects stale/malformed snapshots. It does not perform the actual verification or modify confidence_policy.py. The trace starts with an already-normalized selected score; no second normalization. The future call sites must explicitly catch optional metadata errors and keep primary analysis unaffected. Phase 2B must confirm all enumerated code paths and ensure trace capture is server-owned (not provider JSON). Phase 2A introduces no migration or runtime import. Run the focused tests using the dedicated test settings and --keepdb.
