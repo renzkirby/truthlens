@@ -1,6 +1,6 @@
-# AI Confidence Score Breakdown — Phase 1 design contract
+# AI Confidence Score Breakdown — design and implementation record
 
-Status: Phase 2C private persistence and public explanation implemented; frontend integration pending (Final Defense Revision 2).
+Status: Phases 1–3C implemented; maintainer-reported local regression and manual UI validation passed on December 6, 2026. Phase 4 pull request, production deployment, and extension distribution remain pending (Final Defense Revision 2).
 Audit baseline: `5eba3849505ea5ce73ee9951587fff200dd59352`.
 This document does not change the running system, scoring rules, prompts, dependencies, or pipeline version.
 
@@ -109,7 +109,7 @@ Public verification responses contain optional `confidence_explanation`, derived
 
 ## Phase 3A — Verify Page presentation
 
-The Verify Page preserves the public response object for fresh polling and cached matches. Its AI confidence section uses a dedicated component and a native, closed-by-default disclosure titled “Why this confidence score?”. The frontend validates the simplified public shape and applicable verdict/scope, shows only server-authored criteria and limitations, and never uses the private trace. Invalid or missing explanations retain the existing score context; missing scores are not converted into zero. Image analysis has a separate confidence label, and official/human/lifecycle results do not receive the disclosure. Theme tokens, text statuses, responsive wrapping and native keyboard disclosure behavior preserve accessibility. No scoring, backend, extension, or additional dependency changes. Focused node tests cover parsing, eligibility, malformed values, criteria variants and historical fallback; browser layout and keyboard validation remain manual. Phase 3B will apply the same explanation contract to the extension.
+The Verify Page preserves the public response object for fresh polling and cached matches. Its AI confidence section uses a dedicated component and a native, closed-by-default disclosure titled “Why this confidence score?”. The frontend validates the simplified public shape and applicable verdict/scope, shows only server-authored criteria and limitations, and never uses the private trace. Invalid or missing explanations retain the existing score context; missing scores are not converted into zero. Image analysis has a separate confidence label, and official/human/lifecycle results do not receive the disclosure. Theme tokens, text statuses, responsive wrapping and native keyboard disclosure behavior preserve accessibility. No scoring, backend, extension, or additional dependency changes. Focused node tests cover parsing, eligibility, malformed values, criteria variants and historical fallback; browser layout and keyboard validation remain manual. Phase 3C applies the same explanation contract to the extension.
 
 ## Phase 3B.1 — Exact source attribution and detailed report API
 
@@ -124,3 +124,11 @@ The Full Report shows a dedicated, visible confidence section between the AI ass
 ## Phase 3C — Browser extension confidence explanation
 
 The normal verification result card uses the same validated compact public explanation as the Verify Page, with a self-contained mirrored parser and parity regression tests (the extension build remains independent of the web app). Native details/summary is collapsed by default, using existing local Lucide icons and the scrollable result body. The disclosure uses server-authored criteria and limitation; its caveat replaces the old score context rather than duplicating it. All payload text is escaped; icons and presentation classes are local allowlisted values. Missing/invalid scores display unavailable rather than zero, and numeric scores retain the existing confidence bands. Automated claim and image assessments are distinguished; human, institutional, out-of-scope and unfinished results receive no automated confidence section. Both polling and cached match responses already forward the full API response. Toggle events refresh existing scroll-position indicators, without changing cancellation, loading, footer actions, guest history storage or standalone media detection. No extra backend requests, dependencies, manifest permission or version changes; local build and manual browser verification remain necessary.
+
+## Phase 4 — Release readiness (December 6, 2026)
+
+Implementation baseline for local validation: `ec859480817d593bbd16b27c2a7c18bad0a1c92e`. The maintainer reported passing backend, frontend and extension regression tests and checks, and manual validation of all three result surfaces. These are maintainer-reported local results, not independently executed CI results.
+
+Full Report source ordering is presentation-only: linked contributing sources first, linked conflict-only sources next, and other sources last, preserving relative order within each bucket. Cards with both contributing and conflicting attribution appear once in the contributing group while retaining both relationship labels. Display indices and reference navigation are remapped together; the stored source array and attribution remain unchanged. Historical or entirely unlinked reports retain the original order. Distinct assessed identities are not necessarily distinct URLs or independent publishers.
+
+Release sequence: review and merge the feature PR after approval; apply migration 0127 before starting code that reads or writes the new field; deploy backend and frontend; smoke-test fresh, reused and historical results and authoritative-result handling. Preserve the existing database access controls for the private trace. No historical trace backfill is required. Prepare the browser extension release separately with an appropriate manifest version increment and production build after the backend is available. Do not change scoring methodology as part of release preparation.
