@@ -2872,3 +2872,94 @@
    max-width: 100%;
    white-space: normal;
 }
+
+:where(.landing-page) .hero-visual > img,
+:where(.landing-page) .landing-showcase__media > img {
+   display: block;
+   width: 100%;
+   height: auto;
+   object-fit: cover;
+   border-radius: 16px;
+   position: relative;
+}
+
+:where(.landing-page) .hero-visual > img {
+   aspect-ratio: 8 / 5;
+   box-shadow: 0 24px 60px rgba(0, 0, 0, .24);
+}
+
+:where(.landing-page) .landing-showcase {
+   padding: 76px var(--tl-public-gutter-right) 76px var(--tl-public-gutter-left);
+   background: var(--bg-surface);
+}
+
+:where(.landing-page) .landing-showcase__inner {
+   width: min(var(--tl-public-content-max), 100%);
+   margin: 0 auto;
+   display: grid;
+   grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr);
+   align-items: center;
+   gap: clamp(24px, 5vw, 72px);
+}
+
+:where(.landing-page) .landing-showcase__inner--right {
+   grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+}
+
+:where(.landing-page) .landing-showcase__inner--right .landing-showcase__media {
+   order: 1;
+}
+
+:where(.landing-page) .landing-showcase__media {
+   min-width: 0;
+   aspect-ratio: 16 / 9;
+   border-radius: 16px;
+   overflow: hidden;
+}
+
+:where(.landing-page) .landing-showcase__media > img {
+   aspect-ratio: 16 / 9;
+}
+
+:where(.landing-page) .landing-showcase__copy {
+   display: grid;
+   gap: 16px;
+   min-width: 0;
+}
+
+:where(.landing-page) .landing-showcase__copy p {
+   color: var(--text-muted);
+   line-height: 1.7;
+}
+
+:where(.landing-page) .landing-showcase__cta {
+   display: inline-flex;
+   align-items: center;
+   gap: 8px;
+   justify-self: start;
+   font-weight: 700;
+   color: var(--tl-color-brand-primary);
+}
+
+:where(.landing-page) .landing-media-placeholder {
+   display: grid;
+   place-items: center;
+   min-height: 120px;
+   height: 100%;
+   border-radius: 16px;
+   background: var(--bg-subtle);
+   color: var(--text-muted);
+}
+
+@media (max-width: 900px) {
+   :where(.landing-page) .landing-showcase {
+      padding-block: 48px;
+   }
+   :where(.landing-page) .landing-showcase__inner,
+   :where(.landing-page) .landing-showcase__inner--right {
+      grid-template-columns: minmax(0, 1fr);
+   }
+   :where(.landing-page) .landing-showcase__inner--right .landing-showcase__media {
+      order: 0;
+   }
+}

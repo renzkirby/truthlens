@@ -1,9 +1,11 @@
 import { LANDING_PAGE_DEFAULTS } from "./landingPageDefaults.js";
+import { readLandingPageMedia } from "./landingPageMedia.js";
 
-export const LANDING_PAGE_SCHEMA_VERSION = 1;
+export const LANDING_PAGE_SCHEMA_VERSION = 2;
 export const LANDING_PAGE_SECTIONS = [
    ["hero", "Hero"],
    ["features", "Features"],
+   ["showcase", "Showcase"],
    ["how_it_works", "How it works"],
    ["trust", "Trust & transparency"],
    ["mission", "Mission / About"],
@@ -12,6 +14,8 @@ export const LANDING_PAGE_SECTIONS = [
 
 const FIELD_LABELS = {
    badge: "Badge",
+   enabled: "Show Showcase on the Landing Page",
+   image_position: "Image position",
    label: "Section label",
    title: "Heading",
    highlight: "Highlighted heading",
@@ -71,6 +75,14 @@ function visit(value, template, path, errors) {
          key, visit(value[key], item, [...path, key], errors),
       ]));
    }
+   if (typeof template === "boolean") {
+      if (typeof value !== "boolean") errors[name] = "Choose whether to show this section.";
+      return value;
+   }
+   if (name === "content.showcase.image_position") {
+      if (!["LEFT", "RIGHT"].includes(value)) errors[name] = "Choose left or right.";
+      return value;
+   }
    const limit = landingPageFieldLimit(name);
    if (typeof value !== "string") {
       errors[name] = "Enter plain text.";
@@ -105,8 +117,11 @@ export function readLandingPageManagement(payload) {
        || typeof payload.has_unpublished_changes !== "boolean") return null;
    const draft = validateLandingPageDraft(payload.draft);
    const published = readLandingPageContent(payload.published);
-   if (!draft.valid || !published) return null;
-   return { ...payload, draft: draft.content, published: { ...payload.published, content: published } };
+   const draftMedia = readLandingPageMedia(payload.draft_media, true);
+   const publishedMedia = readLandingPageMedia(payload.published?.media);
+   if (!draft.valid || !published || !draftMedia || !publishedMedia) return null;
+   return { ...payload, draft: draft.content, draft_media: draftMedia,
+      published: { ...payload.published, content: published, media: publishedMedia } };
 }
 
 export function replaceLandingPageField(content, path, value) {

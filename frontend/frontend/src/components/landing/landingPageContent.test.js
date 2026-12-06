@@ -16,11 +16,11 @@ test("frontend fallback mirrors the backend's existing content", () => {
 });
 
 test("only complete supported published content is accepted", () => {
-   assert.deepEqual(readLandingPageContent({ schema_version: 1, content: LANDING_PAGE_DEFAULTS }), LANDING_PAGE_DEFAULTS);
-   assert.equal(readLandingPageContent({ schema_version: 2, content: LANDING_PAGE_DEFAULTS }), null);
-   assert.equal(readLandingPageContent({ schema_version: 1, content: { hero: {} } }), null);
+   assert.deepEqual(readLandingPageContent({ schema_version: 2, content: LANDING_PAGE_DEFAULTS }), LANDING_PAGE_DEFAULTS);
+   assert.equal(readLandingPageContent({ schema_version: 3, content: LANDING_PAGE_DEFAULTS }), null);
+   assert.equal(readLandingPageContent({ schema_version: 2, content: { hero: {} } }), null);
    const extra = { ...LANDING_PAGE_DEFAULTS, html: "<script>" };
-   assert.equal(readLandingPageContent({ schema_version: 1, content: extra }), null);
+   assert.equal(readLandingPageContent({ schema_version: 2, content: extra }), null);
    assert.equal(readLandingPageContent(null), null);
 });
 
@@ -44,9 +44,10 @@ test("client validation reports paths and canonicalizes text", () => {
 
 test("management payload requires both a complete draft and public snapshot", () => {
    const payload = {
-      generation: 0, schema_version: 1, draft: LANDING_PAGE_DEFAULTS,
+      generation: 0, schema_version: 2, draft: LANDING_PAGE_DEFAULTS,
       has_unpublished_changes: false,
-      published: { version: 0, schema_version: 1, content: LANDING_PAGE_DEFAULTS },
+      draft_media: { hero: null, showcase: null },
+      published: { version: 0, schema_version: 2, content: LANDING_PAGE_DEFAULTS, media: { hero: null, showcase: null } },
    };
    assert.deepEqual(readLandingPageManagement(payload), payload);
    assert.equal(readLandingPageManagement({ ...payload, generation: -1 }), null);
@@ -79,4 +80,10 @@ test("restoring all sections returns an independent valid copy of the defaults",
 test("restoring an unknown section is rejected instead of resetting the page", () => {
    assert.throws(() => restoreLandingPageDefaults(LANDING_PAGE_DEFAULTS, "unknown"), RangeError);
    assert.throws(() => restoreLandingPageDefaults(LANDING_PAGE_DEFAULTS, "__proto__"), RangeError);
+});
+
+test("Showcase visibility and position are strictly validated", () => {
+   assert.equal(validateLandingPageDraft(replaceLandingPageField(LANDING_PAGE_DEFAULTS, ["showcase", "enabled"], true)).valid, true);
+   assert.equal(validateLandingPageDraft(replaceLandingPageField(LANDING_PAGE_DEFAULTS, ["showcase", "enabled"], "true")).valid, false);
+   assert.equal(validateLandingPageDraft(replaceLandingPageField(LANDING_PAGE_DEFAULTS, ["showcase", "image_position"], "CENTER")).valid, false);
 });

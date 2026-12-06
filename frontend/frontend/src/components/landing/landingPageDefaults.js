@@ -58,6 +58,14 @@ export const LANDING_PAGE_DEFAULTS = {
          }
       ]
    },
+   "showcase": {
+      "enabled": false,
+      "label": "SEE TRUTHLENS IN ACTION",
+      "title": "Investigate without leaving the page.",
+      "description": "Use the TruthLens browser extension to examine questionable content, review supporting evidence, and make more informed decisions.",
+      "primary_cta": "Explore how it works",
+      "image_position": "LEFT"
+   },
    "how_it_works": {
       "label": "HOW IT WORKS",
       "title": "Three steps to better-informed decisions",

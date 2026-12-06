@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { LANDING_PAGE_DEFAULTS } from "../components/landing/landingPageDefaults";
 import { readLandingPageContent } from "../components/landing/landingPageContent";
+import { EMPTY_MEDIA, readLandingPageMedia } from "../components/landing/landingPageMedia";
+import LandingMediaImage from "../components/landing/LandingMediaImage";
 import { resolveApiEndpoint } from "../utils/api";
 import "./LandingPage.css";
 import LogoImage from "../assets/truthlens_logo.png";
@@ -30,7 +32,7 @@ import {
    ArrowRight,
 } from "lucide-react";
 
-export function LandingPageContent({ content = LANDING_PAGE_DEFAULTS }) {
+export function LandingPageContent({ content = LANDING_PAGE_DEFAULTS, media = EMPTY_MEDIA, version = 0, draft = false }) {
 
    return (
       <div className="landing-page">
@@ -146,6 +148,9 @@ export function LandingPageContent({ content = LANDING_PAGE_DEFAULTS }) {
                {/* Hero Product Visualization */}
                <div className="hero-visual">
                   <div className="hero-visual-glow"></div>
+                  <LandingMediaImage slot="hero" media={media.hero} version={version} draft={draft}
+                     fallback={<>
+
 
                   <div className="extension-window">
                      {/* Extension Header */}
@@ -241,6 +246,7 @@ export function LandingPageContent({ content = LANDING_PAGE_DEFAULTS }) {
                         <span>{content.hero.note_description}</span>
                      </div>
                   </div>
+                  </>} />
                </div>
             </div>
          </section>
@@ -353,6 +359,23 @@ export function LandingPageContent({ content = LANDING_PAGE_DEFAULTS }) {
                </div>
             </div>
          </section>
+
+         {content.showcase.enabled && media.showcase && (
+            <section className="landing-showcase" id="showcase">
+               <div className={"landing-showcase__inner" + (content.showcase.image_position === "RIGHT" ? " landing-showcase__inner--right" : "")}>
+                  <div className="landing-showcase__media">
+                     <LandingMediaImage slot="showcase" media={media.showcase} version={version} draft={draft}
+                        fallback={<div className="landing-media-placeholder">Image unavailable</div>} />
+                  </div>
+                  <div className="landing-showcase__copy">
+                     <span className="section-label">{content.showcase.label}</span>
+                     <h2 className="section-title">{content.showcase.title}</h2>
+                     <p>{content.showcase.description}</p>
+                     <a href="#how-it-works" className="landing-showcase__cta">{content.showcase.primary_cta}<ArrowRight size={17} aria-hidden="true" /></a>
+                  </div>
+               </div>
+            </section>
+         )}
 
          {/* How It Works Section */}
          <section id="how-it-works" className="how-it-works">
@@ -646,7 +669,7 @@ export function LandingPageContent({ content = LANDING_PAGE_DEFAULTS }) {
 
 export default function LandingPage() {
    useDocumentTitle("TruthLens — AI-Assisted Media Verification");
-   const [content, setContent] = useState(LANDING_PAGE_DEFAULTS);
+   const [published, setPublished] = useState({ content: LANDING_PAGE_DEFAULTS, media: EMPTY_MEDIA, version: 0 });
 
    useEffect(() => {
       const controller = new AbortController();
@@ -660,8 +683,11 @@ export default function LandingPage() {
             return response.json();
          })
          .then((payload) => {
-            const published = readLandingPageContent(payload);
-            if (!controller.signal.aborted && published) setContent(published);
+            const content = readLandingPageContent(payload);
+            const media = readLandingPageMedia(payload?.media);
+            if (!controller.signal.aborted && content && media && Number.isInteger(payload.version) && payload.version >= 0) {
+               setPublished({ content, media, version: payload.version });
+            }
          })
          .catch(() => {
             // The built-in content stays visible even if the API is offline.
@@ -669,5 +695,5 @@ export default function LandingPage() {
       return () => controller.abort();
    }, []);
 
-   return <LandingPageContent content={content} />;
+   return <LandingPageContent {...published} />;
 }
