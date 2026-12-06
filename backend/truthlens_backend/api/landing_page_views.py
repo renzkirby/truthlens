@@ -20,7 +20,9 @@ def _response(payload, response_status=status.HTTP_200_OK):
 
 def _generation(data, *, content=False):
     expected = {"expected_generation", "content"} if content else {"expected_generation"}
-    if not isinstance(data, dict) or set(data) != expected:
+    if not isinstance(data, dict) or (
+        set(data) != expected and (not content or set(data) != expected | {"remove_media"})
+    ):
         raise ValidationError({"detail": "Supply exactly the supported request fields."})
     value = data["expected_generation"]
     if type(value) is not int or not 0 <= value <= 2147483647:
@@ -59,6 +61,7 @@ class ManagementLandingPageView(APIView):
         return _mutation(
             save_landing_page_draft, actor=request.user,
             expected_generation=generation, content=request.data["content"],
+            remove_media=request.data.get("remove_media", ()),
         )
 
 

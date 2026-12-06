@@ -5,7 +5,7 @@ from pathlib import Path
 
 from django.core.exceptions import ValidationError
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 _DEFAULT_CONTENT = json.loads(
     Path(__file__).with_name("landing_page_defaults.json").read_text(encoding="utf-8")
 )
@@ -39,6 +39,14 @@ def _normalize(value, template, path):
             _normalize(item, expected, f"{path}[{index}]")
             for index, (item, expected) in enumerate(zip(value, template))
         ]
+    if isinstance(template, bool):
+        if type(value) is not bool:
+            raise ValidationError({path: "Choose whether to show this section."})
+        return value
+    if path == "content.showcase.image_position":
+        if value not in ("LEFT", "RIGHT"):
+            raise ValidationError({path: "Choose left or right."})
+        return value
     if not isinstance(value, str):
         raise ValidationError({path: "Enter plain text."})
     # Normalize surrounding and repeated whitespace; the layout owns line breaks.
@@ -52,3 +60,11 @@ def _normalize(value, template, path):
 def normalize_landing_page_content(content):
     """Reject unknown fields, arbitrary layout changes and malformed values."""
     return _normalize(content, _DEFAULT_CONTENT, "content")
+
+def content_for_current_schema(content, schema_version):
+    """Upgrade the read projection, never the stored historical snapshot."""
+    if schema_version == 1 and isinstance(content, dict) and "showcase" not in content:
+        content = {**content, "showcase": deepcopy(_DEFAULT_CONTENT["showcase"])}
+    elif schema_version != SCHEMA_VERSION:
+        raise ValidationError("Unsupported Landing Page content schema.")
+    return normalize_landing_page_content(content)

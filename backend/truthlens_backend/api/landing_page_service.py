@@ -5,9 +5,10 @@ from django.db import transaction
 from .accountability_service import record_accountability_event
 from .landing_page_schema import (
     SCHEMA_VERSION, default_landing_page_content, normalize_landing_page_content,
+    content_for_current_schema,
 )
 from .management_permissions import can_access_management_console
-from .landing_page_media_schema import media_payload, media_references_match
+from .landing_page_media_schema import SLOT_RATIOS, media_payload, media_references_match
 from .models import AccountabilityEvent, LandingPageRevision, LandingPageState
 
 MANAGE_PLATFORM_CONTENT = "MANAGE_PLATFORM_CONTENT"
@@ -41,8 +42,8 @@ def _public_payload(revision):
             "media": media_payload(None),
         }
     return {
-        "version": revision.version, "schema_version": revision.schema_version,
-        "content": revision.content, "published_at": revision.published_at,
+        "version": revision.version, "schema_version": SCHEMA_VERSION,
+        "content": content_for_current_schema(revision.content, revision.schema_version), "published_at": revision.published_at,
         "media": media_payload(revision, version=revision.version),
     }
 
@@ -104,25 +105,36 @@ def _record(actor, action, previous, current):
 
 
 @transaction.atomic
-def save_landing_page_draft(*, actor, expected_generation, content):
+def save_landing_page_draft(*, actor, expected_generation, content, remove_media=()):
     actor = _locked_admin(actor)
     content = normalize_landing_page_content(content)
     state = _locked_state(expected_generation)
-    if state.draft_content == content:
+    if not isinstance(remove_media, (list, tuple)) or any(
+        not isinstance(slot, str) or slot not in SLOT_RATIOS for slot in remove_media
+    ) or len(set(remove_media)) != len(remove_media):
+        from django.core.exceptions import ValidationError
+        raise ValidationError({"remove_media": "Choose distinct supported image slots."})
+    removed_slots = [slot for slot in remove_media if getattr(state, slot + "_media_id") is not None]
+    if state.draft_content == content and not removed_slots:
         return _management_payload(state)
     previous_generation = state.generation
-    changed_sections = [key for key in content if state.draft_content.get(key) != content[key]]
+    changed_sections = [key for key in content if state.draft_content.get(key) != content[key] or key in removed_slots]
+    previous_media = {slot: str(getattr(state, slot + "_media_id")) for slot in removed_slots}
+    for slot in removed_slots:
+        setattr(state, slot + "_media", None)
     state.draft_content = content
     state.generation += 1
     state.updated_by = actor
     state.updated_by_username = actor.username
     state.save(update_fields=[
         "draft_content", "generation", "updated_by", "updated_by_username", "updated_at",
+        *[slot + "_media" for slot in removed_slots],
     ])
     _record(
         actor, AccountabilityEvent.ActionType.LANDING_PAGE_DRAFT_UPDATED,
-        {"generation": previous_generation},
-        {"generation": state.generation, "changed_sections": changed_sections},
+        {"generation": previous_generation, **({"removed_media": previous_media} if removed_slots else {})},
+        {"generation": state.generation, "changed_sections": changed_sections,
+         **({"removed_media": {slot: None for slot in removed_slots}, "media_operation": "REMOVE"} if removed_slots else {})},
     )
     return _management_payload(state)
 
@@ -133,7 +145,10 @@ def publish_landing_page(*, actor, expected_generation):
     state = _locked_state(expected_generation)
     previous = state.published_revision
     content = normalize_landing_page_content(state.draft_content)
-    if previous and previous.content == content and media_references_match(state, previous):
+    if content["showcase"]["enabled"] and state.showcase_media_id is None:
+        from django.core.exceptions import ValidationError
+        raise ValidationError({"content.showcase.enabled": "Add a Showcase image or hide the Showcase before publishing."})
+    if previous and content_for_current_schema(previous.content, previous.schema_version) == content and media_references_match(state, previous):
         return _management_payload(state)
     previous_version = previous.version if previous else 0
     revision = LandingPageRevision.objects.create(

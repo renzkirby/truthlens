@@ -7552,7 +7552,7 @@ class LandingPageRevision(models.Model):
     """An immutable snapshot created only when platform content is published."""
 
     version = models.PositiveIntegerField(primary_key=True)
-    schema_version = models.PositiveSmallIntegerField(default=1)
+    schema_version = models.PositiveSmallIntegerField(default=2)
     content = models.JSONField()
     published_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True,
@@ -7579,7 +7579,7 @@ class LandingPageState(models.Model):
 
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     generation = models.PositiveIntegerField(default=0)
-    schema_version = models.PositiveSmallIntegerField(default=1)
+    schema_version = models.PositiveSmallIntegerField(default=2)
     draft_content = models.JSONField()
     hero_media = models.ForeignKey(LandingPageMedia, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     showcase_media = models.ForeignKey(LandingPageMedia, null=True, blank=True, on_delete=models.PROTECT, related_name="+")

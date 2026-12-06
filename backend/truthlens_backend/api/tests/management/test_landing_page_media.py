@@ -223,11 +223,17 @@ class LandingPageMediaApiTests(APITestCase):
 
     def test_media_only_remove_stays_private_until_publish_and_preserves_history(self):
         self.assertEqual(self.upload(slot="showcase").status_code, 200)
-        self.assertEqual(self.publish_at(1).status_code, 200)
+        content = default_landing_page_content()
+        content["showcase"]["enabled"] = True
+        self.assertEqual(self.admin_client.put(self.management, {"expected_generation": 1, "content": content}, format="json").status_code, 200)
+        self.assertEqual(self.publish_at(2).status_code, 200)
         public = self.client.get(self.public).data["media"]["showcase"]
-        self.assertEqual(self.remove(2, slot="showcase").status_code, 200)
+        self.assertEqual(self.remove(3, slot="showcase").status_code, 200)
         self.assertEqual(self.client.get(self.public).data["media"]["showcase"], public)
-        self.assertEqual(self.publish_at(3).status_code, 200)
+        self.assertEqual(self.publish_at(4).status_code, 400)
+        content["showcase"]["enabled"] = False
+        self.assertEqual(self.admin_client.put(self.management, {"expected_generation": 4, "content": content}, format="json").status_code, 200)
+        self.assertEqual(self.publish_at(5).status_code, 200)
         self.assertIsNone(self.client.get(self.public).data["media"]["showcase"])
         self.assertIsNotNone(LandingPageRevision.objects.get(pk=1).showcase_media_id)
         self.assertEqual(self.client.get(public["variants"][0]["url"]).status_code, 404)
@@ -320,3 +326,26 @@ class LandingPageMediaApiTests(APITestCase):
         events = AccountabilityEvent.objects.filter(action_type="LANDING_PAGE_DRAFT_UPDATED").order_by("created_at", "id")
         self.assertEqual([event.new_state["media_operation"] for event in events], ["UPLOAD", "RECROP", "REMOVE"])
         self.assertTrue(all(event.capability == "MANAGE_PLATFORM_CONTENT" for event in events))
+
+    def test_restore_draft_removes_media_atomically_without_deleting_history(self):
+        self.assertEqual(self.upload().status_code, 200)
+        self.assertEqual(self.publish_at(1).status_code, 200)
+        published = self.client.get(self.public).data["media"]["hero"]
+        payload = {"expected_generation": 2, "content": default_landing_page_content(), "remove_media": ["hero"]}
+        response = self.admin_client.put(self.management, payload, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIsNone(response.data["draft_media"]["hero"])
+        self.assertTrue(response.data["has_unpublished_changes"])
+        self.assertEqual(self.client.get(self.public).data["media"]["hero"], published)
+        self.assertEqual(self.publish_at(3).status_code, 200)
+        self.assertIsNone(self.client.get(self.public).data["media"]["hero"])
+        self.assertEqual(str(LandingPageRevision.objects.get(pk=1).hero_media_id), published["id"])
+        self.assertFalse(self.storage.deletions)
+
+    def test_hidden_showcase_does_not_expose_media(self):
+        self.assertEqual(self.upload(slot="showcase").status_code, 200)
+        self.assertEqual(self.publish_at(1).status_code, 200)
+        self.assertIsNone(self.client.get(self.public).data["media"]["showcase"])
+        url = reverse("public_landing_page_media", kwargs={"version": 1, "slot": "showcase", "width": 480})
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertFalse(self.storage.downloads)

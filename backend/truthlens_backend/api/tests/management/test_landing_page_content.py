@@ -161,3 +161,22 @@ class LandingPageContentTests(APITestCase):
 
     def test_default_schema_round_trip(self):
         self.assertEqual(normalize_landing_page_content(default_landing_page_content()), default_landing_page_content())
+
+    def test_legacy_published_snapshot_is_projected_with_showcase_defaults(self):
+        old_content = default_landing_page_content()
+        old_content.pop("showcase")
+        revision = LandingPageRevision.objects.create(version=1, schema_version=1, content=old_content,
+            published_by=self.admin, published_by_username=self.admin.username)
+        LandingPageState.objects.create(draft_content=default_landing_page_content(), published_revision=revision)
+        result = self.client.get(self.public).data
+        self.assertEqual(result["schema_version"], 2)
+        self.assertEqual(result["content"], default_landing_page_content())
+        self.assertEqual(LandingPageRevision.objects.get(pk=1).content, old_content)
+
+    def test_invalid_media_removal_does_not_mutate_draft(self):
+        for removal in (["hero", "hero"], ["unknown"], "hero", [{}]):
+            response = self.admin_client.put(self.management, {
+                "expected_generation": 0, "content": default_landing_page_content(), "remove_media": removal,
+            }, format="json")
+            self.assertEqual(response.status_code, 400)
+        self.assertFalse(LandingPageState.objects.exists())

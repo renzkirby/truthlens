@@ -61,7 +61,7 @@ def media_payload(record, *, draft=False, version=None):
     result = {}
     for slot, (ratio_w, ratio_h) in SLOT_RATIOS.items():
         media = getattr(record, slot + "_media", None)
-        if media is None:
+        if media is None or (not draft and slot == "showcase" and not record.content.get("showcase", {}).get("enabled", False)):
             result[slot] = None
             continue
         variants = [

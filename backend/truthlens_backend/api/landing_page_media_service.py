@@ -299,7 +299,9 @@ def _public_media(version, slot, width):
     validate_slot(slot)
     state = LandingPageState.objects.select_related("published_revision").filter(pk=1, published_revision_id=version).first()
     media = _slot_media(state.published_revision if state else None, slot)
-    if media is None or media.slot != slot or width not in media.variant_widths:
+    if media is None or media.slot != slot or width not in media.variant_widths or (
+        slot == "showcase" and not state.published_revision.content.get("showcase", {}).get("enabled", False)
+    ):
         raise LandingPageMediaNotFound("Image is unavailable.")
     return media
 
