@@ -5092,10 +5092,13 @@ class KnowledgeReuseFoundationTests(APITestCase):
             query_text,
         )
 
+        # The entry point only considers explicitly assessed claimability states.
+        self.claim.claimability_status = Claim.ClaimabilityStatus.CLAIMABLE
         self.claim.save(
             update_fields=[
                 "context_text",
                 "claim_fingerprint",
+                "claimability_status",
             ]
         )
 

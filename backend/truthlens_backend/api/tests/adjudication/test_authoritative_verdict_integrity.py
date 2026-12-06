@@ -28,9 +28,11 @@ from api.models import (
     OrganizationMembership,
     Thread,
     VerificationAssignment,
+    VerificationRun,
 )
 from api.serializers import ClaimSerializer
 from api.tasks import _save_claim, execute_core_text_pipeline
+from api.verification.runs import CURRENT_VERIFICATION_PIPELINE_VERSION
 
 
 class AuthoritativeVerdictIntegrityTests(TestCase):
@@ -229,19 +231,32 @@ class AuthoritativeVerdictIntegrityTests(TestCase):
 
     def test_exact_second_chance_match_reuses_ai_context_not_human_verdict(self):
         source, _source_thread = self._create_claim(
-            "Exact matched source claim",
+            "The Philippines has 82 provinces.",
             ai_verdict="FAKE",
             fingerprint="txt:shared-integrity-fingerprint",
         )
         self._issue_decision(source, AdjudicationDecision.Verdict.FAKE)
         target, _target_thread = self._create_claim(
-            "Exact matched target claim",
+            "The Philippines has 82 provinces.",
             ai_verdict=None,
             fingerprint="txt:shared-integrity-fingerprint",
         )
 
-        with patch("api.claim_matching.find_matching_claim", return_value=source):
+        VerificationRun.objects.create(
+            claim=source,
+            status=VerificationRun.Status.COMPLETED,
+            pipeline_version=CURRENT_VERIFICATION_PIPELINE_VERSION,
+        )
+        # The current proposition must pass ClaimGate before cache reuse.
+        # Never call a live provider from this integrity regression test.
+        with patch("api.claim_matching.find_matching_claim", return_value=source), patch(
+            "api.tasks.clean_ocr_text",
+            return_value={"cleaned_claim": target.context_text,
+                          "search_query": target.context_text,
+                          "article_stance": "NEUTRAL"},
+        ) as claim_gate:
             execute_core_text_pipeline(target.context_text, target.id)
+        claim_gate.assert_called_once_with(target.context_text)
 
         source.refresh_from_db()
         target.refresh_from_db()
@@ -253,17 +268,30 @@ class AuthoritativeVerdictIntegrityTests(TestCase):
 
     def test_second_chance_match_preserves_target_human_decision(self):
         source, _source_thread = self._create_claim(
-            "Matched automated context",
+            "The Philippines has 82 provinces.",
             ai_verdict="FAKE",
         )
         target, _target_thread = self._create_claim(
-            "Already adjudicated target",
+            "The Philippines has 82 provinces.",
             ai_verdict="UNVERIFIED",
         )
         self._issue_decision(target, AdjudicationDecision.Verdict.FACT)
 
-        with patch("api.claim_matching.find_matching_claim", return_value=source):
+        VerificationRun.objects.create(
+            claim=source,
+            status=VerificationRun.Status.COMPLETED,
+            pipeline_version=CURRENT_VERIFICATION_PIPELINE_VERSION,
+        )
+        # The current proposition must pass ClaimGate before cache reuse.
+        # Never call a live provider from this integrity regression test.
+        with patch("api.claim_matching.find_matching_claim", return_value=source), patch(
+            "api.tasks.clean_ocr_text",
+            return_value={"cleaned_claim": target.context_text,
+                          "search_query": target.context_text,
+                          "article_stance": "NEUTRAL"},
+        ) as claim_gate:
             execute_core_text_pipeline(target.context_text, target.id)
+        claim_gate.assert_called_once_with(target.context_text)
 
         target.refresh_from_db()
         self.assertEqual(target.final_verdict, AdjudicationDecision.Verdict.FACT)
