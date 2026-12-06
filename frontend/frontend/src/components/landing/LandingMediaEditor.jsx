@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import Button from "../ui/Button";
 import Textarea from "../ui/Textarea";
 import Icons from "../Icons";
@@ -6,7 +6,7 @@ import { ManagementFormDialog, ManagementFeedback } from "../management/Manageme
 import LandingMediaImage from "./LandingMediaImage";
 import { useLandingPageImage } from "../../hooks/useLandingPageImage";
 import { resolveApiEndpoint } from "../../utils/api";
-import { DEFAULT_CROP, SLOT_RATIOS, MAX_IMAGE_BYTES, MAX_ZOOM, cropGeometry, normalizedSourceSize } from "./landingPageMedia";
+import { DEFAULT_CROP, SLOT_RATIOS, MAX_IMAGE_BYTES, MAX_ZOOM, cropGeometry, normalizedSourceSize, cropTravel, cropCenterForTravel } from "./landingPageMedia";
 
 export function LandingMediaPanel({ slot, media, pendingRemoval, disabled, busy, dirty, onOpen, onRemove, onUndoRemove }) {
    const [rw, rh] = SLOT_RATIOS[slot];
@@ -49,6 +49,28 @@ export function LandingMediaPanel({ slot, media, pendingRemoval, disabled, busy,
    );
 }
 
+function CropRange({ label, value, min = 0, max = 1, step = 0.005, valueLabel, disabled, onChange, nudge }) {
+   const id = useId();
+   return (
+      <div className="landing-media-editor__range">
+         <label htmlFor={id}>
+            <span>{label}</span>
+            <strong>{valueLabel}</strong>
+         </label>
+         <div className="landing-media-editor__range-row">
+            {nudge && <Button variant="secondary" density="compact" className="landing-media-editor__nudge"
+               aria-label="Zoom out" disabled={disabled || value <= min} onClick={() => nudge(-1)}>−</Button>}
+            <input id={id} type="range" min={min} max={max} step={step} value={value}
+               disabled={disabled} aria-valuetext={valueLabel}
+               style={{ "--crop-range-progress": ((value - min) / (max - min) * 100) + "%" }}
+               onChange={(event) => onChange(Number(event.target.value))} />
+            {nudge && <Button variant="secondary" density="compact" className="landing-media-editor__nudge"
+               aria-label="Zoom in" disabled={disabled || value >= max} onClick={() => nudge(1)}>+</Button>}
+         </div>
+      </div>
+   );
+}
+
 export function LandingCropDialog({ slot, media, mode, busy, conflict, requestError, onApply, onClose }) {
    const [file, setFile] = useState(null);
    const [alt, setAlt] = useState(mode === "edit" ? media.alt : "");
@@ -58,6 +80,7 @@ export function LandingCropDialog({ slot, media, mode, busy, conflict, requestEr
    const [imageInfo, setImageInfo] = useState(null);
    const [error, setError] = useState("");
    const pointer = useRef(null);
+   const fileInput = useRef(null);
    const endpoint = mode === "edit" && !file
       ? resolveApiEndpoint("MANAGEMENT_LANDING_PAGE_ORIGINAL", slot, media.id) : null;
    const { url, loading, error: loadError } = useLandingPageImage(endpoint, file);
@@ -72,9 +95,33 @@ export function LandingCropDialog({ slot, media, mode, busy, conflict, requestEr
       ? "Use an image with both dimensions at least 64 pixels, at most 8192 pixels on each side, and at most 32 megapixels." : "";
    const blocked = busy || conflict || !geometry || Boolean(imageError || error || loadError)
       || !altText || [...altText].length > 500;
+   const controlsDisabled = busy || conflict || !geometry || Boolean(imageError);
+   const [horizontal, vertical] = geometry ? [
+      cropTravel(size.width, geometry.width, geometry.left),
+      cropTravel(size.height, geometry.height, geometry.top),
+   ] : [{ available: false, value: 0.5 }, { available: false, value: 0.5 }];
+
+   function changeZoom(zoom) {
+      if (controlsDisabled) return;
+      const next = { center_x: geometry.center_x, center_y: geometry.center_y,
+         zoom: Math.max(1, Math.min(MAX_ZOOM, Math.round(zoom * 100) / 100)) };
+      const bounds = cropGeometry(slot, size.width, size.height, next);
+      if (bounds) setCrop({ ...next, center_x: bounds.center_x, center_y: bounds.center_y });
+   }
+
+   function changePosition(axis, value) {
+      if (controlsDisabled) return;
+      const next = {
+         ...crop, center_x: geometry.center_x, center_y: geometry.center_y,
+         ["center_" + axis]: axis === "x"
+            ? cropCenterForTravel(size.width, geometry.width, value)
+            : cropCenterForTravel(size.height, geometry.height, value),
+      };
+      setCrop(next);
+   }
 
    function chooseFile(next) {
-      if (!next) return;
+      if (!next || busy || conflict) return;
       if (next.size > MAX_IMAGE_BYTES || !next.size || (next.type && !["image/jpeg", "image/png", "image/webp"].includes(next.type))) {
          setError("Choose a JPEG, PNG, or WebP image no larger than 10 MiB.");
          return;
@@ -87,7 +134,7 @@ export function LandingCropDialog({ slot, media, mode, busy, conflict, requestEr
    }
 
    function startDrag(event) {
-      if (!geometry || busy || event.button !== 0 || pointer.current) return;
+      if (controlsDisabled || event.button !== 0 || pointer.current) return;
       const bounds = event.currentTarget.getBoundingClientRect();
       pointer.current = {
          id: event.pointerId, x: event.clientX, y: event.clientY,
@@ -100,7 +147,7 @@ export function LandingCropDialog({ slot, media, mode, busy, conflict, requestEr
 
    function moveDrag(event) {
       const drag = pointer.current;
-      if (!drag || drag.id !== event.pointerId || busy || !size) return;
+      if (!drag || drag.id !== event.pointerId || controlsDisabled || !size) return;
       const next = {
          ...crop,
          center_x: Math.max(0, Math.min(1, drag.centerX - (event.clientX - drag.x) * drag.scaleX)),
@@ -116,66 +163,97 @@ export function LandingCropDialog({ slot, media, mode, busy, conflict, requestEr
 
    return (
       <ManagementFormDialog open title={mode === "edit" ? "Adjust image crop" : "Upload and crop image"}
-         description="Choose any supported image resolution. Drag to position the image or use the controls below, then save the crop to the private draft."
-         processing={busy} onClose={onClose}>
+         description="Position your image, review the crop, and apply it to the private draft."
+         className="landing-media-editor__modal"
+         processing={busy} onClose={onClose}
+         footer={
+            <div className="landing-media-editor__footer">
+               <span className="landing-media-editor__detail">Public content changes only when you publish.</span>
+               <div className="landing-content-editor__buttons landing-media-editor__dialog-actions">
+                  <Button variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
+                  <Button disabled={blocked} loading={busy} loadingLabel="Saving image…" onClick={() => onApply({
+                     file, alt: altText,
+                     crop: { center_x: geometry.center_x, center_y: geometry.center_y, zoom: crop.zoom },
+                  })}>Apply crop to draft</Button>
+               </div>
+            </div>
+         }>
          <div className="landing-media-editor__dialog">
-            <label className="landing-media-editor__file-label">
-               <span>{file ? "Choose a different image" : mode === "edit" ? "Replace source image (optional)" : "Choose image"}</span>
-               <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || conflict}
-                  onChange={(event) => { chooseFile(event.target.files?.[0]); event.target.value = ""; }} />
-               <small>JPEG, PNG or WebP · Up to 10 MiB</small>
-            </label>
-            {loading && <p role="status">Loading image…</p>}
+            <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" hidden
+               disabled={busy || conflict}
+               onChange={(event) => { chooseFile(event.target.files?.[0]); event.target.value = ""; }} />
+            <div className="landing-media-editor__source"
+               onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = busy || conflict ? "none" : "copy"; }}
+               onDrop={(event) => { event.preventDefault(); chooseFile(event.dataTransfer.files?.[0]); }}>
+               <div className="landing-media-editor__source-icon"><Icons name="image" size={24} /></div>
+               <div className="landing-media-editor__source-copy">
+                  <strong>{file ? file.name : mode === "edit" ? "Current image" : "Choose an image"}</strong>
+                  <span className="landing-media-editor__detail">
+                     {loading ? "Loading image…" : imageInfo?.url === url && size
+                        ? (file ? "Selected image" : "Existing source loaded") + " · " + imageInfo.width + " × " + imageInfo.height + " px"
+                        : "JPEG, PNG or WebP · Up to 10 MiB"}
+                  </span>
+               </div>
+               <Button variant="secondary" disabled={busy || conflict}
+                  leadingIcon={<Icons name="upload" size={16} />}
+                  onClick={() => fileInput.current?.click()}>
+                  {file || mode === "edit" ? "Replace image" : "Browse images"}
+               </Button>
+            </div>
             <ManagementFeedback tone="error">{error || loadError || imageError || requestError}</ManagementFeedback>
-            {url && (
-               <>
-                  <div className="landing-media-editor__crop-frame" style={{ aspectRatio: rw + " / " + rh }}
-                     onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={stopDrag}
-                     onPointerCancel={stopDrag} onLostPointerCapture={stopDrag}>
-                     <img src={url} alt="" draggable={false} onLoad={(event) => {
-                        setImageInfo({ url, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight });
-                     }} onError={() => setError("The selected file could not be decoded as an image.")}
-                        style={geometry ? {
-                           width: 100 * size.width / geometry.width + "%",
-                           height: 100 * size.height / geometry.height + "%",
-                           left: -100 * geometry.left / geometry.width + "%",
-                           top: -100 * geometry.top / geometry.height + "%",
-                        } : { width: "100%", height: "100%", objectFit: "contain" }} />
-                     {geometry && <div aria-hidden="true" className="landing-media-editor__crop-grid" />}
+            <div className="landing-media-editor__workspace">
+               <div className="landing-media-editor__canvas">
+                  {url ? (
+                     <div className="landing-media-editor__crop-frame" style={{ aspectRatio: rw + " / " + rh, "--crop-ratio": rw / rh }}
+                        onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={stopDrag}
+                        onPointerCancel={stopDrag} onLostPointerCapture={stopDrag}>
+                        <img src={url} alt="" draggable={false} onLoad={(event) => {
+                           setImageInfo({ url, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight });
+                        }} onError={() => setError("The selected file could not be decoded as an image.")}
+                           style={geometry ? {
+                              width: 100 * size.width / geometry.width + "%",
+                              height: 100 * size.height / geometry.height + "%",
+                              left: -100 * geometry.left / geometry.width + "%",
+                              top: -100 * geometry.top / geometry.height + "%",
+                           } : { width: "100%", height: "100%", objectFit: "contain" }} />
+                        {geometry && <div aria-hidden="true" className="landing-media-editor__crop-grid" />}
+                     </div>
+                  ) : (
+                     <div className="landing-media-editor__dropzone"
+                        style={{ aspectRatio: rw + " / " + rh, "--crop-ratio": rw / rh }}
+                        onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = busy || conflict ? "none" : "copy"; }}
+                        onDrop={(event) => { event.preventDefault(); chooseFile(event.dataTransfer.files?.[0]); }}>
+                        <Icons name="image" size={32} />
+                        <strong>{loading ? "Loading source…" : "Drag and drop an image here"}</strong>
+                        {!loading && <Button variant="secondary" disabled={busy || conflict} onClick={() => fileInput.current?.click()}>Browse images</Button>}
+                     </div>
+                  )}
+                  <div className="landing-media-editor__canvas-caption">
+                     <span>{geometry ? "Drag to reposition" : "Image preview"} · {slot === "hero" ? "16:10" : "16:9"}</span>
+                     {geometry && <span>{geometry.width} × {geometry.height} px</span>}
                   </div>
-                  <p className="landing-media-editor__detail">Drag the image to reposition it. The preview frame matches the section's display shape.</p>
-                  <label className="landing-media-editor__range">
-                     <span>Zoom <strong>{crop.zoom.toFixed(2)}×</strong></span>
-                     <input type="range" min="1" max={MAX_ZOOM} step=".05" value={crop.zoom} disabled={busy || !geometry}
-                        onChange={(event) => setCrop((current) => ({ ...current, zoom: Number(event.target.value) }))} />
+               </div>
+               <div className="landing-media-editor__controls">
+                  <h3>Crop adjustments</h3>
+                  <CropRange label="Zoom" value={crop.zoom} min={1} max={MAX_ZOOM} step={0.05}
+                     valueLabel={crop.zoom.toFixed(2) + "×"} disabled={controlsDisabled}
+                     onChange={changeZoom} nudge={(direction) => changeZoom(crop.zoom + direction * 0.1)} />
+                  <CropRange label="Horizontal position" value={horizontal.value}
+                     valueLabel={horizontal.available ? Math.round(horizontal.value * 100) + "%" : "Centered"}
+                     disabled={controlsDisabled || !horizontal.available} onChange={(value) => changePosition("x", value)} />
+                  <CropRange label="Vertical position" value={vertical.value}
+                     valueLabel={vertical.available ? Math.round(vertical.value * 100) + "%" : "Centered"}
+                     disabled={controlsDisabled || !vertical.available} onChange={(value) => changePosition("y", value)} />
+                  <Button variant="secondary" density="compact" disabled={controlsDisabled}
+                     leadingIcon={<Icons name="refresh-cw" size={16} />} onClick={() => setCrop({ ...DEFAULT_CROP })}>Reset crop</Button>
+                  {geometry && geometry.width < 960 && <p className="landing-media-editor__warning">Low-resolution crop. Zoom out or use a sharper image for larger screens.</p>}
+                  <label className="landing-media-editor__file-label landing-media-editor__alt">
+                     <span>Image description (alternative text)</span>
+                     <Textarea rows={2} value={alt} disabled={busy || conflict} onChange={(event) => setAlt(event.target.value)}
+                        placeholder="Describe the meaningful content of the image for screen readers." />
+                     <small>{[...altText].length} / 500 characters</small>
                   </label>
-                  {["x", "y"].map((axis) => (
-                     <label className="landing-media-editor__range" key={axis}>
-                        <span>{axis === "x" ? "Horizontal position" : "Vertical position"}</span>
-                        <input type="range" min="0" max="1" step=".005" disabled={busy || !geometry}
-                           value={crop["center_" + axis]}
-                           onChange={(event) => setCrop((current) => ({ ...current, ["center_" + axis]: Number(event.target.value) }))} />
-                     </label>
-                  ))}
-                  <div className="landing-content-editor__section-heading">
-                     <Button variant="secondary" density="compact" disabled={busy} onClick={() => setCrop({ ...DEFAULT_CROP })}>Reset crop</Button>
-                     {geometry && <span className="landing-media-editor__detail">Crop: {geometry.width} × {geometry.height} px</span>}
-                  </div>
-                  {geometry && geometry.width < 960 && <p className="landing-media-editor__warning">Low-resolution crop. It may appear blurry on larger screens; zoom out or use a sharper image.</p>}
-               </>
-            )}
-            <label className="landing-media-editor__file-label">
-               <span>Image description (alternative text)</span>
-               <Textarea rows={3} value={alt} disabled={busy || conflict} onChange={(event) => setAlt(event.target.value)}
-                  placeholder="Describe the meaningful content of the image for screen readers." />
-               <small>{[...altText].length} / 500 characters</small>
-            </label>
-            <div className="landing-content-editor__buttons landing-media-editor__dialog-actions">
-               <Button variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
-               <Button disabled={blocked} loading={busy} loadingLabel="Saving image…" onClick={() => onApply({
-                  file, alt: altText,
-                  crop: { center_x: geometry.center_x, center_y: geometry.center_y, zoom: crop.zoom },
-               })}>Apply crop to draft</Button>
+               </div>
             </div>
          </div>
       </ManagementFormDialog>

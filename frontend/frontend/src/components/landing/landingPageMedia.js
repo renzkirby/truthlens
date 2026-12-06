@@ -56,3 +56,14 @@ export function readLandingPageMedia(value, draft = false) {
    }
    return output;
 }
+
+/** Express position as travel within the actual crop bounds, not the entire source. */
+export function cropTravel(sourceLength, cropLength, offset) {
+   const travel = Math.max(0, sourceLength - cropLength);
+   return { available: travel > 0, value: travel ? clamp(offset / travel, 0, 1) : 0.5 };
+}
+
+export function cropCenterForTravel(sourceLength, cropLength, value) {
+   if (sourceLength <= 0) return 0.5;
+   return (Math.max(0, sourceLength - cropLength) * clamp(value, 0, 1) + cropLength / 2) / sourceLength;
+}

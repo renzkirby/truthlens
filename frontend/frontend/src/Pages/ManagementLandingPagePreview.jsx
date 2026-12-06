@@ -64,7 +64,7 @@ export default function ManagementLandingPagePreview() {
             </div>
             <Link to={EDITOR_PATH}>Back to content editor</Link>
          </header>
-         <div className="landing-content-preview__stage">
+         <div className={"landing-content-preview__stage landing-content-preview__stage--" + viewport}>
             <iframe title="Private Landing Page draft" className={"landing-content-preview__frame landing-content-preview__frame--" + viewport}
                src={EDITOR_PATH + "/preview?" + frameQuery.toString()} />
          </div>
