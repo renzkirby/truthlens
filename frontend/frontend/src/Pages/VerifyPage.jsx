@@ -509,11 +509,11 @@ const ResultCard = ({ result }) => {
 
          {!isOfficial && !isAdjudication && !isOutOfScope && (
             <AiConfidence
-                key={result.id}
-                value={result.confidence_score}
-                context={result.score_context}
-                explanation={getConfidenceExplanation(result, displayedVerdict)}
-             />
+               key={result.id}
+               value={result.confidence_score}
+               context={result.score_context}
+               explanation={getConfidenceExplanation(result, displayedVerdict)}
+            />
          )}
 
          {!isOutOfScope && (

@@ -45,11 +45,7 @@ export default function AiConfidence({ value, context, explanation }) {
          </div>
          {explanation ? (
             <>
-               <p className="ai-confidence-intro">
-                  {isImage
-                     ? "This score reflects signs of AI-generated imagery, not the truth of a claim."
-                     : "Confidence reflects the assessment of the available evidence, not a guarantee of accuracy."}
-               </p>
+               <p className="ai-confidence-intro">{explanation.caveat}</p>
                <details className="confidence-explanation">
                   <summary className="confidence-explanation-toggle">
                      <span className="confidence-explanation-toggle-icon" aria-hidden="true">
@@ -84,7 +80,6 @@ export default function AiConfidence({ value, context, explanation }) {
                            <p>{explanation.limitation}</p>
                         </div>
                      </div>
-                     <p className="confidence-caveat">{explanation.caveat}</p>
                   </div>
                </details>
             </>
