@@ -12,6 +12,8 @@ import { resolveApiEndpoint } from "../utils/api";
 import { formatManagementDate } from "../utils/management";
 import { userFacingErrorMessage } from "../utils/userFacingError";
 import { LANDING_PAGE_DEFAULTS } from "../components/landing/landingPageDefaults";
+import { MEDIA_SLOTS } from "../components/landing/landingPageMedia";
+import { LandingMediaPanel, LandingCropDialog } from "../components/landing/LandingMediaEditor";
 import {
    LANDING_PAGE_SECTIONS,
    landingPageContentMatches,
@@ -29,6 +31,7 @@ const EDITOR_PATH = "/management/content/landing-page";
 const SECTION_DESCRIPTIONS = {
    hero: "The first message, main actions, capabilities, and supporting note visitors see.",
    features: "Introduce the four main verification features and their supporting labels.",
+   showcase: "Manage the optional promotional section, its image, and visibility.",
    how_it_works: "Explain the three steps of the verification workflow.",
    trust: "Describe evidence, transparency, human review, and partnerships.",
    mission: "Explain the purpose and guiding principles of TruthLens.",
@@ -73,6 +76,25 @@ function ContentFields({ template, value, path, errors, onChange }) {
       : landingPageFieldLabel(key);
    const error = errors[field];
    const id = "landing-field-" + path.join("-");
+   if (typeof template === "boolean") {
+      return (
+         <label className="landing-media-editor__toggle">
+            <input type="checkbox" checked={value} onChange={(event) => onChange(path, event.target.checked)} />
+            <span>{label}</span>
+         </label>
+      );
+   }
+   if (field === "content.showcase.image_position") {
+      return (
+         <div className="landing-content-editor__field">
+            <label htmlFor={id}>{label}</label>
+            <select className="tl-input tl-input--standard tl-input--surface" id={id} value={value} onChange={(event) => onChange(path, event.target.value)}>
+               <option value="LEFT">Image on the left</option>
+               <option value="RIGHT">Image on the right</option>
+            </select>
+         </div>
+      );
+   }
    const InputComponent = limit > 180 ? Textarea : Input;
    return (
       <div className="landing-content-editor__field">
@@ -97,7 +119,7 @@ function ContentPageHeader({ restoreAction }) {
    return (
       <ManagementPageHeader
          title="Landing Page"
-         subtitle="Manage the text and publishing lifecycle of the public Landing Page."
+         subtitle="Manage the text, imagery, and publishing lifecycle of the public Landing Page."
          actions={
             <div className="landing-content-editor__header-actions">
                <Link className="management-inline-link" to="/landing" target="_blank" rel="noopener noreferrer">
@@ -121,10 +143,16 @@ function LandingPageEditor({ initialState, onReload }) {
    const [busy, setBusy] = useState("");
    const [conflict, setConflict] = useState(false);
    const [confirm, setConfirm] = useState("");
-   const dirty = !landingPageContentMatches(draft, server.draft);
-   const publishable = server.has_unpublished_changes || server.published.version === 0;
-   const allDefaults = landingPageContentMatches(draft, LANDING_PAGE_DEFAULTS);
-   const sectionDefaults = landingPageContentMatches(draft[section], LANDING_PAGE_DEFAULTS[section]);
+   const [removedMedia, setRemovedMedia] = useState([]);
+   const [mediaDialog, setMediaDialog] = useState(null);
+   const [mediaError, setMediaError] = useState("");
+   const currentMedia = (slot) => removedMedia.includes(slot) ? null : server.draft_media[slot];
+   const dirty = !landingPageContentMatches(draft, server.draft) || removedMedia.length > 0;
+   const showcaseIncomplete = draft.showcase.enabled && !currentMedia("showcase");
+   const publishable = (server.has_unpublished_changes || server.published.version === 0) && !showcaseIncomplete;
+   const allDefaults = landingPageContentMatches(draft, LANDING_PAGE_DEFAULTS) && MEDIA_SLOTS.every((slot) => !currentMedia(slot));
+   const sectionDefaults = landingPageContentMatches(draft[section], LANDING_PAGE_DEFAULTS[section])
+      && (!MEDIA_SLOTS.includes(section) || !currentMedia(section));
 
    useEffect(() => {
       if (!dirty && !busy) return undefined;
@@ -169,7 +197,9 @@ function LandingPageEditor({ initialState, onReload }) {
       setConfirm("");
       try {
          const endpoint = resolveApiEndpoint(isPublish ? "MANAGEMENT_LANDING_PAGE_PUBLISH" : "MANAGEMENT_LANDING_PAGE");
-         const body = { expected_generation: server.generation, ...(isPublish ? {} : { content: checked.content }) };
+         const body = { expected_generation: server.generation, ...(isPublish ? {} : {
+            content: checked.content, ...(removedMedia.length ? { remove_media: removedMedia } : {}),
+         }) };
          const response = await authFetch(endpoint, {
             method: isPublish ? "POST" : "PUT",
             headers: { "Content-Type": "application/json" },
@@ -183,6 +213,7 @@ function LandingPageEditor({ initialState, onReload }) {
          }
          setServer(next);
          setDraft(next.draft);
+         setRemovedMedia([]);
          setFeedback(isPublish
             ? "Landing Page version " + next.published.version + " is now published."
             : "Draft saved. The public Landing Page has not changed.");
@@ -199,10 +230,63 @@ function LandingPageEditor({ initialState, onReload }) {
 
    const discard = () => {
       setDraft(server.draft);
+      setRemovedMedia([]);
       setErrors({});
       setError("");
       setFeedback("");
       setConfirm("");
+   };
+
+   const applyMedia = async ({ file, alt, crop }) => {
+      if (!mediaDialog || dirty || busy || conflict) return;
+      setBusy("media");
+      setMediaError("");
+      setFeedback("");
+      setError("");
+      try {
+         const endpoint = resolveApiEndpoint("MANAGEMENT_LANDING_PAGE_MEDIA", mediaDialog.slot);
+         let options;
+         if (file) {
+            const body = new FormData();
+            body.append("expected_generation", String(server.generation));
+            body.append("image", file);
+            body.append("alt", alt);
+            body.append("crop", JSON.stringify(crop));
+            options = { method: "POST", body };
+         } else {
+            options = { method: "PUT", headers: { "Content-Type": "application/json" },
+               body: JSON.stringify({ expected_generation: server.generation, alt, crop }) };
+         }
+         const next = readLandingPageManagement(await authFetch(endpoint, options));
+         if (!next) {
+            setConflict(true);
+            setMediaError("The server returned an unsupported content version. Close this dialog and reload the editor.");
+            return;
+         }
+         setServer(next);
+         setDraft(next.draft);
+         setRemovedMedia([]);
+         setMediaDialog(null);
+         setFeedback("Image saved to the private draft. The public Landing Page has not changed.");
+      } catch (requestError) {
+         if (requestError?.status === 409) {
+            setConflict(true);
+            setError("The saved draft has changed. Reload it before making further changes.");
+         }
+         const fieldError = ["image", "alt", "crop"].flatMap((key) =>
+            Array.isArray(requestError?.[key]) ? requestError[key] : []).find((value) => typeof value === "string");
+         setMediaError(fieldError || userFacingErrorMessage(requestError, {
+            fallback: "The image could not be saved. Try again.",
+         }));
+      } finally {
+         setBusy("");
+      }
+   };
+
+   const stageRemoval = (slot) => {
+      setRemovedMedia((current) => [...new Set([...current, slot])]);
+      if (slot === "showcase") setDraft((current) => replaceLandingPageField(current, ["showcase", "enabled"], false));
+      setFeedback("Image removal is staged. Save the draft to keep this change; public content is unchanged.");
    };
 
    const sectionLabel = LANDING_PAGE_SECTIONS.find(([key]) => key === section)?.[1];
@@ -213,12 +297,15 @@ function LandingPageEditor({ initialState, onReload }) {
          Object.entries(errors).filter(([field]) =>
             field !== "content." + targetSection && !field.startsWith("content." + targetSection + ".")),
       );
+      const targetSlots = targetSection === null ? MEDIA_SLOTS : MEDIA_SLOTS.filter((slot) => slot === targetSection);
+      const nextRemoved = [...new Set([...removedMedia, ...targetSlots.filter((slot) => server.draft_media[slot])])];
+      setRemovedMedia(nextRemoved);
       setDraft(next);
       setErrors(nextErrors);
       setError(Object.keys(nextErrors).length ? "Review the highlighted fields before saving the draft." : "");
       const scope = targetSection === null ? "All Landing Page defaults" : sectionLabel + " defaults";
       setFeedback(scope + " restored." + (
-         landingPageContentMatches(next, server.draft)
+         landingPageContentMatches(next, server.draft) && !nextRemoved.length
             ? " The editor now matches the saved draft."
             : " Save your draft to keep these changes."
       ) + " Public content has not changed.");
@@ -243,12 +330,12 @@ function LandingPageEditor({ initialState, onReload }) {
       },
       "restore-all": {
          title: "Restore all Landing Page defaults?",
-         description: "All editable sections will be replaced with their original TruthLens content. This affects the editor only; your saved draft and public page remain unchanged until you save and publish.",
+         description: "All editable sections will be restored, custom images will be removed from the draft, and the Showcase will be hidden. This affects the editor only until you save. Public content changes only when you publish.",
          label: "Restore all defaults",
       },
       "restore-section": {
          title: "Restore " + sectionLabel + " defaults?",
-         description: "This section will be replaced with its original TruthLens content. Other sections will remain unchanged. Your saved draft and public page remain unchanged until you save and publish.",
+         description: "This section will return to its original TruthLens content and visual configuration. Other sections remain unchanged. Save and publish separately to update the public page.",
          label: "Restore section defaults",
       },
    }[confirm];
@@ -283,7 +370,7 @@ function LandingPageEditor({ initialState, onReload }) {
             <Icons name="info" size={20} />
             <div>
                <strong>Changes stay private until you publish</strong>
-               <p>Manage copy within the existing page design. Save a draft, preview it, and publish when it is ready. Navigation destinations and the product illustration remain fixed.</p>
+               <p>Manage copy and optional images within the existing design. Text edits and removals require Save draft; applied image crops save to the private draft immediately. Preview and publish separately. Navigation destinations remain fixed.</p>
             </div>
          </aside>
          <ManagementFeedback>{feedback}</ManagementFeedback>
@@ -298,7 +385,7 @@ function LandingPageEditor({ initialState, onReload }) {
             <nav className="landing-content-editor__nav" aria-label="Landing Page sections">
                {LANDING_PAGE_SECTIONS.map(([key, label]) => {
                   const hasErrors = Object.keys(errors).some((field) => field.startsWith("content." + key + "."));
-                  const changed = !landingPageContentMatches(draft[key], server.draft[key]);
+                  const changed = !landingPageContentMatches(draft[key], server.draft[key]) || removedMedia.includes(key);
                   return (
                      <button type="button" key={key} aria-current={section === key ? "true" : undefined}
                         className={section === key ? "is-selected" : ""}
@@ -325,12 +412,20 @@ function LandingPageEditor({ initialState, onReload }) {
                   <ContentFields template={LANDING_PAGE_DEFAULTS[section]} value={draft[section]}
                      path={[section]} errors={errors} onChange={updateField} />
                </fieldset>
+               {MEDIA_SLOTS.includes(section) && (
+                  <LandingMediaPanel slot={section} media={server.draft_media[section]} pendingRemoval={removedMedia.includes(section)}
+                     disabled={Boolean(busy) || conflict} dirty={dirty} busy={busy === "media"}
+                     onOpen={(mode) => { setMediaError(""); setMediaDialog({ slot: section, mode }); }}
+                     onRemove={() => stageRemoval(section)}
+                     onUndoRemove={() => setRemovedMedia((current) => current.filter((slot) => slot !== section))} />
+               )}
+               {section === "showcase" && showcaseIncomplete && <p className="landing-media-editor__warning">Add a Showcase image or turn off the section before publishing.</p>}
             </section>
          </div>
          <div className="landing-content-editor__actions">
             <div>
                <strong>{dirty ? "Unsaved edits" : "Draft saved"}</strong>
-               <p>{dirty ? "Save your edits before previewing or publishing." : "Preview the saved draft before making it public."}</p>
+               <p>{dirty ? "Save your edits before previewing or publishing." : showcaseIncomplete ? "Add a Showcase image or hide the section before publishing." : "Preview the saved draft before making it public."}</p>
             </div>
             <div className="landing-content-editor__buttons">
                <Button variant="ghost" disabled={!dirty || Boolean(busy) || conflict} onClick={() => setConfirm("discard")}>Discard edits</Button>
@@ -345,6 +440,10 @@ function LandingPageEditor({ initialState, onReload }) {
                <Button disabled={dirty || !publishable || Boolean(busy) || conflict} loading={busy === "publish"} loadingLabel="Publishing…" onClick={() => setConfirm("publish")}>Publish</Button>
             </div>
          </div>
+         {mediaDialog && <LandingCropDialog key={mediaDialog.slot + ":" + mediaDialog.mode}
+            slot={mediaDialog.slot} media={server.draft_media[mediaDialog.slot]} mode={mediaDialog.mode}
+            busy={busy === "media"} conflict={conflict} requestError={mediaError} onApply={applyMedia}
+            onClose={() => { setMediaDialog(null); setMediaError(""); }} />}
          <ManagementConfirmDialog
             open={Boolean(confirm)}
             title={dialogCopy?.title}
