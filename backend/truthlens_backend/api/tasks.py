@@ -643,7 +643,7 @@ def _reuse_second_chance_ai_analysis(
         current_claim.ai_summary = matched_claim.ai_summary
         current_claim.consensus_score = matched_claim.consensus_score
         current_claim.confidence_breakdown = reuse_snapshot(
-            matched_claim.confidence_breakdown,
+            getattr(matched_claim, "confidence_breakdown", None),
             expected_score=matched_claim.consensus_score,
             expected_verdict=matched_claim.ai_verdict,
         )

@@ -520,7 +520,7 @@ def get_match_result(
             and not adjudication_provenance["verdict"]
             and effective_verdict == matched_claim.ai_verdict):
         explanation = build_confidence_explanation(
-            matched_claim.confidence_breakdown,
+            getattr(matched_claim, "confidence_breakdown", None),
             expected_score=matched_claim.consensus_score,
             expected_verdict=matched_claim.ai_verdict,
         )

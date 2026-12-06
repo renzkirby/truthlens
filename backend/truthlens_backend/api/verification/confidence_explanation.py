@@ -117,7 +117,7 @@ def _evidence_criteria(factors, verdict):
             text = "Meaningful conflicting evidence was identified among the assessed sources."
         else:
             status = "No major conflict found"
-            text = "No moderate or strong conflicting evidence was identified in the assessed sources. This does not rule out other contradictory information."
+            text = "No substantial conflicting evidence was identified in the assessed sources. This does not rule out other contradictory information."
         if count == 0 and level == "NONE":
             status = "Not established"
             text = "No usable evidence supports the conclusion, so agreement cannot be established."
@@ -139,8 +139,8 @@ def _limitations(snapshot):
     if reasons:
         return " ".join(reasons)
     return (
-        "The automated assessment was less certain than the available evidence would permit. "
-        "The score reflects that remaining uncertainty rather than assuming complete certainty."
+        "No single recorded evidence limit determined this score. "
+        "The automated assessment still contains uncertainty."
         if snapshot["factors"]["evidence_basis"] != "NOT_ASSESSED" else
         "The available analysis does not establish complete certainty."
     )
