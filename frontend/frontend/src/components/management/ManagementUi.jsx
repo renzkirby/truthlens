@@ -58,6 +58,8 @@ export function ManagementFormDialog({
    processing = false,
    children,
    returnFocusRef,
+   className = "",
+   footer = null,
 }) {
    const id = useId();
    const dialogRef = useRef(null);
@@ -122,7 +124,7 @@ export function ManagementFormDialog({
       }}>
          <div
             ref={dialogRef}
-            className="management-dialog management-dialog--form"
+            className={["management-dialog", "management-dialog--form", className].filter(Boolean).join(" ")}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
@@ -139,6 +141,7 @@ export function ManagementFormDialog({
                </button>
             </div>
             <div className="management-form-dialog__body">{children}</div>
+            {footer && <div className="management-form-dialog__footer">{footer}</div>}
          </div>
       </div>
    );

@@ -46,6 +46,8 @@ import ManagementRoute from "./components/ManagementRoute.jsx";
 import CommunityParticipantRoute from "./components/CommunityParticipantRoute.jsx";
 import ManagementConsoleShell from "./components/management/ManagementConsoleShell.jsx";
 import ManagementOverviewPage from "./Pages/ManagementOverviewPage.jsx";
+import ManagementLandingPage from "./Pages/ManagementLandingPage.jsx";
+import ManagementLandingPagePreview from "./Pages/ManagementLandingPagePreview.jsx";
 import ManagementOrganizationsPage from "./Pages/ManagementOrganizationsPage.jsx";
 import ManagementOrganizationCreatePage from "./Pages/ManagementOrganizationCreatePage.jsx";
 import ManagementOrganizationDetailPage from "./Pages/ManagementOrganizationDetailPage.jsx";
@@ -112,7 +114,9 @@ function App() {
                {/* Protected Routes - accessible to any authenticated user */}
                <Route element={<PrivateRoute />}>
                   <Route element={<ManagementRoute />}>
+                     <Route path="/management/content/landing-page/preview" element={<ManagementLandingPagePreview />} />
                      <Route element={<ManagementConsoleShell />}>
+                        <Route path="/management/content/landing-page" element={<ManagementLandingPage />} />
                         <Route path="/management" element={<ManagementOverviewPage />} />
                         <Route path="/management/platform-staff" element={<ManagementPlatformStaffPage />} />
                         <Route path="/management/partnership-applications" element={<ManagementPartnershipApplicationsPage />} />

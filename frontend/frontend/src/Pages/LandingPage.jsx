@@ -1,4 +1,9 @@
-import React from "react";
+import { useEffect, useState } from "react";
+import { LANDING_PAGE_DEFAULTS } from "../components/landing/landingPageDefaults";
+import { readLandingPageContent } from "../components/landing/landingPageContent";
+import { EMPTY_MEDIA, readLandingPageMedia } from "../components/landing/landingPageMedia";
+import LandingMediaImage from "../components/landing/LandingMediaImage";
+import { resolveApiEndpoint } from "../utils/api";
 import "./LandingPage.css";
 import LogoImage from "../assets/truthlens_logo.png";
 import { Link } from "react-router-dom";
@@ -27,8 +32,7 @@ import {
    ArrowRight,
 } from "lucide-react";
 
-const TruthLens = () => {
-   useDocumentTitle("TruthLens — AI-Assisted Media Verification");
+export function LandingPageContent({ content = LANDING_PAGE_DEFAULTS, media = EMPTY_MEDIA, version = 0, draft = false }) {
 
    return (
       <div className="landing-page">
@@ -39,17 +43,16 @@ const TruthLens = () => {
                <div className="hero-content">
                   <div className="hero-badge">
                      <Shield size={15} strokeWidth={2} aria-hidden="true" />
-                     AI-POWERED MEDIA LITERACY
+                     {content.hero.badge}
                   </div>
 
                   <h1 className="hero-title">
-                     Verify what you see.
-                     <span className="hero-highlight">Understand what you share.</span>
+                     {content.hero.title}
+                     <span className="hero-highlight">{content.hero.highlight}</span>
                   </h1>
 
                   <p className="hero-subtitle">
-                     TruthLens helps you investigate suspicious images, claims, and online content directly from your
-                     browser using AI-assisted analysis and supporting evidence.
+                     {content.hero.description}
                   </p>
 
                   {/* Primary Actions */}
@@ -61,12 +64,12 @@ const TruthLens = () => {
                         rel="noopener noreferrer"
                      >
                         <Download size={18} strokeWidth={2} aria-hidden="true" />
-                        Add to Chrome
+                        {content.hero.primary_cta}
                      </a>
 
                      <a href="#how-it-works" className="demo-btn">
                         <ArrowDown size={18} strokeWidth={2} aria-hidden="true" />
-                        See how it works
+                        {content.hero.secondary_cta}
                      </a>
                   </div>
 
@@ -91,7 +94,7 @@ const TruthLens = () => {
                            </svg>
                         </div>
 
-                        <span>Image verification</span>
+                        <span>{content.hero.capabilities[0]}</span>
                      </div>
 
                      <div className="hero-capability">
@@ -116,7 +119,7 @@ const TruthLens = () => {
                            </svg>
                         </div>
 
-                        <span>Claim analysis</span>
+                        <span>{content.hero.capabilities[1]}</span>
                      </div>
 
                      <div className="hero-capability">
@@ -137,7 +140,7 @@ const TruthLens = () => {
                            </svg>
                         </div>
 
-                        <span>Evidence-aware results</span>
+                        <span>{content.hero.capabilities[2]}</span>
                      </div>
                   </div>
                </div>
@@ -145,6 +148,9 @@ const TruthLens = () => {
                {/* Hero Product Visualization */}
                <div className="hero-visual">
                   <div className="hero-visual-glow"></div>
+                  <LandingMediaImage slot="hero" media={media.hero} version={version} draft={draft} tone="hero"
+                     fallback={<>
+
 
                   <div className="extension-window">
                      {/* Extension Header */}
@@ -236,10 +242,11 @@ const TruthLens = () => {
                      <span className="floating-note-icon">✓</span>
 
                      <div>
-                        <strong>Investigate before you share.</strong>
-                        <span>Evidence first. Decisions second.</span>
+                        <strong>{content.hero.note_title}</strong>
+                        <span>{content.hero.note_description}</span>
                      </div>
                   </div>
+                  </>} />
                </div>
             </div>
          </section>
@@ -248,13 +255,12 @@ const TruthLens = () => {
          <section id="features" className="features-section">
             <div className="features-container">
                <div className="features-header">
-                  <span className="section-label">FEATURES</span>
+                  <span className="section-label">{content.features.label}</span>
 
-                  <h2 className="features-title">Built to help you question what you see online.</h2>
+                  <h2 className="features-title">{content.features.title}</h2>
 
                   <p className="features-description">
-                     TruthLens combines AI-assisted analysis, supporting evidence, community participation, and
-                     browser-based tools to help you investigate questionable content with more context.
+                     {content.features.description}
                   </p>
                </div>
 
@@ -269,17 +275,16 @@ const TruthLens = () => {
                         <span className="feature-index">01</span>
                      </div>
 
-                     <h3 className="feature-title">Claim Analysis</h3>
+                     <h3 className="feature-title">{content.features.cards[0].title}</h3>
 
                      <p className="feature-description">
-                        Investigate suspicious claims, images, URLs, and other supported content using AI-assisted
-                        verification.
+                        {content.features.cards[0].description}
                      </p>
 
                      <div className="feature-meta">
-                        <span>Images</span>
-                        <span>Claims</span>
-                        <span>URLs</span>
+                        <span>{content.features.cards[0].tags[0]}</span>
+                        <span>{content.features.cards[0].tags[1]}</span>
+                        <span>{content.features.cards[0].tags[2]}</span>
                      </div>
                   </article>
 
@@ -293,17 +298,16 @@ const TruthLens = () => {
                         <span className="feature-index">02</span>
                      </div>
 
-                     <h3 className="feature-title">Evidence & Context</h3>
+                     <h3 className="feature-title">{content.features.cards[1].title}</h3>
 
                      <p className="feature-description">
-                        Go beyond a simple verdict by reviewing supporting sources, explanations, and additional context
-                        behind an analysis.
+                        {content.features.cards[1].description}
                      </p>
 
                      <div className="feature-meta">
-                        <span>Sources</span>
-                        <span>Context</span>
-                        <span>Evidence</span>
+                        <span>{content.features.cards[1].tags[0]}</span>
+                        <span>{content.features.cards[1].tags[1]}</span>
+                        <span>{content.features.cards[1].tags[2]}</span>
                      </div>
                   </article>
 
@@ -317,17 +321,16 @@ const TruthLens = () => {
                         <span className="feature-index">03</span>
                      </div>
 
-                     <h3 className="feature-title">Community Verification</h3>
+                     <h3 className="feature-title">{content.features.cards[2].title}</h3>
 
                      <p className="feature-description">
-                        Participate in investigations, contribute evidence, and help provide additional context when
-                        claims need human review.
+                        {content.features.cards[2].description}
                      </p>
 
                      <div className="feature-meta">
-                        <span>Evidence</span>
-                        <span>Discussion</span>
-                        <span>Review</span>
+                        <span>{content.features.cards[2].tags[0]}</span>
+                        <span>{content.features.cards[2].tags[1]}</span>
+                        <span>{content.features.cards[2].tags[2]}</span>
                      </div>
                   </article>
 
@@ -341,33 +344,47 @@ const TruthLens = () => {
                         <span className="feature-index">04</span>
                      </div>
 
-                     <h3 className="feature-title">Browser Extension</h3>
+                     <h3 className="feature-title">{content.features.cards[3].title}</h3>
 
                      <p className="feature-description">
-                        Start an investigation directly from the content you're browsing without leaving the page to
-                        begin the process.
+                        {content.features.cards[3].description}
                      </p>
 
                      <div className="feature-meta">
-                        <span>Chrome</span>
-                        <span>Snipping</span>
-                        <span>On-page</span>
+                        <span>{content.features.cards[3].tags[0]}</span>
+                        <span>{content.features.cards[3].tags[1]}</span>
+                        <span>{content.features.cards[3].tags[2]}</span>
                      </div>
                   </article>
                </div>
             </div>
          </section>
 
+         {content.showcase.enabled && media.showcase && (
+            <section className="landing-showcase" id="showcase">
+               <div className={"landing-showcase__inner" + (content.showcase.image_position === "RIGHT" ? " landing-showcase__inner--right" : "")}>
+                  <div className="landing-showcase__media">
+                     <LandingMediaImage slot="showcase" media={media.showcase} version={version} draft={draft} />
+                  </div>
+                  <div className="landing-showcase__copy">
+                     <span className="section-label">{content.showcase.label}</span>
+                     <h2 className="section-title">{content.showcase.title}</h2>
+                     <p>{content.showcase.description}</p>
+                     <a href="#how-it-works" className="landing-showcase__cta">{content.showcase.primary_cta}<ArrowRight size={17} aria-hidden="true" /></a>
+                  </div>
+               </div>
+            </section>
+         )}
+
          {/* How It Works Section */}
          <section id="how-it-works" className="how-it-works">
             <div className="section-header">
-               <span className="section-label">HOW IT WORKS</span>
+               <span className="section-label">{content.how_it_works.label}</span>
 
-               <h2 className="section-title">Three steps to better-informed decisions</h2>
+               <h2 className="section-title">{content.how_it_works.title}</h2>
 
                <p className="section-description">
-                  TruthLens helps you move from suspicious content to clearer context through a simple verification
-                  workflow.
+                  {content.how_it_works.description}
                </p>
             </div>
 
@@ -378,12 +395,12 @@ const TruthLens = () => {
                      <Scissors size={28} strokeWidth={1.8} aria-hidden="true" />
                   </div>
 
-                  <span className="step-number">01 — SNIP</span>
+                  <span className="step-number">{content.how_it_works.steps[0].label}</span>
 
-                  <h3 className="step-title">Select the content</h3>
+                  <h3 className="step-title">{content.how_it_works.steps[0].title}</h3>
 
                   <p className="step-desc">
-                     Capture a suspicious image or claim directly from the page using the TruthLens browser extension.
+                     {content.how_it_works.steps[0].description}
                   </p>
                </article>
 
@@ -393,12 +410,12 @@ const TruthLens = () => {
                      <Zap size={28} strokeWidth={1.8} aria-hidden="true" />
                   </div>
 
-                  <span className="step-number">02 — ANALYZE</span>
+                  <span className="step-number">{content.how_it_works.steps[1].label}</span>
 
-                  <h3 className="step-title">Analyze the evidence</h3>
+                  <h3 className="step-title">{content.how_it_works.steps[1].title}</h3>
 
                   <p className="step-desc">
-                     TruthLens evaluates the submitted content using AI-assisted analysis and supporting evidence.
+                     {content.how_it_works.steps[1].description}
                   </p>
                </article>
 
@@ -408,13 +425,12 @@ const TruthLens = () => {
                      <Users size={28} strokeWidth={1.8} aria-hidden="true" />
                   </div>
 
-                  <span className="step-number">03 — UNDERSTAND</span>
+                  <span className="step-number">{content.how_it_works.steps[2].label}</span>
 
-                  <h3 className="step-title">Review the context</h3>
+                  <h3 className="step-title">{content.how_it_works.steps[2].title}</h3>
 
                   <p className="step-desc">
-                     Examine the result, supporting context, and community activity before deciding what to trust or
-                     share.
+                     {content.how_it_works.steps[2].description}
                   </p>
                </article>
             </div>
@@ -425,31 +441,29 @@ const TruthLens = () => {
             <div className="trust-container">
                {/* Section Introduction */}
                <div className="trust-intro">
-                  <span className="section-label">TRUST & TRANSPARENCY</span>
+                  <span className="section-label">{content.trust.label}</span>
 
-                  <h2 className="trust-title">Trust the process, not just the verdict.</h2>
+                  <h2 className="trust-title">{content.trust.title}</h2>
 
                   <p className="trust-description">
-                     TruthLens is designed to give you more than a label. Analysis is supported by context, evidence,
-                     and opportunities for human review so you can better understand how a result was reached.
+                     {content.trust.description}
                   </p>
 
                   <div className="trust-principle">
                      <ShieldCheck size={20} strokeWidth={1.8} aria-hidden="true" />
 
                      <p>
-                        AI assists the investigation. Evidence and human judgment provide additional context when a
-                        claim needs closer review.
+                        {content.trust.principle}
                      </p>
                   </div>
 
                   <div className="trust-partner-actions">
                      <Link to="/partners" className="trust-partners-link">
-                        Explore public partner organizations
+                        {content.trust.partners_cta}
                         <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
                      </Link>
                      <Link to="/partners/apply" className="trust-partners-link trust-partners-link--secondary">
-                        Want to become a partner?
+                        {content.trust.apply_cta}
                         <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
                      </Link>
                   </div>
@@ -464,13 +478,12 @@ const TruthLens = () => {
                      </div>
 
                      <div className="trust-card-content">
-                        <span className="trust-card-label">EVIDENCE</span>
+                        <span className="trust-card-label">{content.trust.cards[0].label}</span>
 
-                        <h3>Evidence-first results</h3>
+                        <h3>{content.trust.cards[0].title}</h3>
 
                         <p>
-                           Supporting sources and relevant context help you look beyond the verdict and examine the
-                           information behind it.
+                           {content.trust.cards[0].description}
                         </p>
                      </div>
                   </article>
@@ -482,13 +495,12 @@ const TruthLens = () => {
                      </div>
 
                      <div className="trust-card-content">
-                        <span className="trust-card-label">EXPLAINABILITY</span>
+                        <span className="trust-card-label">{content.trust.cards[1].label}</span>
 
-                        <h3>Understand the analysis</h3>
+                        <h3>{content.trust.cards[1].title}</h3>
 
                         <p>
-                           TruthLens provides explanations and context so results are easier to evaluate instead of
-                           presenting a verdict as a black box.
+                           {content.trust.cards[1].description}
                         </p>
                      </div>
                   </article>
@@ -500,13 +512,12 @@ const TruthLens = () => {
                      </div>
 
                      <div className="trust-card-content">
-                        <span className="trust-card-label">COMMUNITY</span>
+                        <span className="trust-card-label">{content.trust.cards[2].label}</span>
 
-                        <h3>More perspectives when needed</h3>
+                        <h3>{content.trust.cards[2].title}</h3>
 
                         <p>
-                           Users can contribute evidence and discussion when a claim needs additional context or closer
-                           examination.
+                           {content.trust.cards[2].description}
                         </p>
                      </div>
                   </article>
@@ -518,13 +529,12 @@ const TruthLens = () => {
                      </div>
 
                      <div className="trust-card-content">
-                        <span className="trust-card-label">OVERSIGHT</span>
+                        <span className="trust-card-label">{content.trust.cards[3].label}</span>
 
-                        <h3>Moderator-reviewed resolutions</h3>
+                        <h3>{content.trust.cards[3].title}</h3>
 
                         <p>
-                           Moderation provides an additional review layer for disputed investigations and verified
-                           community evidence.
+                           {content.trust.cards[3].description}
                         </p>
                      </div>
                   </article>
@@ -537,19 +547,16 @@ const TruthLens = () => {
             <div className="about-container">
                {/* Mission Content */}
                <div className="about-content">
-                  <span className="section-label">OUR MISSION</span>
+                  <span className="section-label">{content.mission.label}</span>
 
-                  <h2 className="about-title">Better information starts with better questions.</h2>
+                  <h2 className="about-title">{content.mission.title}</h2>
 
                   <p className="about-lead">
-                     TruthLens was created to help people slow down, investigate questionable content, and make more
-                     informed decisions before believing or sharing what they encounter online.
+                     {content.mission.lead}
                   </p>
 
                   <p className="about-description">
-                     We believe verification should provide more than a verdict. People should be able to examine
-                     context, supporting evidence, and different perspectives while understanding the role AI plays in
-                     the analysis.
+                     {content.mission.description}
                   </p>
                </div>
 
@@ -561,12 +568,12 @@ const TruthLens = () => {
                      </div>
 
                      <div>
-                        <span className="about-principle-label">QUESTION</span>
+                        <span className="about-principle-label">{content.mission.principles[0].label}</span>
 
-                        <h3>Look beyond the first impression</h3>
+                        <h3>{content.mission.principles[0].title}</h3>
 
                         <p>
-                           Suspicious content deserves examination before it becomes something we accept or pass along.
+                           {content.mission.principles[0].description}
                         </p>
                      </div>
                   </div>
@@ -577,13 +584,12 @@ const TruthLens = () => {
                      </div>
 
                      <div>
-                        <span className="about-principle-label">UNDERSTAND</span>
+                        <span className="about-principle-label">{content.mission.principles[1].label}</span>
 
-                        <h3>Context matters</h3>
+                        <h3>{content.mission.principles[1].title}</h3>
 
                         <p>
-                           A useful verification process should help explain what is known, what is uncertain, and what
-                           evidence supports the result.
+                           {content.mission.principles[1].description}
                         </p>
                      </div>
                   </div>
@@ -594,13 +600,12 @@ const TruthLens = () => {
                      </div>
 
                      <div>
-                        <span className="about-principle-label">PARTICIPATE</span>
+                        <span className="about-principle-label">{content.mission.principles[2].label}</span>
 
-                        <h3>Verification is not only automated</h3>
+                        <h3>{content.mission.principles[2].title}</h3>
 
                         <p>
-                           AI can assist the process, while community participation and human review can provide
-                           additional perspective when needed.
+                           {content.mission.principles[2].description}
                         </p>
                      </div>
                   </div>
@@ -610,9 +615,9 @@ const TruthLens = () => {
             {/* Mission Statement */}
             <div className="about-statement">
                <div className="about-statement-inner">
-                  <span>TruthLens exists to encourage one simple habit:</span>
+                  <span>{content.mission.statement}</span>
 
-                  <strong>investigate before you amplify.</strong>
+                  <strong>{content.mission.statement_highlight}</strong>
                </div>
             </div>
          </section>
@@ -621,16 +626,15 @@ const TruthLens = () => {
          <section className="final-cta">
             <div className="final-cta-container">
                <div className="final-cta-content">
-                  <span className="final-cta-label">READY TO INVESTIGATE?</span>
+                  <span className="final-cta-label">{content.final_cta.label}</span>
 
                   <h2 className="final-cta-title">
-                     See something suspicious?
-                     <span>Check it before you share it.</span>
+                     {content.final_cta.title}
+                     <span>{content.final_cta.highlight}</span>
                   </h2>
 
                   <p className="final-cta-description">
-                     Add TruthLens to Chrome to start investigating questionable content directly from your browser, or
-                     create an account to participate in the wider verification community.
+                     {content.final_cta.description}
                   </p>
 
                   <div className="final-cta-actions">
@@ -641,11 +645,11 @@ const TruthLens = () => {
                         rel="noopener noreferrer"
                      >
                         <Download size={18} strokeWidth={2} aria-hidden="true" />
-                        Add to Chrome
+                        {content.final_cta.primary_cta}
                      </a>
 
                      <Link to="/register" className="final-cta-secondary">
-                        Create an account
+                        {content.final_cta.secondary_cta}
                         <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />
                      </Link>
                   </div>
@@ -653,13 +657,42 @@ const TruthLens = () => {
                   <div className="final-cta-note">
                      <ShieldCheck size={16} strokeWidth={1.8} aria-hidden="true" />
 
-                     <span>AI-assisted verification with supporting evidence and human review.</span>
+                     <span>{content.final_cta.note}</span>
                   </div>
                </div>
             </div>
          </section>
       </div>
    );
-};
+}
 
-export default TruthLens;
+export default function LandingPage() {
+   useDocumentTitle("TruthLens — AI-Assisted Media Verification");
+   const [published, setPublished] = useState({ content: LANDING_PAGE_DEFAULTS, media: EMPTY_MEDIA, version: 0 });
+
+   useEffect(() => {
+      const controller = new AbortController();
+      fetch(resolveApiEndpoint("PUBLIC_LANDING_PAGE"), {
+         signal: controller.signal,
+         credentials: "omit",
+         cache: "no-store",
+      })
+         .then((response) => {
+            if (!response.ok) throw new Error("Landing Page content unavailable");
+            return response.json();
+         })
+         .then((payload) => {
+            const content = readLandingPageContent(payload);
+            const media = readLandingPageMedia(payload?.media);
+            if (!controller.signal.aborted && content && media && Number.isInteger(payload.version) && payload.version >= 0) {
+               setPublished({ content, media, version: payload.version });
+            }
+         })
+         .catch(() => {
+            // The built-in content stays visible even if the API is offline.
+         });
+      return () => controller.abort();
+   }, []);
+
+   return <LandingPageContent {...published} />;
+}

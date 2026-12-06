@@ -3662,6 +3662,8 @@ class AccountabilityEvent(models.Model):
             "Organization Logo Removed",
         )
         PARTNER_POST_CHANGED = "PARTNER_POST_CHANGED", "Partner Publication Changed"
+        LANDING_PAGE_DRAFT_UPDATED = "LANDING_PAGE_DRAFT_UPDATED", "Landing Page Draft Updated"
+        LANDING_PAGE_PUBLISHED = "LANDING_PAGE_PUBLISHED", "Landing Page Published"
         SAFETY_CASE_CLAIMED = "SAFETY_CASE_CLAIMED", "Safety Case Claimed"
         SAFETY_CASE_RELEASED = "SAFETY_CASE_RELEASED", "Safety Case Released"
         SAFETY_CASE_ESCALATED = "SAFETY_CASE_ESCALATED", "Safety Case Escalated"
@@ -3802,6 +3804,7 @@ class AccountabilityEvent(models.Model):
         MODERATION_CASE = "MODERATION_CASE", "Moderation Case"
         THREAD = "THREAD", "Thread"
         PARTNER_POST = "PARTNER_POST", "Partner Publication"
+        LANDING_PAGE = "LANDING_PAGE", "Landing Page"
         USER_ACCOUNT = "USER_ACCOUNT", "User Account"
         PLATFORM_STAFF_INVITATION = (
             "PLATFORM_STAFF_INVITATION",
@@ -7496,4 +7499,102 @@ class PartnerSafetyNotice(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["decision", "phase", "recipient_id_snapshot"], name="partner_safety_notice_audience"),
             models.CheckConstraint(condition=(Q(recipient_id_snapshot="", recipient__isnull=True) | (~Q(recipient_id_snapshot="") & Q(fallback_contact=""))), name="partner_safety_notice_shape_ck"),
+        ]
+
+
+class LandingPageMediaSource(models.Model):
+    """Private, orientation-corrected source retained for non-destructive cropping."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    byte_size = models.PositiveIntegerField()
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Landing Page media sources cannot be modified.")
+        kwargs["force_insert"] = True
+        return super().save(*args, **kwargs)
+
+
+class LandingPageMedia(models.Model):
+    """Immutable crop and responsive derivative set for a single image slot."""
+
+    class Slot(models.TextChoices):
+        HERO = "hero", "Hero"
+        SHOWCASE = "showcase", "Showcase"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    source = models.ForeignKey(LandingPageMediaSource, on_delete=models.PROTECT, related_name="renditions")
+    slot = models.CharField(max_length=16, choices=Slot.choices)
+    alt = models.CharField(max_length=500)
+    crop = models.JSONField()
+    variant_widths = models.JSONField()
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Landing Page media renditions cannot be modified.")
+        kwargs["force_insert"] = True
+        return super().save(*args, **kwargs)
+
+
+class LandingPageRevision(models.Model):
+    """An immutable snapshot created only when platform content is published."""
+
+    version = models.PositiveIntegerField(primary_key=True)
+    schema_version = models.PositiveSmallIntegerField(default=2)
+    content = models.JSONField()
+    published_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+    published_by_username = models.CharField(max_length=150)
+    published_at = models.DateTimeField(auto_now_add=True)
+    hero_media = models.ForeignKey(LandingPageMedia, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    showcase_media = models.ForeignKey(LandingPageMedia, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Published Landing Page revisions cannot be modified.")
+        # Never let a newly constructed instance overwrite an existing version.
+        kwargs["force_insert"] = True
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Published Landing Page revisions cannot be deleted directly.")
+
+
+class LandingPageState(models.Model):
+    """One platform-owned draft and a pointer to its currently published snapshot."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    generation = models.PositiveIntegerField(default=0)
+    schema_version = models.PositiveSmallIntegerField(default=2)
+    draft_content = models.JSONField()
+    hero_media = models.ForeignKey(LandingPageMedia, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    showcase_media = models.ForeignKey(LandingPageMedia, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+    updated_by_username = models.CharField(max_length=150, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    published_revision = models.ForeignKey(
+        LandingPageRevision, null=True, blank=True,
+        on_delete=models.PROTECT, related_name="+",
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(id=1), name="landing_page_singleton_ck"),
         ]

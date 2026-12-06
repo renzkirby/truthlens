@@ -194,7 +194,7 @@ function ManagementGovernanceAuditPage() {
                                  {formatManagementGovernanceAction(event.action_type, event.action_label, event.reason_code)}
                               </strong>
                            </td>
-                           <td data-label="Organization">{event.subject_organization?.name || "Organization unavailable"}</td>
+                           <td data-label="Organization">{event.subject_organization?.name || (event.resource?.type === "LANDING_PAGE" ? "Platform content" : "Organization unavailable")}</td>
                            <td data-label="Actor" className="management-table__username">
                               {event.actor?.username ? `@${event.actor.username}` : "System"}
                               {event.actor?.historical ? <small>Historical snapshot</small> : null}
