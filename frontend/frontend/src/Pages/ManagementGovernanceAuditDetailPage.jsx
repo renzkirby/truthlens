@@ -52,7 +52,7 @@ function ManagementGovernanceAuditDetailPage() {
                               <Link to={`/management/organizations/${data.subject_organization.id}`}>
                                  {data.subject_organization.name || "Organization record"}
                               </Link>
-                           ) : (data.subject_organization?.name || "Organization unavailable"),
+                           ) : (data.subject_organization?.name || (data.resource?.type === "LANDING_PAGE" ? "Not applicable — platform content" : "Organization unavailable")),
                         },
                         {
                            label: "Actor",

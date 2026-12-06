@@ -7,6 +7,12 @@ import { resolveApiEndpoint } from "../utils/api";
 
 const DESTINATIONS = [
    {
+      to: "/management/content/landing-page",
+      title: "Landing Page",
+      description: "Edit public-facing content, preview a draft, and publish updates.",
+      icon: "pencil",
+   },
+   {
       to: "/management/safety",
       title: "Safety Review",
       description: "Review reported Community content and decide whether platform action is required.",

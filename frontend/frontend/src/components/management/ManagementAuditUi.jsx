@@ -1,6 +1,9 @@
 import { formatManagementAuditValue } from "../../utils/management";
 
 const STATE_FIELDS = [
+   ["generation", "Draft generation"],
+   ["version", "Published version"],
+   ["changed_sections", "Changed sections"],
    ["name", "Organization name"],
    ["slug", "Slug"],
    ["organization_type", "Organization type"],

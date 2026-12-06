@@ -36,6 +36,7 @@ const NAVIGATION_ITEMS = [
    { to: "/management/invitations", label: "Invitation Records", icon: "mail", access: "admin" },
    { to: "/management/audit", label: "Governance History", icon: "shield-check", access: "admin" },
    { to: "/management/partner-guidelines", label: "Partner Guidelines", icon: "book-open", access: "admin" },
+   { to: "/management/content/landing-page", label: "Landing Page", icon: "pencil", section: "Content Management", access: "admin" },
 ];
 
 const MOBILE_NAVIGATION_ID = "management-mobile-navigation";
