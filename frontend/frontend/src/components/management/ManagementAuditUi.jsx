@@ -4,6 +4,8 @@ const STATE_FIELDS = [
    ["generation", "Draft generation"],
    ["version", "Published version"],
    ["changed_sections", "Changed sections"],
+   ["media_operation", "Media operation"],
+   ["media_id", "Media reference"],
    ["name", "Organization name"],
    ["slug", "Slug"],
    ["organization_type", "Organization type"],

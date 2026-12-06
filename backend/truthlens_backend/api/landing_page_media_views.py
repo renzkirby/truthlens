@@ -53,7 +53,7 @@ class ManagementLandingPageMediaView(APIView):
     def post(self, request, slot):
         if set(request.data) not in ({"expected_generation", "image", "alt"}, {"expected_generation", "image", "alt", "crop"}) or len(request.FILES.getlist("image")) != 1:
             raise ValidationError({"detail": "Upload one image, its description, generation and optional crop."})
-        if any(len(request.data.getlist(key)) != 1 for key in request.data):
+        if not hasattr(request.data, "getlist") or any(len(request.data.getlist(key)) != 1 for key in request.data):
             raise ValidationError({"detail": "Supply each field exactly once."})
         crop = request.data.get("crop")
         if crop is not None:
@@ -61,6 +61,8 @@ class ManagementLandingPageMediaView(APIView):
                 crop = json.loads(crop)
             except (TypeError, ValueError) as error:
                 raise ValidationError({"crop": "Supply a valid crop object."}) from error
+            if not isinstance(crop, dict):
+                raise ValidationError({"crop": "Supply a valid crop object."})
         return _handle(
             replace_landing_page_media, actor=request.user, slot=slot,
             expected_generation=_generation(request.data["expected_generation"], multipart=True),
