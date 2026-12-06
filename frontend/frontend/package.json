@@ -14,7 +14,8 @@
     "test:errors": "node --test src/utils/userFacingError.test.js",
     "test:theme": "node --test src/utils/themePreference.test.js",
     "test:landing-page": "node --test src/components/landing/landingPageContent.test.js src/components/landing/landingPageMedia.test.js",
-    "test:confidence": "node --test src/components/verification/confidenceExplanation.test.js"
+    "test:confidence": "node --test src/components/verification/confidenceExplanation.test.js",
+    "test:confidence-report": "node --test src/components/verification/confidenceReport.test.js"
   },
   "dependencies": {
     "@fontsource-variable/mona-sans": "^5.3.0",
