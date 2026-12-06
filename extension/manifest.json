@@ -1,7 +1,7 @@
 {
    "manifest_version": 3,
    "name": "TruthLens",
-   "version": "0.1.9",
+   "version": "0.2.0",
    "description": "Verify claims, URLs, images, and documents with evidence-backed analysis from TruthLens.",
    "icons": {
       "16": "truthlens_logo.png",
