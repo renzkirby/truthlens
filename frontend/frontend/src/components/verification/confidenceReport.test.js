@@ -133,3 +133,14 @@ test("malformed report measurements and private fields fail closed", () => {
       assert.equal(readConfidenceReport(claim(raw), normalized), null);
    }
 });
+
+
+test("source URLs containing ASCII control characters are rejected", () => {
+   for (const code of [...Array.from({ length: 32 }, (_, index) => index), 127]) {
+      const url = "https://example.org/a" + String.fromCharCode(code) + "b";
+      const value = normalizeReportSources([card(url)]);
+      assert.equal(value.sources[0].url, null, "Control character " + code);
+   }
+   const valid = normalizeReportSources([card("https://example.org/a-b?x=1")]);
+   assert.equal(valid.sources[0].url, "https://example.org/a-b?x=1");
+});

@@ -15,7 +15,12 @@ function exactKeys(value, keys) {
 function safeUrl(value) {
    if (typeof value !== "string" || !value.trim()) return null;
    const raw = value.trim();
-   if (raw.length > 2000 || /[\u0000-\u001f\u007f]/u.test(raw)) return null;
+   if (raw.length > 2000) return null;
+   // Reject ASCII control characters before URL parsing can normalize them.
+   for (let index = 0; index < raw.length; index += 1) {
+      const code = raw.charCodeAt(index);
+      if (code <= 31 || code === 127) return null;
+   }
    try {
       const url = new URL(raw);
       if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
