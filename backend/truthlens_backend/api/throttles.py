@@ -43,7 +43,7 @@ class TruthLensSimpleRateThrottle(FailSoftThrottleMixin, SimpleRateThrottle):
 
 
 class PublicLandingPageRateThrottle(TruthLensSimpleRateThrottle):
-    """Keep anonymous landing reads independent of other public APIs."""
+    """Keep anonymous Landing Page content reads independent of media and other APIs."""
     scope = "public_landing_page"
     rate = "60/minute"
 
@@ -52,6 +52,12 @@ class PublicLandingPageRateThrottle(TruthLensSimpleRateThrottle):
             "scope": self.scope,
             "ident": self.get_ident(request),
         }
+
+
+class PublicLandingPageMediaRateThrottle(PublicLandingPageRateThrottle):
+    """Separate the image budget from page content (up to two image slots)."""
+    scope = "public_landing_page_media"
+    rate = "120/minute"
 
 
 class PublicPolicyRateThrottle(TruthLensSimpleRateThrottle):

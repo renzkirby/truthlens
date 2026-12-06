@@ -4,7 +4,7 @@ The CMS stores orientation-corrected, metadata-stripped WebP sources and immutab
 
 ## Deployment
 
-- Apply migration 0125_landing_page_media in the intended application database.
+- Back up the intended application database and apply migrations 0124_landing_page_content through 0126_landing_page_showcase. The draft schema data migration in 0126 is intentionally irreversible.
 - Use the existing server-side SUPABASE_URL and SUPABASE_SERVICE_KEY variables.
 - Optionally set SUPABASE_LANDING_PAGE_MEDIA_BUCKET to a dedicated bucket name (default: landing-page-media).
 - Verify the environment and Supabase project before running the explicit provisioning command:
@@ -25,7 +25,14 @@ The maximum incoming image size is 10 MiB. Ensure the reverse proxy and any appl
 - Draft bytes and normalized sources are available only to active platform administrators and only for the current draft's slot references. Public media reads check the current published revision and return only its derivatives. Previous publication references are retained in the database and storage, but their media URLs are no longer served anonymously after a new publication.
 - Storage I/O takes place outside the mutation's database locks; authority and generation are rechecked before commit. Failed or ambiguous staging uploads are cleaned up on a best-effort basis when the corresponding database record is absent.
 - Committed sources and renditions are intentionally retained, including removed or replaced draft media. A later operator-controlled retention/reconciliation policy can safely remove assets unreferenced by any draft or historical publication. Do not manually delete referenced objects.
-- Public media is proxied through the API with no-store headers in this phase. Measure media request load and latency before production rollout; caching or controlled CDN delivery may be evaluated without exposing unpublished content.
+- Public media is proxied through the API with no-store headers. Public content reads have a separate 60 requests/minute budget; public media reads have a shared 120 requests/minute budget across both slots, per DRF client identity. These are abuse-control limits, not concurrency limits. Verify trusted proxy/client identity configuration and measure media latency and backend load before production rollout; caching or controlled CDN delivery may be evaluated without exposing unpublished content.
+
+## Production smoke checks
+
+- Verify bucket object policies deny direct anonymous and ordinary authenticated reads/writes. A private bucket setting alone does not validate RLS policies.
+- Confirm the public text endpoint works before enabling imagery. Test upload, crop, private draft preview, publication and default restoration using non-sensitive test imagery.
+- Verify anonymous requests to draft/source URLs are denied, current published derivatives are served, and old revision URLs stop serving after publication. Check same-origin preview framing and reverse-proxy upload limits.
+- Measure public image request latency and backend resource usage with both slots enabled; watch for storage failures and HTTP 429 responses from shared networks. Keep the original built-in Hero and hidden Showcase available as a fallback while assessing production delivery.
 
 ## Offline regression tests
 

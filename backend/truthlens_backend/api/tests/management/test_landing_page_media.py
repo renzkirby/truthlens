@@ -1,4 +1,5 @@
 from io import BytesIO
+import json
 import math
 from unittest.mock import patch
 
@@ -16,6 +17,7 @@ from api.landing_page_media_service import (
     MAX_INPUT_BYTES, LandingPageMediaError, PrivateLandingPageStorage, normalize_source, render_variants,
 )
 from api.landing_page_schema import default_landing_page_content
+from api.throttles import PublicLandingPageMediaRateThrottle, PublicLandingPageRateThrottle
 from api.models import AccountabilityEvent, LandingPageMedia, LandingPageMediaSource, LandingPageRevision, LandingPageState
 
 
@@ -270,6 +272,61 @@ class LandingPageMediaApiTests(APITestCase):
         self.assertEqual(self.recrop(0).status_code, 404)
         self.assertFalse(self.storage.uploads)
         self.assertFalse(LandingPageMedia.objects.exists())
+
+    def test_non_multipart_upload_payloads_return_400_without_storage(self):
+        for payload in (None, 42, True, "image", [{"image": "not a file"}], [], {},
+                        {"expected_generation": 0, "image": "fake", "alt": "Example"}):
+            with self.subTest(payload=payload):
+                response = self.admin_client.generic(
+                    "POST", self.slot_url(), json.dumps(payload), content_type="application/json",
+                )
+                self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(self.storage.uploads)
+        self.assertFalse(self.storage.downloads)
+        self.assertFalse(LandingPageState.objects.exists())
+        self.assertFalse(LandingPageMediaSource.objects.exists())
+
+    def test_duplicate_multipart_fields_return_400_without_storage(self):
+        for field in ("expected_generation", "alt", "image", "crop"):
+            with self.subTest(field=field):
+                payload = {
+                    "expected_generation": "0",
+                    "alt": "Example",
+                    "image": make_image(size=(120, 100)),
+                    "crop": json.dumps(DEFAULT_CROP),
+                }
+                payload[field] = [payload[field], make_image(size=(120, 100)) if field == "image" else payload[field]]
+                response = self.admin_client.post(self.slot_url(), payload, format="multipart")
+                self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(self.storage.uploads)
+        self.assertFalse(self.storage.downloads)
+        self.assertFalse(LandingPageState.objects.exists())
+
+    def test_public_content_and_media_have_independent_throttle_budgets(self):
+        self.assertEqual(self.upload().status_code, 200)
+        self.assertEqual(self.publish_at(1).status_code, 200)
+        image_url = self.client.get(self.public).data["media"]["hero"]["variants"][0]["url"]
+        cache.clear()
+        # Use smaller limits to exercise actual endpoint/cache behavior quickly.
+        with patch.object(PublicLandingPageRateThrottle, "rate", "2/minute"), patch.object(
+            PublicLandingPageMediaRateThrottle, "rate", "3/minute",
+        ):
+            for _ in range(2):
+                self.assertEqual(self.client.get(self.public).status_code, 200)
+            self.assertEqual(self.client.get(self.public).status_code, 429)
+            for _ in range(3):
+                self.assertEqual(self.client.get(image_url).status_code, 200)
+            self.assertEqual(self.client.get(image_url).status_code, 429)
+            self.assertEqual(len(self.storage.downloads), 3)
+
+            cache.clear()
+            for _ in range(3):
+                self.assertEqual(self.client.get(image_url).status_code, 200)
+            self.assertEqual(self.client.get(image_url).status_code, 429)
+            for _ in range(2):
+                self.assertEqual(self.client.get(self.public).status_code, 200)
+            self.assertEqual(self.client.get(self.public).status_code, 429)
+            self.assertEqual(len(self.storage.downloads), 6)
 
     def test_partial_storage_failure_cleans_staged_objects(self):
         self.storage.fail_after = 2

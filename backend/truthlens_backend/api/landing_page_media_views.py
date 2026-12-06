@@ -2,7 +2,7 @@
 import json
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.http import HttpResponse
+from django.http import HttpResponse, QueryDict
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny
@@ -15,7 +15,7 @@ from .landing_page_media_service import (
 from .landing_page_service import LandingPageAuthorizationError, LandingPageConflict
 from .landing_page_views import _response
 from .management_permissions import IsPlatformManagementAdmin
-from .throttles import PublicLandingPageRateThrottle
+from .throttles import PublicLandingPageMediaRateThrottle
 
 
 def _generation(value, *, multipart=False):
@@ -51,9 +51,15 @@ class ManagementLandingPageMediaView(APIView):
     parser_classes = [MultiPartParser, JSONParser]
 
     def post(self, request, slot):
-        if set(request.data) not in ({"expected_generation", "image", "alt"}, {"expected_generation", "image", "alt", "crop"}) or len(request.FILES.getlist("image")) != 1:
+        data = request.data
+        # JSON is supported for re-cropping/removal, not source uploads.
+        # Check the container before inspecting keys or multipart field counts.
+        if not isinstance(data, QueryDict):
+            raise ValidationError({"detail": "Upload an image using multipart form data."})
+        required = {"expected_generation", "image", "alt"}
+        if set(data) not in (required, required | {"crop"}) or len(request.FILES.getlist("image")) != 1:
             raise ValidationError({"detail": "Upload one image, its description, generation and optional crop."})
-        if not hasattr(request.data, "getlist") or any(len(request.data.getlist(key)) != 1 for key in request.data):
+        if any(len(data.getlist(key)) != 1 for key in data):
             raise ValidationError({"detail": "Supply each field exactly once."})
         crop = request.data.get("crop")
         if crop is not None:
@@ -106,7 +112,7 @@ class ManagementLandingPageVariantView(APIView):
 class PublicLandingPageMediaView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
-    throttle_classes = [PublicLandingPageRateThrottle]
+    throttle_classes = [PublicLandingPageMediaRateThrottle]
 
     def get(self, request, version, slot, width):
         return _handle(read_public_media, image=True, version=version, slot=slot, width=width)
