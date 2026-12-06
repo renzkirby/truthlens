@@ -139,6 +139,58 @@ export function readConfidenceReport(claim, normalized, runStatus) {
    return { ...report, attribution: readAttribution(raw.source_attribution, report, normalized, verdict) };
 }
 
+// Presentation-only order. The report has already been validated against the
+// original source array; remap its display indices, never the saved API data.
+export function prioritizeReportSources(sources, report) {
+   const contributors = new Set();
+   const conflicts = new Set();
+   for (const row of report?.attribution || []) {
+      if (row.displayIndex === null) continue;
+      (row.contributes ? contributors : conflicts).add(row.displayIndex);
+   }
+
+   const buckets = { contributing: [], conflicting: [], other: [] };
+   sources.forEach((source, index) => {
+      const group = contributors.has(index) ? "contributing"
+         : conflicts.has(index) ? "conflicting" : "other";
+      buckets[group].push({ source, index });
+   });
+
+   // A historical or entirely unlinked report should look as it did before.
+   if (!buckets.contributing.length && !buckets.conflicting.length) {
+      return {
+         sources, report,
+         groups: sources.length ? [{ key: "all", title: null, start: 0, count: sources.length }] : [],
+      };
+   }
+
+   const ordered = [];
+   const groups = [];
+   const newIndex = new Map();
+   for (const [key, title] of [
+      ["contributing", "Contributing sources"],
+      ["conflicting", "Conflicting sources"],
+      ["other", "Other sources"],
+   ]) {
+      const entries = buckets[key];
+      if (!entries.length) continue;
+      groups.push({ key, title, start: ordered.length, count: entries.length });
+      for (const { source, index } of entries) {
+         newIndex.set(index, ordered.length);
+         ordered.push(source);
+      }
+   }
+
+   const attribution = report.attribution.map((row) => ({
+      ...row,
+      displayIndex: row.displayIndex === null ? null : newIndex.get(row.displayIndex) ?? null,
+   }));
+   // Keep the reference lists in the same order as the numbered source cards.
+   // Unlinked evidence stays visible after the linked entries.
+   attribution.sort((a, b) => (a.displayIndex ?? Infinity) - (b.displayIndex ?? Infinity));
+   return { sources: ordered, report: { ...report, attribution }, groups };
+}
+
 export function sourceRelationships(report, displayIndex) {
    const rows = report?.attribution?.filter((row) => row.displayIndex === displayIndex) || [];
    const labels = new Map();

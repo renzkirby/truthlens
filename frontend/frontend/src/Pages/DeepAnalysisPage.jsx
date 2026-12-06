@@ -8,7 +8,7 @@ import {
 import ImageLightbox from "../components/ImageLightbox";
 import Icons from "../components/Icons";
 import ConfidenceAnalysis from "../components/verification/ConfidenceAnalysis.jsx";
-import { normalizeReportSources, readConfidenceReport, sourceRelationships, sourceCardId } from "../components/verification/confidenceReport.js";
+import { normalizeReportSources, readConfidenceReport, prioritizeReportSources, sourceRelationships, sourceCardId } from "../components/verification/confidenceReport.js";
 import { readConfidenceScore } from "../components/verification/confidenceExplanation.js";
 import { API_BASE_URL, VERDICT_META } from "../utils/constants";
 import { userFacingErrorMessage } from "../utils/userFacingError";
@@ -572,8 +572,9 @@ function DeepAnalysisPage() {
    }
 
    const normalizedAISources = normalizeReportSources(claimData.ai_sources);
-   const aiSources = normalizedAISources.sources;
-   const confidenceReport = readConfidenceReport(claimData, normalizedAISources, runStatus);
+   const validatedConfidenceReport = readConfidenceReport(claimData, normalizedAISources, runStatus);
+   const { sources: aiSources, report: confidenceReport, groups: sourceGroups } =
+      prioritizeReportSources(normalizedAISources.sources, validatedConfidenceReport);
    const hasPersistedAISources = aiSources.some((source) => source.provenance === "PERSISTED_EVIDENCE");
    const confidence = readConfidenceScore(claimData.consensus_score);
    const claimType = formatClaimType(claimData.claim_type);
@@ -724,45 +725,59 @@ function DeepAnalysisPage() {
                   </div>
 
                   {aiSources.length > 0 ? (
-                     <ol className="deep-analysis-source-list">
-                        {aiSources.map((source, index) => {
-                           const relationships = sourceRelationships(confidenceReport, index);
-                           return (
-                              <li className={"deep-analysis-source" + (relationships.length ? " deep-analysis-source--attributed" : "")}
-                                 key={sourceCardId(index)} id={sourceCardId(index)} tabIndex={-1}
-                                 aria-label={"Source " + (index + 1) + ": " + source.title}>
-                                 <div className="deep-analysis-source-number" aria-hidden="true">
-                                    {String(index + 1).padStart(2, "0")}
-                                 </div>
-                                 <div className="deep-analysis-source-body">
-                                    <span className="deep-analysis-source-domain">{source.domain}</span>
-                                    <h3>{source.title}</h3>
-                                    {relationships.length > 0 && (
-                                       <ul className="report-confidence-source-labels" aria-label="Recorded evidence relationships">
-                                          {relationships.map((relationship) => (
-                                             <li key={relationship.relationship} className={relationship.contributes ? "report-confidence-status--success" : "report-confidence-status--warning"}>
-                                                <Icons name={relationship.contributes ? "check-circle" : "alert-triangle"} size={14} />
-                                                <span>{relationship.relationship}{relationship.count > 1 ? " · " + relationship.count + " source entries" : ""}</span>
-                                             </li>
-                                          ))}
-                                       </ul>
-                                    )}
-                                    {source.snippet && <p>{source.snippet}</p>}
-                                    {source.url ? (
-                                       <a href={source.url} target="_blank" rel="noopener noreferrer">
-                                          Open source
-                                          <Icons name="external-link" size={14} aria-hidden="true" />
-                                       </a>
-                                    ) : (
-                                       <span className="deep-analysis-source-unavailable">
-                                          No safe web link is available.
-                                       </span>
-                                    )}
-                                 </div>
-                              </li>
-                           );
-                        })}
-                     </ol>
+                     <div className="deep-analysis-source-groups">
+                        {sourceGroups.map((group) => (
+                           <div key={group.key} className="deep-analysis-source-group">
+                              {group.title && (
+                                 <h3 className="deep-analysis-source-group-heading" id={"ai-source-group-" + group.key}>
+                                    {group.title}
+                                    <span>{group.count} {group.count === 1 ? "source" : "sources"}</span>
+                                 </h3>
+                              )}
+                              <ol className="deep-analysis-source-list" start={group.start + 1}
+                                 aria-labelledby={group.title ? "ai-source-group-" + group.key : undefined}>
+                                 {aiSources.slice(group.start, group.start + group.count).map((source, offset) => {
+                                    const index = group.start + offset;
+                                    const relationships = sourceRelationships(confidenceReport, index);
+                                    return (
+                                       <li className={"deep-analysis-source" + (relationships.length ? " deep-analysis-source--attributed" : "") + (group.key === "contributing" ? " deep-analysis-source--contributing" : group.key === "conflicting" ? " deep-analysis-source--conflicting" : "")}
+                                          key={sourceCardId(index)} id={sourceCardId(index)} tabIndex={-1}
+                                          aria-label={"Source " + (index + 1) + ": " + source.title}>
+                                          <div className="deep-analysis-source-number" aria-hidden="true">
+                                             {String(index + 1).padStart(2, "0")}
+                                          </div>
+                                          <div className="deep-analysis-source-body">
+                                             <span className="deep-analysis-source-domain">{source.domain}</span>
+                                             <h3>{source.title}</h3>
+                                             {relationships.length > 0 && (
+                                                <ul className="report-confidence-source-labels" aria-label="Recorded evidence relationships">
+                                                   {relationships.map((relationship) => (
+                                                      <li key={relationship.relationship} className={relationship.contributes ? "report-confidence-status--success" : "report-confidence-status--warning"}>
+                                                         <Icons name={relationship.contributes ? "check-circle" : "alert-triangle"} size={14} />
+                                                         <span>{relationship.relationship}{relationship.count > 1 ? " · " + relationship.count + " source entries" : ""}</span>
+                                                      </li>
+                                                   ))}
+                                                </ul>
+                                             )}
+                                             {source.snippet && <p>{source.snippet}</p>}
+                                             {source.url ? (
+                                                <a href={source.url} target="_blank" rel="noopener noreferrer">
+                                                   Open source
+                                                   <Icons name="external-link" size={14} aria-hidden="true" />
+                                                </a>
+                                             ) : (
+                                                <span className="deep-analysis-source-unavailable">
+                                                   No safe web link is available.
+                                                </span>
+                                             )}
+                                          </div>
+                                       </li>
+                                    );
+                                 })}
+                              </ol>
+                           </div>
+                        ))}
+                     </div>
                   ) : (
                      <div className="deep-analysis-empty-state">
                         <Icons name="book-open" size={20} aria-hidden="true" />

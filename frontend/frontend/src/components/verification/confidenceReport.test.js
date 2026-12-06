@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeReportSources, readConfidenceReport, sourceRelationships, sourceCardId, formatQuality } from "./confidenceReport.js";
+import { normalizeReportSources, readConfidenceReport, prioritizeReportSources, sourceRelationships, sourceCardId, formatQuality } from "./confidenceReport.js";
 
 const card = (url, title = "Evidence") => ({ url, title, provenance: "PERSISTED_EVIDENCE" });
 const criterion = (key, title, status) => ({ key, title, status, description: "Plain language." });
@@ -143,4 +143,81 @@ test("source URLs containing ASCII control characters are rejected", () => {
    }
    const valid = normalizeReportSources([card("https://example.org/a-b?x=1")]);
    assert.equal(valid.sources[0].url, "https://example.org/a-b?x=1");
+});
+
+
+test("contributing cards precede conflicting and other cards with contiguous numbering", () => {
+   const original = normalizeReportSources(["a", "b", "c", "d", "e", "f"].map((id) => card("https://example.org/" + id, id)));
+   const report = readConfidenceReport(claim(payload({
+      criteria: [...criteria.slice(0, 2), criterion("consistency", "Evidence consistency", "Strong conflict")],
+      confidence_score: 75,
+      source_attribution: [contributing(4), contributing(2),
+         { source_index: 1, quality: 90, relationship: "Conflicting evidence", contributes: false, conflict: "Strong" }],
+   }), { consensus_score: 75 }), original);
+   const ordered = prioritizeReportSources(original.sources, report);
+   assert.deepEqual(ordered.sources.map((source) => source.title), ["c", "e", "b", "a", "d", "f"]);
+   assert.deepEqual(ordered.groups.map(({ key, start, count }) => [key, start, count]),
+      [["contributing", 0, 2], ["conflicting", 2, 1], ["other", 3, 3]]);
+   assert.deepEqual(ordered.report.attribution.map((row) => row.displayIndex), [0, 1, 2]);
+   assert.equal(sourceCardId(ordered.report.attribution[2].displayIndex), "ai-report-source-2");
+   assert.equal(sourceRelationships(ordered.report, 2)[0].relationship, "Conflicting evidence");
+   assert.equal(ordered.report.score, 75);
+   assert.deepEqual(original.sources.map((source) => source.title), ["a", "b", "c", "d", "e", "f"]);
+   assert.deepEqual(report.attribution.map((row) => row.displayIndex), [4, 2, 1]);
+});
+
+test("shared source card is counted once in the display and retains both relationships", () => {
+   const original = normalizeReportSources([
+      card("https://example.org/a", "a"), card("https://example.org/b", "b"), card("https://example.org/b", "b"),
+   ]);
+   const report = readConfidenceReport(claim(payload({
+      criteria: [...criteria.slice(0, 2), criterion("consistency", "Evidence consistency", "Strong conflict")],
+      confidence_score: 75,
+      source_attribution: [contributing(1), contributing(2),
+         { source_index: 2, quality: 90, relationship: "Conflicting evidence", contributes: false, conflict: "Strong" }],
+   }), { consensus_score: 75 }), original);
+   const ordered = prioritizeReportSources(original.sources, report);
+   assert.deepEqual(ordered.sources.map((source) => source.title), ["b", "a"]);
+   assert.deepEqual(ordered.groups.map(({ key }) => key), ["contributing", "other"]);
+   assert.equal(ordered.report.contributingSourceCount, 2);
+   assert.deepEqual(ordered.report.attribution.map((row) => row.displayIndex), [0, 0, 0]);
+   assert.equal(sourceRelationships(ordered.report, 0).length, 2);
+   assert.equal(sourceRelationships(ordered.report, 0)[0].count, 2);
+});
+
+test("unlinked contributors remain visible but never get a guessed source number", () => {
+   const original = normalizeReportSources([card("https://example.org/a", "a"), card("https://example.org/b", "b")]);
+   const report = readConfidenceReport(claim(payload({ source_attribution: [contributing(null), contributing(1)] })), original);
+   const ordered = prioritizeReportSources(original.sources, report);
+   assert.deepEqual(ordered.sources.map((source) => source.title), ["b", "a"]);
+   assert.deepEqual(ordered.report.attribution.map((row) => row.displayIndex), [0, null]);
+   assert.equal(ordered.report.contributingSourceCount, 2);
+   assert.deepEqual(sourceRelationships(ordered.report, 1), []);
+});
+
+test("historical, invalid and entirely unlinked attribution preserve original order and no headings", () => {
+   for (const raw of [null, payload({ source_attribution: null }), payload({ source_attribution: [contributing(999), contributing(1)] }),
+      payload({ source_attribution: [contributing(null), contributing(null)] })]) {
+      const report = readConfidenceReport(claim(raw), normalized);
+      const ordered = prioritizeReportSources(normalized.sources, report);
+      assert.equal(ordered.sources, normalized.sources);
+      assert.equal(ordered.report, report);
+      assert.deepEqual(ordered.groups, [{ key: "all", title: null, start: 0, count: 2 }]);
+   }
+   assert.deepEqual(prioritizeReportSources([], null).groups, []);
+});
+
+test("conflict-only report places opposing evidence first without inventing contributors", () => {
+   const original = normalizeReportSources([card("https://example.org/a", "a"), card("https://example.org/b", "b")]);
+   const raw = payload({
+      criteria: [criterion("sources", "Source corroboration", "Insufficient"),
+         criterion("quality", "Evidence quality", "Insufficient"), criterion("consistency", "Evidence consistency", "Strong conflict")],
+      confidence_score: 60, contributing_source_count: 0, average_evidence_quality: null,
+      source_attribution: [{ source_index: 1, quality: 90, relationship: "Conflicting evidence", contributes: false, conflict: "Strong" }],
+   });
+   const report = readConfidenceReport(claim(raw, { consensus_score: 60 }), original);
+   const ordered = prioritizeReportSources(original.sources, report);
+   assert.deepEqual(ordered.groups.map(({ key }) => key), ["conflicting", "other"]);
+   assert.equal(ordered.report.attribution[0].displayIndex, 0);
+   assert.equal(ordered.report.contributingSourceCount, 0);
 });
