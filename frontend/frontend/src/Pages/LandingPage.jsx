@@ -148,7 +148,7 @@ export function LandingPageContent({ content = LANDING_PAGE_DEFAULTS, media = EM
                {/* Hero Product Visualization */}
                <div className="hero-visual">
                   <div className="hero-visual-glow"></div>
-                  <LandingMediaImage slot="hero" media={media.hero} version={version} draft={draft}
+                  <LandingMediaImage slot="hero" media={media.hero} version={version} draft={draft} tone="hero"
                      fallback={<>
 
 
@@ -364,8 +364,7 @@ export function LandingPageContent({ content = LANDING_PAGE_DEFAULTS, media = EM
             <section className="landing-showcase" id="showcase">
                <div className={"landing-showcase__inner" + (content.showcase.image_position === "RIGHT" ? " landing-showcase__inner--right" : "")}>
                   <div className="landing-showcase__media">
-                     <LandingMediaImage slot="showcase" media={media.showcase} version={version} draft={draft}
-                        fallback={<div className="landing-media-placeholder">Image unavailable</div>} />
+                     <LandingMediaImage slot="showcase" media={media.showcase} version={version} draft={draft} />
                   </div>
                   <div className="landing-showcase__copy">
                      <span className="section-label">{content.showcase.label}</span>

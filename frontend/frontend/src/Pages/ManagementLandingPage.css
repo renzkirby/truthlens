@@ -71,13 +71,15 @@
    cursor: pointer;
 }
 
-.landing-content-editor__nav button:hover,
-.landing-content-editor__nav button.is-selected {
+.landing-content-editor__nav button:hover {
    background: var(--tl-color-bg-subtle);
    border-color: var(--tl-color-border-default);
 }
 
 .landing-content-editor__nav button.is-selected {
+   color: var(--tl-color-brand-primary);
+   background: color-mix(in srgb, var(--tl-color-brand-primary) 8%, var(--tl-color-bg-surface));
+   border-color: color-mix(in srgb, var(--tl-color-brand-primary) 25%, var(--tl-color-border-default));
    font-weight: 700;
 }
 
@@ -274,11 +276,9 @@
    border: 1px solid var(--tl-color-border-default);
    border-radius: var(--tl-radius-md);
 }
-.landing-media-editor__thumbnail > img {
-   display: block;
-   width: 100%;
+.landing-media-editor__thumbnail > .landing-media-frame {
    height: 100%;
-   object-fit: cover;
+   border-radius: inherit;
 }
 .landing-media-editor__empty {
    display: grid;
@@ -656,5 +656,37 @@
 @media (max-height: 460px) {
    .landing-media-editor__canvas {
       position: static;
+   }
+}
+
+/* The outer Management Console header is sticky at 68px on desktop. */
+@media (min-width: 901px) and (min-height: 540px) {
+   .landing-content-editor__nav {
+      position: sticky;
+      top: calc(68px + var(--tl-space-4));
+      align-self: start;
+      z-index: 2;
+      max-height: calc(100dvh - 220px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+   }
+   .landing-content-editor__actions {
+      position: sticky;
+      bottom: var(--tl-space-3);
+      z-index: 5;
+      box-shadow: var(--tl-shadow-lg);
+   }
+   .landing-content-editor__section {
+      scroll-margin-top: calc(68px + var(--tl-space-4));
+   }
+   .landing-content-editor__section :is(input, textarea, select, button, a):focus {
+      scroll-margin-top: 84px;
+      scroll-margin-bottom: 144px;
+   }
+}
+@media (min-width: 801px) and (max-width: 900px) {
+   .landing-content-editor__section {
+      scroll-margin-top: calc(68px + var(--tl-space-4));
    }
 }

@@ -4,6 +4,7 @@ import Textarea from "../ui/Textarea";
 import Icons from "../Icons";
 import { ManagementFormDialog, ManagementFeedback } from "../management/ManagementUi";
 import LandingMediaImage from "./LandingMediaImage";
+import LandingMediaState from "./LandingMediaState";
 import { useLandingPageImage } from "../../hooks/useLandingPageImage";
 import { resolveApiEndpoint } from "../../utils/api";
 import { DEFAULT_CROP, SLOT_RATIOS, MAX_IMAGE_BYTES, MAX_ZOOM, cropGeometry, normalizedSourceSize, cropTravel, cropCenterForTravel } from "./landingPageMedia";
@@ -21,7 +22,7 @@ export function LandingMediaPanel({ slot, media, pendingRemoval, disabled, busy,
          {media && !pendingRemoval ? (
             <>
                <div className="landing-media-editor__thumbnail" style={{ aspectRatio: rw + " / " + rh }}>
-                  <LandingMediaImage slot={slot} media={media} draft fallback={<p>Image unavailable</p>} />
+                  <LandingMediaImage slot={slot} media={media} draft />
                </div>
                <p className="landing-media-editor__detail">{media.alt} · {media.width} × {media.height} rendered pixels</p>
                {media.low_resolution && <p className="landing-media-editor__warning">This crop may appear blurry on larger screens.</p>}
@@ -78,12 +79,15 @@ export function LandingCropDialog({ slot, media, mode, busy, conflict, requestEr
       center_x: media.crop.center_x, center_y: media.crop.center_y, zoom: media.crop.zoom,
    } : { ...DEFAULT_CROP });
    const [imageInfo, setImageInfo] = useState(null);
+   const [failedUrl, setFailedUrl] = useState(null);
    const [error, setError] = useState("");
    const pointer = useRef(null);
    const fileInput = useRef(null);
    const endpoint = mode === "edit" && !file
       ? resolveApiEndpoint("MANAGEMENT_LANDING_PAGE_ORIGINAL", slot, media.id) : null;
-   const { url, loading, error: loadError } = useLandingPageImage(endpoint, file);
+   const { url, loading, error: loadError, retry } = useLandingPageImage(endpoint, file);
+   const sourceFailed = Boolean(loadError || (url && failedUrl === url));
+   const sourceLoading = !sourceFailed && (loading || Boolean(url && imageInfo?.url !== url));
    const [rw, rh] = SLOT_RATIOS[slot];
    const size = imageInfo?.url === url && imageInfo?.width && imageInfo?.height
       ? normalizedSourceSize(imageInfo.width, imageInfo.height) : null;
@@ -93,9 +97,9 @@ export function LandingCropDialog({ slot, media, mode, busy, conflict, requestEr
       || Math.max(imageInfo.width, imageInfo.height) > 8192
       || imageInfo.width * imageInfo.height > 32000000)
       ? "Use an image with both dimensions at least 64 pixels, at most 8192 pixels on each side, and at most 32 megapixels." : "";
-   const blocked = busy || conflict || !geometry || Boolean(imageError || error || loadError)
+   const blocked = busy || conflict || !geometry || sourceLoading || sourceFailed || Boolean(imageError || error)
       || !altText || [...altText].length > 500;
-   const controlsDisabled = busy || conflict || !geometry || Boolean(imageError);
+   const controlsDisabled = busy || conflict || !geometry || sourceLoading || sourceFailed || Boolean(imageError);
    const [horizontal, vertical] = geometry ? [
       cropTravel(size.width, geometry.width, geometry.left),
       cropTravel(size.height, geometry.height, geometry.top),
@@ -128,6 +132,7 @@ export function LandingCropDialog({ slot, media, mode, busy, conflict, requestEr
       }
       setError("");
       setImageInfo(null);
+      setFailedUrl(null);
       setFile(next);
       setCrop({ ...DEFAULT_CROP });
       setAlt("");
@@ -189,7 +194,7 @@ export function LandingCropDialog({ slot, media, mode, busy, conflict, requestEr
                <div className="landing-media-editor__source-copy">
                   <strong>{file ? file.name : mode === "edit" ? "Current image" : "Choose an image"}</strong>
                   <span className="landing-media-editor__detail">
-                     {loading ? "Loading image…" : imageInfo?.url === url && size
+                     {sourceFailed ? "Source unavailable" : sourceLoading ? "Loading image…" : imageInfo?.url === url && size
                         ? (file ? "Selected image" : "Existing source loaded") + " · " + imageInfo.width + " × " + imageInfo.height + " px"
                         : "JPEG, PNG or WebP · Up to 10 MiB"}
                   </span>
@@ -200,23 +205,25 @@ export function LandingCropDialog({ slot, media, mode, busy, conflict, requestEr
                   {file || mode === "edit" ? "Replace image" : "Browse images"}
                </Button>
             </div>
-            <ManagementFeedback tone="error">{error || loadError || imageError || requestError}</ManagementFeedback>
+            <ManagementFeedback tone="error">{error || imageError || requestError}</ManagementFeedback>
             <div className="landing-media-editor__workspace">
                <div className="landing-media-editor__canvas">
-                  {url ? (
+                  {url || sourceLoading || sourceFailed ? (
                      <div className="landing-media-editor__crop-frame" style={{ aspectRatio: rw + " / " + rh, "--crop-ratio": rw / rh }}
                         onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={stopDrag}
                         onPointerCancel={stopDrag} onLostPointerCapture={stopDrag}>
-                        <img src={url} alt="" draggable={false} onLoad={(event) => {
+                        {url && !sourceFailed && <img key={url} src={url} alt="" draggable={false} onLoad={(event) => {
                            setImageInfo({ url, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight });
-                        }} onError={() => setError("The selected file could not be decoded as an image.")}
+                        }} onError={() => setFailedUrl(url)}
                            style={geometry ? {
                               width: 100 * size.width / geometry.width + "%",
                               height: 100 * size.height / geometry.height + "%",
                               left: -100 * geometry.left / geometry.width + "%",
                               top: -100 * geometry.top / geometry.height + "%",
-                           } : { width: "100%", height: "100%", objectFit: "contain" }} />
-                        {geometry && <div aria-hidden="true" className="landing-media-editor__crop-grid" />}
+                           } : { width: "100%", height: "100%", objectFit: "contain", opacity: 0 }} />}
+                        {sourceFailed ? <LandingMediaState failed onRetry={retry} disabled={busy || conflict}
+                           message="Could not load source image" /> : sourceLoading ? <LandingMediaState />
+                           : geometry && <div aria-hidden="true" className="landing-media-editor__crop-grid" />}
                      </div>
                   ) : (
                      <div className="landing-media-editor__dropzone"
@@ -224,8 +231,8 @@ export function LandingCropDialog({ slot, media, mode, busy, conflict, requestEr
                         onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = busy || conflict ? "none" : "copy"; }}
                         onDrop={(event) => { event.preventDefault(); chooseFile(event.dataTransfer.files?.[0]); }}>
                         <Icons name="image" size={32} />
-                        <strong>{loading ? "Loading source…" : "Drag and drop an image here"}</strong>
-                        {!loading && <Button variant="secondary" disabled={busy || conflict} onClick={() => fileInput.current?.click()}>Browse images</Button>}
+                        <strong>Drag and drop an image here</strong>
+                        <Button variant="secondary" disabled={busy || conflict} onClick={() => fileInput.current?.click()}>Browse images</Button>
                      </div>
                   )}
                   <div className="landing-media-editor__canvas-caption">

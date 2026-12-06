@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { ManagementConfirmDialog, ManagementFeedback, ManagementPageHeader, ManagementRequestState } from "../components/management/ManagementUi";
@@ -137,6 +137,7 @@ function LandingPageEditor({ initialState, onReload }) {
    const [server, setServer] = useState(initialState);
    const [draft, setDraft] = useState(initialState.draft);
    const [section, setSection] = useState("hero");
+   const sectionRef = useRef(null);
    const [errors, setErrors] = useState({});
    const [feedback, setFeedback] = useState("");
    const [error, setError] = useState("");
@@ -388,14 +389,18 @@ function LandingPageEditor({ initialState, onReload }) {
                   return (
                      <button type="button" key={key} aria-current={section === key ? "true" : undefined}
                         className={section === key ? "is-selected" : ""}
-                        onClick={() => setSection(key)}>
+                        onClick={() => {
+                           if (section === key) return;
+                           setSection(key);
+                           sectionRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+                        }}>
                         <span>{label}</span>
                         {hasErrors ? <span className="landing-content-editor__error">Review</span> : changed ? <small>Edited</small> : null}
                      </button>
                   );
                })}
             </nav>
-            <section className="landing-content-editor__section" aria-labelledby="landing-content-section-heading">
+            <section ref={sectionRef} className="landing-content-editor__section" aria-labelledby="landing-content-section-heading">
                <div className="management-section__heading landing-content-editor__section-heading">
                   <div>
                      <h2 id="landing-content-section-heading">{sectionLabel}</h2>
