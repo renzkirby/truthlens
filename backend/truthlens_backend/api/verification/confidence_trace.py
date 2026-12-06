@@ -159,6 +159,7 @@ class ConfidenceTrace:
     def record(self, *, code, kind, status, after_score, after_verdict, limit=None):
         """Record observed outputs; do not return a calculated verdict or score."""
         _require(len(self.steps) < MAX_STEPS)
+        _require(all(step.code != code for step in self.steps))
         step = ConfidenceStep(
             code, kind, status, limit, self.final_score,
             after_score, self.final_verdict, after_verdict,
@@ -301,6 +302,8 @@ def _validate_step(raw, previous_score, previous_verdict):
         _choice(code, ZERO_SET_CODES)
         _require(type(status) is str and status == "DOWNGRADED")
         _require(limit is None and next_verdict == "UNVERIFIED" and after == 0)
+        if code == "FALLBACK_IDENTITY_UNSUPPORTED":
+            _require(verdict in DECISIVE)
         # Incomplete assertion guard may also set an existing UNVERIFIED to zero.
 
     step.update(before_score=before, after_score=after, limit=limit)
@@ -323,6 +326,8 @@ def _validate_calibration(factors, steps):
         return
     verdict = factors["evaluated_verdict"]
     _require(all(step["before_verdict"] == verdict for step in recorded))
+    absolute = [step for step in steps if step["code"] == "ABSOLUTE_AI_LIMIT"]
+    _require(len(absolute) == 1 and absolute[0]["before_verdict"] == verdict)
     count = factors["contributing_source_count"]
     quality = factors["average_quality"]
     if factors["contextual_basis_status"] == "INCOMPLETE":
@@ -340,6 +345,9 @@ def _validate_calibration(factors, steps):
             expected["CONFLICT_LIMIT"] = 85 if conflict == "MODERATE" else 75
     _require(len(recorded) == len(expected))
     _require({step["code"]: step["limit"] for step in recorded} == expected)
+    calibration_codes = ["ABSOLUTE_AI_LIMIT", *expected]
+    _require([step["code"] for step in steps if step["code"] in calibration_codes]
+             == calibration_codes)
 
 
 def validate_snapshot(raw, *, expected_score, expected_verdict):
@@ -373,6 +381,7 @@ def validate_snapshot(raw, *, expected_score, expected_verdict):
             clean = _validate_step(step, score, verdict)
             steps.append(clean)
             score, verdict = clean["after_score"], clean["after_verdict"]
+        _require(len({step["code"] for step in steps}) == len(steps))
         _validate_calibration(factors, steps)
         _require(_number(raw["final_score"]) == score == expected_score)
         _require(_choice(raw["final_verdict"], VERDICTS) == verdict == expected_verdict)

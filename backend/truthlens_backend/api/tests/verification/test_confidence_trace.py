@@ -1,6 +1,6 @@
 """Pure confidence-trace contract tests; no database or provider calls."""
 from copy import deepcopy
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 
 from django.test import SimpleTestCase
 
@@ -19,7 +19,7 @@ def _cap(trace, code, limit, after):
                         after_score=after, after_verdict=trace.final_verdict)
 
 
-def _example():
+def _example(*, support_passed=True):
     trace = _start().with_factors(ConfidenceFactors(
         evidence_basis="VERDICT_ALIGNED", evaluated_verdict="FACT",
         contributing_source_count=2, average_quality=0.83, conflict_level="NONE",
@@ -28,8 +28,10 @@ def _example():
     trace = _cap(trace, "ABSOLUTE_AI_LIMIT", 99, 96)
     trace = _cap(trace, "SOURCE_IDENTITY_LIMIT", 95, 95)
     trace = _cap(trace, "EVIDENCE_QUALITY_LIMIT", 93, 93)
-    return trace.record(code="DECISIVE_SUPPORT", kind="GUARD", status="PASSED",
-                        after_score=93, after_verdict="FACT")
+    if support_passed:
+        trace = trace.record(code="DECISIVE_SUPPORT", kind="GUARD", status="PASSED",
+                             after_score=93, after_verdict="FACT")
+    return trace
 
 
 class ConfidenceTraceTests(SimpleTestCase):
@@ -49,9 +51,10 @@ class ConfidenceTraceTests(SimpleTestCase):
         self.assertEqual(base.steps, ())
         with self.assertRaises(FrozenInstanceError):
             base.base_score = 10
-        snapshot = _example().snapshot(expected_score=93, expected_verdict="FACT")
+        example = _example()
+        snapshot = example.snapshot(expected_score=93, expected_verdict="FACT")
         snapshot["steps"][0]["after_score"] = 0
-        self.assertEqual(_example().snapshot(expected_score=93,
+        self.assertEqual(example.snapshot(expected_score=93,
                                              expected_verdict="FACT")["steps"][0]["after_score"], 96)
         self.assertEqual(capped.final_score, 96)
 
@@ -98,7 +101,7 @@ class ConfidenceTraceTests(SimpleTestCase):
         self.assertEqual(result["base_score"], 0.75)
 
     def test_guard_downgrade_retains_preceding_factor_verdict(self):
-        trace = _example().record(
+        trace = _example(support_passed=False).record(
             code="DECISIVE_SUPPORT", kind="GUARD", status="DOWNGRADED",
             limit=49, after_score=49, after_verdict="UNVERIFIED",
         )
@@ -135,6 +138,7 @@ class ConfidenceTraceTests(SimpleTestCase):
                     contextual_basis_kind="PARTIAL_TRUTH",
                     contextual_basis_status="VALID" if complete else "INCOMPLETE",
                 ))
+                trace = _cap(trace, "ABSOLUTE_AI_LIMIT", 99, 96)
                 if complete:
                     trace = _cap(trace, "SOURCE_IDENTITY_LIMIT", 90, 90)
                     trace = _cap(trace, "EVIDENCE_QUALITY_LIMIT", 97, 90)
@@ -171,6 +175,7 @@ class ConfidenceTraceTests(SimpleTestCase):
             contributing_source_count=0, conflict_level="NONE",
             contextual_basis_status="NOT_APPLICABLE",
         ))
+        trace = _cap(trace, "ABSOLUTE_AI_LIMIT", 99, 96)
         trace = _cap(trace, "SOURCE_IDENTITY_LIMIT", 60, 60)
         trace = _cap(trace, "EVIDENCE_QUALITY_LIMIT", 60, 60)
         self.assertIsNotNone(trace.snapshot(expected_score=60, expected_verdict="FACT"))
@@ -244,16 +249,38 @@ class ConfidenceTraceTests(SimpleTestCase):
             conflict_level="NONE", contextual_basis_status="NOT_APPLICABLE",
         ))
         self.assertIsNone(trace.snapshot(expected_score=96, expected_verdict="FACT"))
+        trace = _cap(trace, "ABSOLUTE_AI_LIMIT", 99, 96)
         trace = _cap(trace, "SOURCE_IDENTITY_LIMIT", 90, 90)
         trace = _cap(trace, "EVIDENCE_QUALITY_LIMIT", 93, 90)
         self.assertIsNone(trace.snapshot(expected_score=90, expected_verdict="FACT"))
 
     def test_step_count_is_bounded(self):
-        trace = _start()
-        for _ in range(MAX_STEPS):
-            trace = _cap(trace, "ABSOLUTE_AI_LIMIT", 99, 96)
+        trace = _cap(_start(), "ABSOLUTE_AI_LIMIT", 99, 96)
+        oversized = replace(trace, steps=trace.steps * MAX_STEPS)
         with self.assertRaises(ValueError):
-            _cap(trace, "ABSOLUTE_AI_LIMIT", 99, 96)
+            _cap(oversized, "PERSISTENCE_AI_LIMIT", 99, 96)
+        self.assertIsNone(replace(oversized, steps=trace.steps * (MAX_STEPS + 1))
+                          .snapshot(expected_score=96, expected_verdict="FACT"))
+
+    def test_duplicate_decisions_rejected(self):
+        trace = _example()
+        with self.assertRaises(ValueError):
+            trace.record(code="DECISIVE_SUPPORT", kind="GUARD", status="DOWNGRADED",
+                         limit=49, after_score=49, after_verdict="UNVERIFIED")
+        raw = trace.snapshot(expected_score=93, expected_verdict="FACT")
+        raw["steps"].append(deepcopy(raw["steps"][-1]))
+        self.assertIsNone(validate_snapshot(raw, expected_score=93, expected_verdict="FACT"))
+
+    def test_calibration_order_and_absolute_limit_required(self):
+        trace = _example(support_passed=False)
+        raw = trace.snapshot(expected_score=93, expected_verdict="FACT")
+        raw["steps"].pop(0)  # nonbinding absolute cap, chain still valid
+        self.assertIsNone(validate_snapshot(raw, expected_score=93, expected_verdict="FACT"))
+        reordered = _start().with_factors(trace.factors)
+        reordered = _cap(reordered, "ABSOLUTE_AI_LIMIT", 99, 96)
+        reordered = _cap(reordered, "EVIDENCE_QUALITY_LIMIT", 93, 93)
+        reordered = _cap(reordered, "SOURCE_IDENTITY_LIMIT", 95, 93)
+        self.assertIsNone(reordered.snapshot(expected_score=93, expected_verdict="FACT"))
 
     def test_reuse_is_detached_and_preserves_origin(self):
         original = _example().snapshot(expected_score=93, expected_verdict="FACT")
