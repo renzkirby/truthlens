@@ -1475,3 +1475,145 @@
       transition: none;
    }
 }
+
+/* Compact public confidence explanation, scoped to the extension result card. */
+.truthlens-card .truthlens-confidence-header {
+   flex-wrap: wrap;
+}
+.truthlens-card .truthlens-confidence-title {
+   min-width: 0;
+   overflow-wrap: anywhere;
+}
+.truthlens-card .truthlens-confidence-title > span {
+   display: inline-flex;
+   flex: 0 0 auto;
+}
+.truthlens-card .truthlens-score-context {
+   line-height: 1.5;
+   overflow-wrap: anywhere;
+}
+.truthlens-card .truthlens-confidence-explanation {
+   margin: 10px 0 0;
+   padding-top: 3px;
+   border-top: 1px solid #e5e7eb;
+   min-width: 0;
+}
+.truthlens-card .truthlens-confidence-toggle {
+   display: flex;
+   align-items: center;
+   gap: 7px;
+   min-height: 40px;
+   padding: 7px 0;
+   border-radius: 5px;
+   color: #374151;
+   font-size: 11.5px;
+   font-weight: 750;
+   line-height: 1.4;
+   cursor: pointer;
+   list-style: none;
+}
+.truthlens-card .truthlens-confidence-toggle::-webkit-details-marker { display: none; }
+.truthlens-card .truthlens-confidence-toggle::marker { content: ""; }
+.truthlens-card .truthlens-confidence-toggle:hover { color: #4f46e5; }
+.truthlens-card .truthlens-confidence-toggle:focus-visible {
+   outline: 2px solid #4f46e5;
+   outline-offset: -2px;
+}
+.truthlens-card .truthlens-confidence-toggle > span:nth-child(2) {
+   min-width: 0;
+   flex: 1;
+}
+.truthlens-card .truthlens-confidence-toggle-icon,
+.truthlens-card .truthlens-confidence-chevron {
+   display: inline-flex;
+   flex: 0 0 auto;
+   color: #6b7280;
+}
+.truthlens-card .truthlens-confidence-explanation[open] .truthlens-confidence-chevron {
+   transform: rotate(180deg);
+}
+.truthlens-card .truthlens-confidence-breakdown {
+   display: grid;
+   gap: 10px;
+   padding: 2px 0 4px;
+   min-width: 0;
+}
+.truthlens-card .truthlens-confidence-criteria {
+   display: grid;
+   gap: 10px;
+   margin: 0;
+   padding: 0;
+   list-style: none;
+}
+.truthlens-card .truthlens-confidence-criterion {
+   display: flex;
+   align-items: flex-start;
+   gap: 9px;
+   margin: 0;
+   padding: 0;
+   min-width: 0;
+   list-style: none;
+}
+.truthlens-card .truthlens-confidence-criterion + .truthlens-confidence-criterion {
+   padding-top: 10px;
+   border-top: 1px solid #e5e7eb;
+}
+.truthlens-card .truthlens-confidence-criterion-icon {
+   display: grid;
+   flex: 0 0 30px;
+   width: 30px;
+   height: 30px;
+   place-items: center;
+   border-radius: 7px;
+   border: 1px solid #e5e7eb;
+   background: #f9fafb;
+   color: #4b5563;
+   box-sizing: border-box;
+}
+.truthlens-card .truthlens-confidence-criterion-copy {
+   flex: 1;
+   min-width: 0;
+}
+.truthlens-card .truthlens-confidence-criterion-copy strong,
+.truthlens-card .truthlens-confidence-limitation strong {
+   display: block;
+   color: #374151;
+   font-size: 11.5px;
+   font-weight: 750;
+   line-height: 1.4;
+}
+.truthlens-card .truthlens-confidence-status {
+   display: block;
+   margin-top: 2px;
+   color: #4b5563;
+   font-size: 10.5px;
+   font-weight: 700;
+   line-height: 1.4;
+}
+.truthlens-card .truthlens-confidence-status--success { color: #065f46; }
+.truthlens-card .truthlens-confidence-status--warning { color: #92400e; }
+.truthlens-card .truthlens-confidence-status--critical { color: #991b1b; }
+.truthlens-card .truthlens-confidence-criterion-copy p,
+.truthlens-card .truthlens-confidence-limitation p {
+   margin: 4px 0 0;
+   color: #4b5563;
+   font-size: 11px;
+   font-weight: 400;
+   line-height: 1.55;
+   overflow-wrap: anywhere;
+}
+.truthlens-card .truthlens-confidence-limitation {
+   display: flex;
+   align-items: flex-start;
+   gap: 7px;
+   padding: 9px;
+   border: 1px solid #e5e7eb;
+   border-radius: 8px;
+   background: #f9fafb;
+}
+.truthlens-card .truthlens-confidence-limitation > span {
+   display: inline-flex;
+   flex: 0 0 auto;
+   color: #6b7280;
+}
+.truthlens-card .truthlens-confidence-limitation > div { min-width: 0; }
