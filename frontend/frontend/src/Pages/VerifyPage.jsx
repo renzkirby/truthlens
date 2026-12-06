@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import Icons from "../components/Icons.jsx";
+import AiConfidence from "../components/verification/AiConfidence.jsx";
+import { getConfidenceExplanation } from "../components/verification/confidenceExplanation.js";
 import { VERDICT_CONFIG } from "../utils/constants";
 import { userFacingErrorMessage } from "../utils/userFacingError";
 import "./VerifyPage.css";
@@ -111,14 +113,6 @@ const VERIFY_RESULT_PRESENTATION = {
 
 const getVerifyResultPresentation = (verdict) =>
    VERIFY_RESULT_PRESENTATION[verdict] || VERIFY_RESULT_PRESENTATION.UNVERIFIED;
-
-const getConfidenceLevel = (value) => {
-   const numericValue = Number(value);
-   if (!Number.isFinite(numericValue)) return "Unavailable";
-   if (numericValue >= 80) return "High";
-   if (numericValue >= 60) return "Moderate";
-   return "Low";
-};
 
 const getAiReminderText = (hasSources) =>
    hasSources
@@ -308,56 +302,6 @@ const VerdictBadge = ({ verdict }) => {
          <Icons name={presentation.badgeIcon} size={15} />
          {config.label}
       </span>
-   );
-};
-
-const AiConfidence = ({ value, context }) => {
-   if (!hasNumericValue(value)) {
-      return (
-         <section className="result-confidence-na" aria-label="AI confidence unavailable">
-            <span aria-hidden="true">
-               <Icons name="help-circle" size={17} />
-            </span>
-            <div>
-               <strong>AI confidence unavailable</strong>
-               <p>No automated confidence score is available for this result.</p>
-            </div>
-         </section>
-      );
-   }
-
-   const numericValue = Number(value);
-   const boundedValue = Math.min(100, Math.max(0, numericValue));
-   const roundedValue = Math.round(boundedValue);
-   const level = getConfidenceLevel(boundedValue);
-
-   return (
-      <section className="ai-confidence" aria-label="AI confidence">
-         <div className="ai-confidence-heading">
-            <span className="ai-confidence-title">
-               <Icons name="activity" size={14} aria-hidden="true" />
-               AI CONFIDENCE
-            </span>
-            <span className="ai-confidence-level">{level}</span>
-            <strong>{roundedValue}%</strong>
-         </div>
-         <div
-            className="ai-confidence-track"
-            role="meter"
-            aria-label="AI confidence"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-valuenow={roundedValue}
-         >
-            <span className="ai-confidence-fill" style={{ width: `${boundedValue}%` }} />
-         </div>
-         <p>
-            {context ||
-               (boundedValue < 50
-                  ? "Low confidence — human review recommended"
-                  : "High confidence based on available data")}
-         </p>
-      </section>
    );
 };
 
@@ -564,7 +508,12 @@ const ResultCard = ({ result }) => {
          </section>
 
          {!isOfficial && !isAdjudication && !isOutOfScope && (
-            <AiConfidence value={result.confidence_score} context={result.score_context} />
+            <AiConfidence
+                key={result.id}
+                value={result.confidence_score}
+                context={result.score_context}
+                explanation={getConfidenceExplanation(result, displayedVerdict)}
+             />
          )}
 
          {!isOutOfScope && (

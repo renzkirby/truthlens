@@ -1839,3 +1839,196 @@
       margin-top: 2px;
    }
 }
+
+
+/* Plain-language confidence criteria. Native details/summary supplies disclosure
+   state and keyboard semantics; no fixed-height panel or animation is required. */
+.ai-confidence-title > span {
+   display: inline-flex;
+   flex: 0 0 auto;
+}
+
+.confidence-explanation {
+   min-width: 0;
+   margin-top: var(--tl-space-3);
+   border-top: 1px solid var(--tl-color-border-default);
+}
+
+.confidence-explanation-toggle {
+   display: flex;
+   align-items: center;
+   gap: var(--tl-space-2);
+   min-height: 44px;
+   padding: var(--tl-space-2) 0;
+   border-radius: var(--tl-radius-sm);
+   color: var(--tl-color-text-body);
+   font-size: 0.8rem;
+   font-weight: 700;
+   line-height: 1.4;
+   list-style: none;
+   cursor: pointer;
+}
+
+.confidence-explanation-toggle::-webkit-details-marker {
+   display: none;
+}
+
+.confidence-explanation-toggle::marker {
+   content: "";
+}
+
+.confidence-explanation-toggle:hover {
+   color: var(--tl-color-brand-primary);
+}
+
+.confidence-explanation-toggle:focus-visible {
+   outline: 2px solid var(--tl-focus-color);
+   outline-offset: 2px;
+}
+
+.confidence-explanation-toggle > span:nth-child(2) {
+   min-width: 0;
+   flex: 1;
+}
+
+.confidence-explanation-toggle-icon,
+.confidence-explanation-chevron {
+   display: inline-flex;
+   flex: 0 0 auto;
+   color: var(--tl-color-text-muted);
+}
+
+.confidence-explanation[open] .confidence-explanation-chevron {
+   transform: rotate(180deg);
+}
+
+.confidence-explanation-body {
+   display: grid;
+   min-width: 0;
+   gap: var(--tl-space-3);
+   padding-top: var(--tl-space-1);
+}
+
+.confidence-criteria {
+   display: grid;
+   gap: var(--tl-space-3);
+   margin: 0;
+   padding: 0;
+   list-style: none;
+}
+
+.confidence-criterion {
+   display: flex;
+   align-items: flex-start;
+   gap: var(--tl-space-3);
+   min-width: 0;
+}
+
+.confidence-criterion + .confidence-criterion {
+   padding-top: var(--tl-space-3);
+   border-top: 1px solid var(--tl-color-border-light);
+}
+
+.confidence-criterion-icon {
+   display: grid;
+   flex: 0 0 34px;
+   width: 34px;
+   height: 34px;
+   place-items: center;
+   border: 1px solid var(--tl-color-border-light);
+   border-radius: var(--tl-radius-md);
+   background: var(--tl-color-bg-subtle);
+   color: var(--tl-color-text-body);
+}
+
+.confidence-criterion-copy {
+   flex: 1;
+   min-width: 0;
+}
+
+.confidence-criterion-heading {
+   display: flex;
+   align-items: baseline;
+   flex-wrap: wrap;
+   gap: var(--tl-space-1) var(--tl-space-2);
+}
+
+.confidence-criterion-heading strong,
+.confidence-limitation strong {
+   color: var(--tl-color-text-main);
+   font-size: 0.8rem;
+   line-height: 1.45;
+}
+
+.confidence-criterion-status {
+   color: var(--tl-color-status-neutral-text);
+   font-size: 0.7rem;
+   font-weight: 700;
+   line-height: 1.4;
+}
+
+.confidence-criterion-status--success {
+   color: var(--tl-color-status-success-text);
+}
+
+.confidence-criterion-status--warning {
+   color: var(--tl-color-status-warning-text);
+}
+
+.confidence-criterion-status--critical {
+   color: var(--tl-color-status-critical-text);
+}
+
+.result-card--modern .confidence-criterion p,
+.result-card--modern .confidence-limitation p {
+   margin: var(--tl-space-1) 0 0;
+   color: var(--tl-color-text-body);
+   font-size: 0.78rem;
+   line-height: 1.55;
+   overflow-wrap: anywhere;
+}
+
+.confidence-limitation {
+   display: flex;
+   align-items: flex-start;
+   gap: var(--tl-space-2);
+   padding: var(--tl-space-3);
+   border: 1px solid var(--tl-color-border-light);
+   border-radius: var(--tl-radius-md);
+   background: var(--tl-color-bg-subtle);
+}
+
+.confidence-limitation > span {
+   display: inline-flex;
+   flex: 0 0 auto;
+   margin-top: 2px;
+   color: var(--tl-color-text-muted);
+}
+
+.confidence-limitation > div {
+   min-width: 0;
+}
+
+.result-card--modern .confidence-caveat {
+   margin: 0;
+   color: var(--tl-color-text-muted);
+   font-size: 0.72rem;
+   line-height: 1.5;
+}
+
+@media (max-width: 520px) {
+   .confidence-criterion {
+      gap: var(--tl-space-2);
+   }
+
+   .confidence-criterion-icon {
+      width: 30px;
+      height: 30px;
+      flex-basis: 30px;
+   }
+
+   .confidence-criterion-heading {
+      flex-direction: column;
+      align-items: flex-start;
+   }
+}
