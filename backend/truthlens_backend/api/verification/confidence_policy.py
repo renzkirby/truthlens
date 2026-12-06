@@ -5,6 +5,7 @@ from numbers import Real
 
 from ..models import VerificationEvidence
 from .evidence_dossier import ReasoningEvidenceGroup
+from .confidence_capture import capture_calibration, capture_guard, carry_trace
 
 
 _UNVERIFIED_MAX = 49.0
@@ -190,7 +191,7 @@ def _contextual_basis_score_context(
     )
 
 
-def _contextual_basis_qualities(verdict_result, verdict, evidence_groups):
+def _contextual_basis_qualities(verdict_result, verdict, evidence_groups, *, selections=None):
     basis_kind = verdict_result.get("contextual_basis_kind")
     basis_ids = verdict_result.get("contextual_basis_evidence_ids")
 
@@ -217,6 +218,7 @@ def _contextual_basis_qualities(verdict_result, verdict, evidence_groups):
 
     for group in evidence_groups:
         best_quality = None
+        best_item = None
         for item in group.evidence:
             evidence_link_id = str(item.evidence_link_id)
             if evidence_link_id not in requested_ids:
@@ -230,12 +232,16 @@ def _contextual_basis_qualities(verdict_result, verdict, evidence_groups):
                 or item.stance not in _CONTEXTUAL_BASIS_STANCES
             ):
                 return None
+            if best_quality is None or quality > best_quality:
+                best_item = item
             best_quality = (
                 quality if best_quality is None else max(best_quality, quality)
             )
 
         if best_quality is not None:
             basis_qualities.append(best_quality)
+            if selections is not None:
+                selections.append((group, best_item, best_quality))
 
     if matched_ids != requested_ids or not basis_qualities:
         return None
@@ -325,10 +331,12 @@ def has_claim_scoped_misleading_support(
 
 
 def _calibrate_contextual_verdict(verdict_result, verdict, confidence, evidence_groups):
+    selections = []
     basis_qualities = _contextual_basis_qualities(
         verdict_result,
         verdict,
         evidence_groups,
+        selections=selections,
     )
     if basis_qualities is None:
         final_score = min(
@@ -344,14 +352,18 @@ def _calibrate_contextual_verdict(verdict_result, verdict, confidence, evidence_
             0,
             complete=False,
         )
-        return result
+        return capture_calibration(
+            verdict_result, result,
+            caps=(("ABSOLUTE_AI_LIMIT", _ABSOLUTE_AI_MAX),
+                  ("CONTEXTUAL_BASIS_LIMIT", _CONTEXTUAL_INCOMPLETE_MAX)),
+            qualities=(), contextual=True, basis_complete=False,
+            contributors=(), conflicts=(),
+        )
 
     source_identity_count = len(basis_qualities)
-    ceiling = min(
-        _ABSOLUTE_AI_MAX,
-        _topology_cap(source_identity_count),
-        _quality_cap(basis_qualities),
-    )
+    topology_limit = _topology_cap(source_identity_count)
+    quality_limit = _quality_cap(basis_qualities)
+    ceiling = min(_ABSOLUTE_AI_MAX, topology_limit, quality_limit)
     final_score = min(confidence, ceiling)
     result = dict(verdict_result)
     result["confidence_score"] = final_score
@@ -361,7 +373,14 @@ def _calibrate_contextual_verdict(verdict_result, verdict, confidence, evidence_
         source_identity_count,
         complete=True,
     )
-    return result
+    return capture_calibration(
+        verdict_result, result,
+        caps=(("ABSOLUTE_AI_LIMIT", _ABSOLUTE_AI_MAX),
+              ("SOURCE_IDENTITY_LIMIT", topology_limit),
+              ("EVIDENCE_QUALITY_LIMIT", quality_limit)),
+        qualities=basis_qualities, contextual=True, basis_complete=True,
+        contributors=selections, conflicts=(),
+    )
 
 
 def enforce_noneditable_fallback_evidence_support(
@@ -406,10 +425,16 @@ def enforce_noneditable_fallback_evidence_support(
             "contextual_basis_kind": "NONE",
             "contextual_basis_evidence_ids": [],
         })
-        return result
+        return capture_guard(
+            verdict_result, result, code="FALLBACK_ASSERTION_INCOMPLETE",
+            kind="SET", status="DOWNGRADED",
+        )
 
     if verdict == "UNVERIFIED":
-        return result
+        return capture_guard(
+            verdict_result, result, code="NONEDITABLE_FALLBACK_SUPPORT",
+            status="NOT_APPLICABLE",
+        )
 
     anchors = {
         str(token).strip().casefold()
@@ -465,7 +490,9 @@ def enforce_noneditable_fallback_evidence_support(
             )
 
     if supported:
-        return result
+        return capture_guard(
+            verdict_result, result, code="NONEDITABLE_FALLBACK_SUPPORT", status="PASSED",
+        )
 
     result.update({
         "verdict": "UNVERIFIED",
@@ -486,7 +513,10 @@ def enforce_noneditable_fallback_evidence_support(
         "contextual_basis_kind": "NONE",
         "contextual_basis_evidence_ids": [],
     })
-    return result
+    return capture_guard(
+        verdict_result, result, code="FALLBACK_IDENTITY_UNSUPPORTED",
+        kind="SET", status="DOWNGRADED",
+    )
 
 
 
@@ -510,7 +540,9 @@ def enforce_decisive_evidence_support(
     verdict = result.get("verdict")
     consistent_stances = _CONSISTENT_STANCES.get(verdict)
     if consistent_stances is None:
-        return result
+        return capture_guard(
+            verdict_result, result, code="DECISIVE_SUPPORT", status="NOT_APPLICABLE",
+        )
 
     assessment_completed = False
     has_usable_assessed_evidence = False
@@ -524,7 +556,9 @@ def enforce_decisive_evidence_support(
                 continue
             has_usable_assessed_evidence = True
             if item.stance in consistent_stances:
-                return result
+                return capture_guard(
+                    verdict_result, result, code="DECISIVE_SUPPORT", status="PASSED",
+                )
 
     # Preserve the original best-effort behavior when assessment is genuinely
     # unavailable. Callers may opt into stricter live-web handling so a completed
@@ -532,7 +566,10 @@ def enforce_decisive_evidence_support(
     if not has_usable_assessed_evidence and not (
         fail_on_completed_low_quality and assessment_completed
     ):
-        return result
+        return capture_guard(
+            verdict_result, result, code="DECISIVE_SUPPORT",
+            status="LOW_QUALITY_PRESERVED" if assessment_completed else "ASSESSMENT_UNAVAILABLE",
+        )
 
     final_score = min(
         _normalized_confidence(result.get("confidence_score", 0)),
@@ -558,7 +595,10 @@ def enforce_decisive_evidence_support(
         "contextual_basis_kind": "NONE",
         "contextual_basis_evidence_ids": [],
     })
-    return result
+    return capture_guard(
+        verdict_result, result, code="DECISIVE_SUPPORT",
+        status="DOWNGRADED", limit=_UNVERIFIED_MAX,
+    )
 
 
 def calibrate_verdict_confidence(
@@ -587,11 +627,13 @@ def calibrate_verdict_confidence(
         result["score_context"] = _score_context(
             verdict, final_score, 0, None,
         )
-        return result
+        return capture_calibration(
+            verdict_result, result, caps=(("UNVERIFIED_LIMIT", _UNVERIFIED_MAX),),
+        )
 
     if verdict in _CONTEXTUAL_VERDICTS:
         return _calibrate_contextual_verdict(
-            result,
+            verdict_result,
             verdict,
             confidence,
             evidence_groups,
@@ -601,46 +643,60 @@ def calibrate_verdict_confidence(
     if consistent_stances is None:
         # Unknown/non-user-facing verdicts are validated elsewhere. Do not
         # silently invent confidence semantics for them.
-        return result
+        return carry_trace(verdict_result, result)
 
     opposing_stances = _OPPOSING_STANCES.get(verdict, frozenset())
     supporting_qualities = []
     conflict_qualities = []
+    contributors = []
+    conflicts = []
 
     for group in evidence_groups:
         best_support = None
         best_conflict = None
+        support_item = None
+        conflict_item = None
         for item in group.evidence:
             quality = _item_quality(item)
             if quality is None or quality < _USABLE_SCORE_FLOOR:
                 continue
             if item.stance in consistent_stances:
+                if best_support is None or quality > best_support:
+                    support_item = item
                 best_support = (
                     quality if best_support is None else max(best_support, quality)
                 )
             if item.stance in opposing_stances:
+                if best_conflict is None or quality > best_conflict:
+                    conflict_item = item
                 best_conflict = (
                     quality if best_conflict is None else max(best_conflict, quality)
                 )
         if best_support is not None:
             supporting_qualities.append(best_support)
+            contributors.append((group, support_item, best_support))
         if best_conflict is not None:
             conflict_qualities.append(best_conflict)
+            if best_conflict >= _MODERATE_CONFLICT_FLOOR:
+                conflicts.append((group, conflict_item, best_conflict))
 
     supporting_group_count = len(supporting_qualities)
-    ceiling = min(
-        _ABSOLUTE_AI_MAX,
-        _topology_cap(supporting_group_count),
-        _quality_cap(supporting_qualities),
-    )
+    topology_limit = _topology_cap(supporting_group_count)
+    quality_limit = _quality_cap(supporting_qualities)
+    ceiling = min(_ABSOLUTE_AI_MAX, topology_limit, quality_limit)
+    caps = [("ABSOLUTE_AI_LIMIT", _ABSOLUTE_AI_MAX),
+            ("SOURCE_IDENTITY_LIMIT", topology_limit),
+            ("EVIDENCE_QUALITY_LIMIT", quality_limit)]
 
     conflict_level = None
     if any(q >= _STRONG_CONFLICT_FLOOR for q in conflict_qualities):
         ceiling = min(ceiling, 75.0)
         conflict_level = "strong"
+        caps.append(("CONFLICT_LIMIT", 75.0))
     elif any(q >= _MODERATE_CONFLICT_FLOOR for q in conflict_qualities):
         ceiling = min(ceiling, 85.0)
         conflict_level = "moderate"
+        caps.append(("CONFLICT_LIMIT", 85.0))
 
     final_score = min(confidence, ceiling)
     result["confidence_score"] = final_score
@@ -650,4 +706,7 @@ def calibrate_verdict_confidence(
         supporting_group_count,
         conflict_level,
     )
-    return result
+    return capture_calibration(
+        verdict_result, result, caps=caps, qualities=supporting_qualities,
+        conflict_level=conflict_level, contributors=contributors, conflicts=conflicts,
+    )

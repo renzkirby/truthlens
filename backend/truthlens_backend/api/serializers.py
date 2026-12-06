@@ -84,6 +84,7 @@ from .adjudication_provenance import (
     get_adjudication_decision_provenance,
     get_claim_adjudication_provenance,
 )
+from .verification.confidence_report import build_confidence_report
 from .rich_text_schema import (
     PROFILE_COMMENT,
     PROFILE_DISCUSSION,
@@ -832,10 +833,23 @@ class ClaimSerializer(serializers.ModelSerializer):
 
 
 class ClaimDeepAnalysisSerializer(ClaimSerializer):
+    confidence_analysis = serializers.SerializerMethodField()
+
+    def get_confidence_analysis(self, obj):
+        # This report already presents automated analysis separately from any
+        # institutional decision. Bind this projection only to the AI fields.
+        return build_confidence_report(
+            getattr(obj, "confidence_breakdown", None),
+            expected_score=obj.consensus_score,
+            expected_verdict=obj.ai_verdict,
+            sources=obj.ai_sources,
+        )
+
     class Meta(ClaimSerializer.Meta):
         fields = ClaimSerializer.Meta.fields + [
             "ai_reasoning",
             "ai_sources",
+            "confidence_analysis",
             "context_text",
             "url_link",
             "claim_fingerprint",
@@ -5296,6 +5310,7 @@ class ClaimMatchSerializer(serializers.Serializer):
     thread_status = serializers.CharField(allow_null=True)
     moderator_notes = serializers.CharField(allow_null=True)
     score_context = serializers.CharField(allow_null=True, required=False)
+    confidence_explanation = serializers.JSONField(required=False, allow_null=True)
     sources = serializers.JSONField(
         required=False,
     )

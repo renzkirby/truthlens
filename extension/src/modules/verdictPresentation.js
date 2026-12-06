@@ -1,3 +1,5 @@
+import { readConfidenceScore, getConfidenceLevel as confidenceLevel } from "./confidenceExplanation.js";
+
 const VERDICT_PRESENTATIONS = Object.freeze({
    FACT: Object.freeze({
       accent: "#10b981",
@@ -60,11 +62,8 @@ export function getVerdictPresentation(verdict) {
 }
 
 export function getConfidenceLevel(value) {
-   const numericValue = Number(value);
-   if (!Number.isFinite(numericValue)) return "Unavailable";
-   if (numericValue >= 80) return "High";
-   if (numericValue >= 60) return "Moderate";
-   return "Low";
+   const score = readConfidenceScore(value);
+   return score === null ? "Unavailable" : confidenceLevel(score);
 }
 
 export function shouldShowAiResultReminder({

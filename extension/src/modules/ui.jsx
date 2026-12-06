@@ -13,16 +13,24 @@ import {
    Search,
    Users,
    ExternalLink,
+   Info,
+   ChevronDown,
+   Layers,
+   Target,
+   ListChecks,
+   BookOpen,
+   Image as ImageIcon,
+   FileText,
 } from "lucide-react";
 import { state } from "./state.js";
 import { loadTruthLensFont } from "./fonts.js";
 import {
    getAiResultReminderText,
-   getConfidenceLevel,
    getVerdictPresentation,
    shouldShowAiResultReminder,
    shouldShowResultActions,
 } from "./verdictPresentation.js";
+import { renderConfidenceCard } from "./confidenceCard.js";
 
 void loadTruthLensFont();
 
@@ -38,7 +46,11 @@ const iconHeroCheck = renderToString(React.createElement(Check, { size: 24, stro
 const iconHeroX = renderToString(React.createElement(X, { size: 24, strokeWidth: 2.5 }));
 const iconAlert = renderToString(React.createElement(AlertTriangle, { size: 16 }));
 const iconHelp = renderToString(React.createElement(HelpCircle, { size: 16 }));
-const iconActivity = renderToString(React.createElement(Activity, { size: 12 }));
+const confidenceIcons = Object.freeze(Object.fromEntries(Object.entries({
+   activity: Activity, help: HelpCircle, info: Info, chevron: ChevronDown,
+   layers: Layers, target: Target, "list-checks": ListChecks, "book-open": BookOpen,
+   search: Search, image: ImageIcon, "file-text": FileText,
+}).map(([key, Icon]) => [key, renderToString(React.createElement(Icon, { size: key === "activity" ? 12 : 15 }))])));
 const iconSearch = renderToString(React.createElement(Search, { size: 16 }));
 const iconUsers = renderToString(React.createElement(Users, { size: 16 }));
 const iconExternal = renderToString(React.createElement(ExternalLink, { size: 12 }));
@@ -360,6 +372,8 @@ function initializeScrollPositionShadows(scrollBody) {
    };
 
    scrollBody.addEventListener("scroll", updateScrollPositionShadows, { passive: true });
+   // A details toggle can change scrollHeight without resizing the scroll viewport.
+   scrollBody.addEventListener("toggle", updateScrollPositionShadows, true);
 
    const resizeObserver = typeof ResizeObserver === "function"
       ? new ResizeObserver(updateScrollPositionShadows)
@@ -373,6 +387,7 @@ function initializeScrollPositionShadows(scrollBody) {
       cancelAnimationFrame(layoutFrame);
       resizeObserver?.disconnect();
       scrollBody.removeEventListener("scroll", updateScrollPositionShadows);
+      scrollBody.removeEventListener("toggle", updateScrollPositionShadows, true);
    };
 }
 
@@ -497,14 +512,12 @@ export function displayResultCard(claim) {
    const {
       verdict,
       summary,
-      confidence_score,
       thread_id,
       final_verdict,
       sources,
       source_url,
       source_type,
       resolution_source,
-      score_context,
       adjudication_review,
    } = claim;
    const id = pathComponent(claim.claim_id || claim.id);
@@ -515,9 +528,6 @@ export function displayResultCard(claim) {
    const ui = getVerdictUI(displayVerdict);
    const isAdjudicated = resolution_source === "ADJUDICATION" && Boolean(final_verdict);
    const isOutOfScope = displayVerdict === "OUT_OF_SCOPE";
-   const confidenceValue = Number(confidence_score);
-   const hasConfidence = Number.isFinite(confidenceValue);
-   const confidenceLevel = hasConfidence ? getConfidenceLevel(confidenceValue) : "Unavailable";
    const adjudicationReview = isRecord(adjudication_review) ? adjudication_review : {};
    const decisionRationale = nonblankText(adjudicationReview.rationale);
    const reviewOrganization = isRecord(adjudicationReview.organization)
@@ -537,42 +547,7 @@ export function displayResultCard(claim) {
               showDomain: true,
            });
 
-   const confidenceHTML =
-      isOutOfScope
-         ? ""
-         : isAdjudicated
-           ? ""
-           : hasConfidence
-             ? `
-            <div class="truthlens-confidence-container">
-               <div class="truthlens-confidence-header">
-                  <div class="truthlens-confidence-title">
-                     ${iconActivity} AI CONFIDENCE
-                  </div>
-                  <span class="truthlens-confidence-level">${escapeHtml(confidenceLevel)}</span>
-                  <div class="truthlens-confidence-value">${confidenceValue}%</div>
-               </div>
-               <div class="truthlens-confidence-bar">
-                  <div class="truthlens-confidence-fill" style="width: ${Math.max(0, Math.min(100, confidenceValue))}%;"></div>
-               </div>
-               <div class="truthlens-score-context">
-                  ${nonblankText(score_context)
-                     ? escapeHtml(score_context)
-                     : confidenceValue < 50
-                       ? "Low confidence — human review recommended"
-                       : "High confidence based on available data"}
-               </div>
-            </div>
-         `
-             : `
-            <section class="truthlens-confidence-na" aria-label="AI confidence unavailable">
-               <span class="truthlens-confidence-na-icon" aria-hidden="true">${iconHelp}</span>
-               <div>
-                  <strong>AI confidence unavailable</strong>
-                  <p>No automated confidence score is available for this result.</p>
-               </div>
-            </section>
-         `;
+   const confidenceHTML = renderConfidenceCard(claim, displayVerdict, confidenceIcons);
 
    const sourceTypeText = nonblankText(source_type);
    const sourceMetadataHTML = isOutOfScope

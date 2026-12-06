@@ -7,6 +7,9 @@ import {
 } from "../hooks/useCommunityAccess";
 import ImageLightbox from "../components/ImageLightbox";
 import Icons from "../components/Icons";
+import ConfidenceAnalysis from "../components/verification/ConfidenceAnalysis.jsx";
+import { normalizeReportSources, readConfidenceReport, prioritizeReportSources, sourceRelationships, sourceCardId } from "../components/verification/confidenceReport.js";
+import { readConfidenceScore } from "../components/verification/confidenceExplanation.js";
 import { API_BASE_URL, VERDICT_META } from "../utils/constants";
 import { userFacingErrorMessage } from "../utils/userFacingError";
 import "./DeepAnalysisPage.css";
@@ -104,13 +107,6 @@ const formatClaimType = (value) => {
       .toLowerCase()
       .replace(/_/g, " ")
       .replace(/^./, (character) => character.toUpperCase());
-};
-
-const getConfidence = (value) => {
-   if (value === null || value === undefined || value === "") return null;
-   const numericValue = Number(value);
-   if (!Number.isFinite(numericValue)) return null;
-   return Math.min(100, Math.max(0, numericValue));
 };
 
 function VerdictBadge({ verdict, labelPrefix }) {
@@ -575,9 +571,12 @@ function DeepAnalysisPage() {
       );
    }
 
-   const aiSources = normalizeSources(claimData.ai_sources);
+   const normalizedAISources = normalizeReportSources(claimData.ai_sources);
+   const validatedConfidenceReport = readConfidenceReport(claimData, normalizedAISources, runStatus);
+   const { sources: aiSources, report: confidenceReport, groups: sourceGroups } =
+      prioritizeReportSources(normalizedAISources.sources, validatedConfidenceReport);
    const hasPersistedAISources = aiSources.some((source) => source.provenance === "PERSISTED_EVIDENCE");
-   const confidence = getConfidence(claimData.consensus_score);
+   const confidence = readConfidenceScore(claimData.consensus_score);
    const claimType = formatClaimType(claimData.claim_type);
    const rawClaimType = typeof claimData.claim_type === "string" ? claimData.claim_type.trim().toUpperCase() : "";
    const updatedDate = formatDate(claimData.last_updated);
@@ -650,41 +649,45 @@ function DeepAnalysisPage() {
                            <p>{claimData.ai_summary || "No AI summary is available for this analysis."}</p>
                         </div>
 
-                        <div className="deep-analysis-confidence-context-grid">
-                           <div className="deep-analysis-confidence">
-                              <div className="deep-analysis-confidence-heading">
-                                 <h3>AI confidence</h3>
-                                 <strong>{confidence === null ? "Not available" : `${Math.round(confidence)}%`}</strong>
-                              </div>
-                              {confidence !== null && (
-                                 <div
-                                    className="deep-analysis-confidence-track"
-                                    role="meter"
-                                    aria-label="AI confidence"
-                                    aria-valuemin="0"
-                                    aria-valuemax="100"
-                                    aria-valuenow={Math.round(confidence)}
-                                 >
-                                    <span style={{ width: `${confidence}%` }} />
+                        {!confidenceReport && (
+                           <div className="deep-analysis-confidence-context-grid">
+                              <div className="deep-analysis-confidence">
+                                 <div className="deep-analysis-confidence-heading">
+                                    <h3>AI confidence</h3>
+                                    <strong>{confidence === null ? "Not available" : `${Math.round(confidence)}%`}</strong>
                                  </div>
-                              )}
-                              <p>
-                                 Model confidence in this automated assessment. It is not human or institutional
-                                 certainty.
-                              </p>
-                           </div>
+                                 {confidence !== null && (
+                                    <div
+                                       className="deep-analysis-confidence-track"
+                                       role="meter"
+                                       aria-label="AI confidence"
+                                       aria-valuemin="0"
+                                       aria-valuemax="100"
+                                       aria-valuenow={Math.round(confidence)}
+                                    >
+                                       <span style={{ width: `${confidence}%` }} />
+                                    </div>
+                                 )}
+                                 <p>
+                                    Model confidence in this automated assessment. It is not human or institutional
+                                    certainty.
+                                 </p>
+                              </div>
 
-                           <div className="deep-analysis-assessment-context">
-                              <h3>AI assessment context</h3>
-                              <p>
-                                 {claimData.score_context ||
-                                    "No additional AI assessment context is available for this analysis."}
-                              </p>
+                              <div className="deep-analysis-assessment-context">
+                                 <h3>AI assessment context</h3>
+                                 <p>
+                                    {claimData.score_context ||
+                                       "No additional AI assessment context is available for this analysis."}
+                                 </p>
+                              </div>
                            </div>
-                        </div>
+                        )}
                      </div>
                   </div>
                </section>
+
+               {confidenceReport && <ConfidenceAnalysis report={confidenceReport} sources={aiSources} />}
 
                <section className="deep-analysis-section" aria-labelledby="ai-rationale-heading">
                   <div className="deep-analysis-section-heading">
@@ -722,30 +725,59 @@ function DeepAnalysisPage() {
                   </div>
 
                   {aiSources.length > 0 ? (
-                     <ol className="deep-analysis-source-list">
-                        {aiSources.map((source, index) => (
-                           <li className="deep-analysis-source" key={`${source.url || source.title}-${index}`}>
-                              <div className="deep-analysis-source-number" aria-hidden="true">
-                                 {String(index + 1).padStart(2, "0")}
-                              </div>
-                              <div className="deep-analysis-source-body">
-                                 <span className="deep-analysis-source-domain">{source.domain}</span>
-                                 <h3>{source.title}</h3>
-                                 {source.snippet && <p>{source.snippet}</p>}
-                                 {source.url ? (
-                                    <a href={source.url} target="_blank" rel="noopener noreferrer">
-                                       Open source
-                                       <Icons name="external-link" size={14} aria-hidden="true" />
-                                    </a>
-                                 ) : (
-                                    <span className="deep-analysis-source-unavailable">
-                                       No safe web link is available.
-                                    </span>
-                                 )}
-                              </div>
-                           </li>
+                     <div className="deep-analysis-source-groups">
+                        {sourceGroups.map((group) => (
+                           <div key={group.key} className="deep-analysis-source-group">
+                              {group.title && (
+                                 <h3 className="deep-analysis-source-group-heading" id={"ai-source-group-" + group.key}>
+                                    {group.title}
+                                    <span>{group.count} {group.count === 1 ? "source" : "sources"}</span>
+                                 </h3>
+                              )}
+                              <ol className="deep-analysis-source-list" start={group.start + 1}
+                                 aria-labelledby={group.title ? "ai-source-group-" + group.key : undefined}>
+                                 {aiSources.slice(group.start, group.start + group.count).map((source, offset) => {
+                                    const index = group.start + offset;
+                                    const relationships = sourceRelationships(confidenceReport, index);
+                                    return (
+                                       <li className={"deep-analysis-source" + (relationships.length ? " deep-analysis-source--attributed" : "") + (group.key === "contributing" ? " deep-analysis-source--contributing" : group.key === "conflicting" ? " deep-analysis-source--conflicting" : "")}
+                                          key={sourceCardId(index)} id={sourceCardId(index)} tabIndex={-1}
+                                          aria-label={"Source " + (index + 1) + ": " + source.title}>
+                                          <div className="deep-analysis-source-number" aria-hidden="true">
+                                             {String(index + 1).padStart(2, "0")}
+                                          </div>
+                                          <div className="deep-analysis-source-body">
+                                             <span className="deep-analysis-source-domain">{source.domain}</span>
+                                             <h3>{source.title}</h3>
+                                             {relationships.length > 0 && (
+                                                <ul className="report-confidence-source-labels" aria-label="Recorded evidence relationships">
+                                                   {relationships.map((relationship) => (
+                                                      <li key={relationship.relationship} className={relationship.contributes ? "report-confidence-status--success" : "report-confidence-status--warning"}>
+                                                         <Icons name={relationship.contributes ? "check-circle" : "alert-triangle"} size={14} />
+                                                         <span>{relationship.relationship}{relationship.count > 1 ? " · " + relationship.count + " source entries" : ""}</span>
+                                                      </li>
+                                                   ))}
+                                                </ul>
+                                             )}
+                                             {source.snippet && <p>{source.snippet}</p>}
+                                             {source.url ? (
+                                                <a href={source.url} target="_blank" rel="noopener noreferrer">
+                                                   Open source
+                                                   <Icons name="external-link" size={14} aria-hidden="true" />
+                                                </a>
+                                             ) : (
+                                                <span className="deep-analysis-source-unavailable">
+                                                   No safe web link is available.
+                                                </span>
+                                             )}
+                                          </div>
+                                       </li>
+                                    );
+                                 })}
+                              </ol>
+                           </div>
                         ))}
-                     </ol>
+                     </div>
                   ) : (
                      <div className="deep-analysis-empty-state">
                         <Icons name="book-open" size={20} aria-hidden="true" />

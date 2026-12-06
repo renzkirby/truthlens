@@ -1155,6 +1155,8 @@ class Claim(models.Model):
     ai_verdict = models.CharField(max_length=20, blank=True, null=True)
     final_verdict = models.CharField(max_length=20, blank=True, null=True)
     consensus_score = models.FloatField(blank=True, null=True)
+    # Internal scoring provenance; never serialize this field directly.
+    confidence_breakdown = models.JSONField(null=True, blank=True, editable=False)
     score_context = models.CharField(max_length=255, null=True, blank=True)
     source_type = models.CharField(max_length=50, blank=True, null=True)
     verified_via = models.CharField(
