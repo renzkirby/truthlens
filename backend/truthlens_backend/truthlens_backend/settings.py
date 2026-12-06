@@ -45,6 +45,11 @@ SUPABASE_ORGANIZATION_LOGOS_BUCKET = (
     or "organization-logos"
 )
 
+SUPABASE_LANDING_PAGE_MEDIA_BUCKET = (
+    os.getenv("SUPABASE_LANDING_PAGE_MEDIA_BUCKET", "landing-page-media")
+    or "landing-page-media"
+)
+
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.getenv("SECRET_KEY")
 

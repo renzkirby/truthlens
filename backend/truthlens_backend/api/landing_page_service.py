@@ -7,6 +7,7 @@ from .landing_page_schema import (
     SCHEMA_VERSION, default_landing_page_content, normalize_landing_page_content,
 )
 from .management_permissions import can_access_management_console
+from .landing_page_media_schema import media_payload, media_references_match
 from .models import AccountabilityEvent, LandingPageRevision, LandingPageState
 
 MANAGE_PLATFORM_CONTENT = "MANAGE_PLATFORM_CONTENT"
@@ -37,10 +38,12 @@ def _public_payload(revision):
         return {
             "version": 0, "schema_version": SCHEMA_VERSION,
             "content": default_landing_page_content(), "published_at": None,
+            "media": media_payload(None),
         }
     return {
         "version": revision.version, "schema_version": revision.schema_version,
         "content": revision.content, "published_at": revision.published_at,
+        "media": media_payload(revision, version=revision.version),
     }
 
 
@@ -57,7 +60,8 @@ def _management_payload(state):
         "generation": state.generation if state else 0,
         "schema_version": state.schema_version if state else SCHEMA_VERSION,
         "draft": content,
-        "has_unpublished_changes": content != published["content"],
+        "has_unpublished_changes": content != published["content"] or not media_references_match(state, revision),
+        "draft_media": media_payload(state, draft=True),
         "updated_at": state.updated_at if state else None,
         "updated_by": state.updated_by_username if state else "",
         "published": {
@@ -129,12 +133,13 @@ def publish_landing_page(*, actor, expected_generation):
     state = _locked_state(expected_generation)
     previous = state.published_revision
     content = normalize_landing_page_content(state.draft_content)
-    if previous and previous.content == content:
+    if previous and previous.content == content and media_references_match(state, previous):
         return _management_payload(state)
     previous_version = previous.version if previous else 0
     revision = LandingPageRevision.objects.create(
         version=previous_version + 1, schema_version=SCHEMA_VERSION, content=content,
         published_by=actor, published_by_username=actor.username,
+        hero_media_id=state.hero_media_id, showcase_media_id=state.showcase_media_id,
     )
     state.published_revision = revision
     state.generation += 1

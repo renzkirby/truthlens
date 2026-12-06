@@ -7502,6 +7502,52 @@ class PartnerSafetyNotice(models.Model):
         ]
 
 
+class LandingPageMediaSource(models.Model):
+    """Private, orientation-corrected source retained for non-destructive cropping."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    byte_size = models.PositiveIntegerField()
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Landing Page media sources cannot be modified.")
+        kwargs["force_insert"] = True
+        return super().save(*args, **kwargs)
+
+
+class LandingPageMedia(models.Model):
+    """Immutable crop and responsive derivative set for a single image slot."""
+
+    class Slot(models.TextChoices):
+        HERO = "hero", "Hero"
+        SHOWCASE = "showcase", "Showcase"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    source = models.ForeignKey(LandingPageMediaSource, on_delete=models.PROTECT, related_name="renditions")
+    slot = models.CharField(max_length=16, choices=Slot.choices)
+    alt = models.CharField(max_length=500)
+    crop = models.JSONField()
+    variant_widths = models.JSONField()
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Landing Page media renditions cannot be modified.")
+        kwargs["force_insert"] = True
+        return super().save(*args, **kwargs)
+
+
 class LandingPageRevision(models.Model):
     """An immutable snapshot created only when platform content is published."""
 
@@ -7514,6 +7560,8 @@ class LandingPageRevision(models.Model):
     )
     published_by_username = models.CharField(max_length=150)
     published_at = models.DateTimeField(auto_now_add=True)
+    hero_media = models.ForeignKey(LandingPageMedia, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    showcase_media = models.ForeignKey(LandingPageMedia, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
 
     def save(self, *args, **kwargs):
         if not self._state.adding:
@@ -7533,6 +7581,8 @@ class LandingPageState(models.Model):
     generation = models.PositiveIntegerField(default=0)
     schema_version = models.PositiveSmallIntegerField(default=1)
     draft_content = models.JSONField()
+    hero_media = models.ForeignKey(LandingPageMedia, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    showcase_media = models.ForeignKey(LandingPageMedia, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True,
         on_delete=models.SET_NULL, related_name="+",

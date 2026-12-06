@@ -4,7 +4,7 @@ from . import views
 from .auth_tokens import SessionTokenRefreshView
 from .notification_stream import notification_stream
 from . import management_views
-from . import landing_page_views
+from . import landing_page_views, landing_page_media_views
 from . import organization_governance_notice_views
 from . import partnership_application_views
 from . import community_account_enforcement_views
@@ -15,6 +15,10 @@ from . import organization_post_views, mixed_community_feed_views
 
 urlpatterns = [
     path("landing-page/", landing_page_views.PublicLandingPageView.as_view(), name="public_landing_page"),
+    path("landing-page/media/<int:version>/<str:slot>/<int:width>/", landing_page_media_views.PublicLandingPageMediaView.as_view(), name="public_landing_page_media"),
+    path("management/content/landing-page/media/<str:slot>/", landing_page_media_views.ManagementLandingPageMediaView.as_view(), name="management_landing_page_media"),
+    path("management/content/landing-page/media/<str:slot>/<uuid:media_id>/original/", landing_page_media_views.ManagementLandingPageOriginalView.as_view(), name="management_landing_page_media_original"),
+    path("management/content/landing-page/media/<str:slot>/<uuid:media_id>/<int:width>/", landing_page_media_views.ManagementLandingPageVariantView.as_view(), name="management_landing_page_media_variant"),
     path("management/content/landing-page/", landing_page_views.ManagementLandingPageView.as_view(), name="management_landing_page"),
     path("management/content/landing-page/publish/", landing_page_views.ManagementLandingPagePublishView.as_view(), name="management_landing_page_publish"),
     path("community-feed/", mixed_community_feed_views.community_feed, name="mixed_community_feed"),
