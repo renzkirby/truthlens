@@ -22,6 +22,9 @@ from PIL import Image
 from supabase import create_client
 
 from .verification.telemetry import record_llm_provider_call
+from .verification.confidence_capture import (
+    capture_origin, capture_prepolicy_cap, carry_trace,
+)
 from .verification.cloudflare_pilot import (
     cloudflare_pilot_enabled,
     call_validated_cloudflare_pilot,
@@ -2592,16 +2595,16 @@ def evaluate_image_claim_with_gfc(
         parsed_result["confidence_score"] = _normalize_verdict_confidence_score(
             parsed_result.get("confidence_score")
         )
-        return parsed_result
+        return capture_origin(parsed_result, "PRIMARY_EVALUATOR", "LEGACY_GFC")
     except LLMProviderUnavailableError:
         raise
     except Exception as e:
         logger.error("GFC AI Error: %s", e)
-        return {
+        return capture_origin({
             "verdict": "UNVERIFIED",
             "summary": "The claim could not be conclusively evaluated from the available official fact-check evidence.",
             "confidence_score": 0,
-        }
+        }, "FALLBACK_ZERO", "LEGACY_EVALUATOR_ERROR")
 
 
 def evaluate_image_claim_with_tavily(
@@ -2687,14 +2690,14 @@ def evaluate_image_claim_with_tavily(
         parsed_result["confidence_score"] = _normalize_verdict_confidence_score(
             parsed_result.get("confidence_score")
         )
-        return parsed_result
+        return capture_origin(parsed_result, "PRIMARY_EVALUATOR", "LEGACY_WEB")
     except Exception as e:
         logger.error("Tavily Evaluator AI Error: %s", e)
-        return {
+        return capture_origin({
             "verdict": "UNVERIFIED",
             "summary": "The claim could not be conclusively evaluated because the available evidence analysis did not complete.",
             "confidence_score": 0,
-        }
+        }, "FALLBACK_ZERO", "LEGACY_EVALUATOR_ERROR")
 
 
 def build_persisted_evidence_prompt(
@@ -2930,7 +2933,7 @@ def _normalize_contextual_basis_metadata(result):
 
     normalized["contextual_basis_kind"] = basis_kind
     normalized["contextual_basis_evidence_ids"] = list(basis_ids)
-    return normalized
+    return carry_trace(result, normalized)
 
 
 def _persisted_evidence_link_ids(evidence_groups):
@@ -2957,7 +2960,7 @@ def _has_persisted_satire_signal(evidence_groups):
 
 
 def _satire_provenance_unverified_result():
-    return {
+    return capture_origin({
         "reasoning": (
             "Persisted evidence raised a material satire/parody provenance question, "
             "but direct same-proposition provenance could not be resolved reliably."
@@ -2975,7 +2978,7 @@ def _satire_provenance_unverified_result():
         ),
         "contextual_basis_kind": "NONE",
         "contextual_basis_evidence_ids": [],
-    }
+    }, "FALLBACK_ZERO", "SATIRE_PROVENANCE_UNRESOLVED")
 
 
 def _bounded_satire_signal_excerpt(value, *, max_chars=700):
@@ -3181,7 +3184,7 @@ def _audit_persisted_satire_provenance(
             raise ValueError(
                 "direct satire provenance evidence did not meet the usable quality floor"
             )
-        return result
+        return capture_origin(result, "RULE_ASSIGNED", "SATIRE_PROVENANCE_AUDIT")
     except Exception as exc:
         logger.warning(
             "Persisted satire provenance audit unavailable (%s): %s",
@@ -3225,7 +3228,7 @@ def _enforce_satire_verdict_eligibility(
 
 
 def _misleading_materiality_unverified_result():
-    return {
+    return capture_origin({
         "reasoning": (
             "The proposed misleading verdict could not be confirmed as material "
             "to the exact submitted proposition using the persisted evidence."
@@ -3242,7 +3245,7 @@ def _misleading_materiality_unverified_result():
         ),
         "contextual_basis_kind": "NONE",
         "contextual_basis_evidence_ids": [],
-    }
+    }, "FALLBACK_ZERO", "MISLEADING_MATERIALITY_UNRESOLVED")
 
 
 def _audit_misleading_materiality(
@@ -3360,7 +3363,7 @@ def _audit_misleading_materiality(
                 raise ValueError(
                     "Misleading materiality audit lacked a valid material basis"
                 )
-        return audited
+        return capture_origin(audited, "SECONDARY_EVALUATOR", "MISLEADING_MATERIALITY_AUDIT")
     except Exception as exc:
         logger.warning(
             "Misleading materiality audit unavailable (%s).",
@@ -3371,18 +3374,17 @@ def _audit_misleading_materiality(
             evidence_groups,
         ):
             result = dict(proposed_result)
-            result["confidence_score"] = min(
-                _normalize_verdict_confidence_score(
-                    result.get("confidence_score", 0)
-                ),
-                85,
-            )
+            normalized = _normalize_verdict_confidence_score(result.get("confidence_score", 0))
+            result["confidence_score"] = min(normalized, 85)
             result["score_context"] = (
                 "Assessed evidence contains both supported and refuted material "
                 f"elements for the submitted claim; final confidence is "
                 f"{result['confidence_score']:g}%."
             )
-            return result
+            return capture_prepolicy_cap(
+                proposed_result, result, normalized=normalized,
+                code="MISLEADING_MATERIALITY_FALLBACK_LIMIT", limit=85,
+            )
         return _misleading_materiality_unverified_result()
 
 
@@ -3440,16 +3442,17 @@ def _deterministic_structured_misleading_result(
     ):
         return None
     result = dict(evaluator_result)
-    result["confidence_score"] = min(
-        _normalize_verdict_confidence_score(result.get("confidence_score", 0)),
-        85,
-    )
+    normalized = _normalize_verdict_confidence_score(result.get("confidence_score", 0))
+    result["confidence_score"] = min(normalized, 85)
     result["score_context"] = (
         "A strict-equivalent Misleading fact-check signal and assessed claim-scoped "
         "support/refutation evidence establish the contextual verdict; final "
         f"confidence is {result['confidence_score']:g}%."
     )
-    return result
+    return capture_prepolicy_cap(
+        evaluator_result, result, normalized=normalized,
+        code="STRUCTURED_MISLEADING_LIMIT", limit=85,
+    )
 
 
 _RELATIONSHIP_AUDIT_EXCERPT_PATTERNS = (
@@ -3767,7 +3770,7 @@ def _bounded_nonconfirmation_refutation_context(
 
 
 def _fake_nonconfirmation_unverified_result():
-    return {
+    return capture_origin({
         "reasoning": (
             "The available refuting evidence contains nonconfirmation or uncertainty "
             "language, but it does not safely establish an affirmative contradiction "
@@ -3785,7 +3788,7 @@ def _fake_nonconfirmation_unverified_result():
         ),
         "contextual_basis_kind": "NONE",
         "contextual_basis_evidence_ids": [],
-    }
+    }, "FALLBACK_ZERO", "FAKE_NONCONFIRMATION_UNRESOLVED")
 
 
 def _audit_fake_nonconfirmation_signal(
@@ -3864,7 +3867,7 @@ def _audit_fake_nonconfirmation_signal(
         )
         audited["contextual_basis_kind"] = "NONE"
         audited["contextual_basis_evidence_ids"] = []
-        return audited
+        return capture_origin(audited, "SECONDARY_EVALUATOR", "FAKE_NONCONFIRMATION_AUDIT")
     except Exception as exc:
         logger.warning(
             "FAKE nonconfirmation audit unavailable (%s): %s",
@@ -4135,7 +4138,7 @@ def _qualified_nonmedia_relationship_basis_ids(
 
 
 def _fake_false_context_unverified_result():
-    return {
+    return capture_origin({
         "reasoning": (
             "The persisted evidence contradicts the submitted claim, but the "
             "available relationship audit could not safely distinguish a fabricated "
@@ -4153,7 +4156,7 @@ def _fake_false_context_unverified_result():
         ),
         "contextual_basis_kind": "NONE",
         "contextual_basis_evidence_ids": [],
-    }
+    }, "FALLBACK_ZERO", "FALSE_CONTEXT_UNRESOLVED")
 
 
 def _audit_fake_false_context_signal(
@@ -4278,14 +4281,14 @@ def _audit_fake_false_context_signal(
                 raise ValueError(
                     "false-context basis did not meet the usable quality floor"
                 )
-            return result
+            return capture_origin(result, "RULE_ASSIGNED", "FALSE_CONTEXT_AUDIT")
 
         if relationship == "FABRICATED_CORE":
             result = dict(evaluator_result)
             result["verdict"] = "FAKE"
             result["contextual_basis_kind"] = "NONE"
             result["contextual_basis_evidence_ids"] = []
-            return result
+            return carry_trace(evaluator_result, result)
 
         return _fake_false_context_unverified_result()
     except Exception as exc:
@@ -4297,7 +4300,7 @@ def _audit_fake_false_context_signal(
 
 
 def _fake_nonmedia_relationship_unverified_result():
-    return {
+    return capture_origin({
         "reasoning": (
             "The persisted evidence contradicts the submitted claim, but the "
             "bounded non-media relationship audit could not safely establish "
@@ -4315,7 +4318,7 @@ def _fake_nonmedia_relationship_unverified_result():
         ),
         "contextual_basis_kind": "NONE",
         "contextual_basis_evidence_ids": [],
-    }
+    }, "FALLBACK_ZERO", "NONMEDIA_RELATIONSHIP_UNRESOLVED")
 
 
 def _render_nonmedia_relationship_candidates(candidates, *, max_chars=900):
@@ -4546,7 +4549,7 @@ def _audit_fake_nonmedia_partial_truth_signal(
                 raise ValueError(
                     "non-media relationship basis did not meet the usable quality floor"
                 )
-            return result
+            return capture_origin(result, "RULE_ASSIGNED", "NONMEDIA_RELATIONSHIP_AUDIT")
 
         if basis_kind not in {None, "NONE"} or basis_ids:
             raise ValueError(
@@ -4558,7 +4561,7 @@ def _audit_fake_nonmedia_partial_truth_signal(
             result["verdict"] = "FAKE"
             result["contextual_basis_kind"] = "NONE"
             result["contextual_basis_evidence_ids"] = []
-            return result
+            return carry_trace(evaluator_result, result)
 
         return _fake_nonmedia_relationship_unverified_result()
     except Exception as exc:
@@ -4570,7 +4573,7 @@ def _audit_fake_nonmedia_partial_truth_signal(
 
 
 def _structured_misleading_signal_unverified_result():
-    return {
+    return capture_origin({
         "reasoning": (
             "A strictly equivalent structured fact-check carried a Misleading "
             "rating, but the persisted evidence did not support a safe final "
@@ -4588,7 +4591,7 @@ def _structured_misleading_signal_unverified_result():
         ),
         "contextual_basis_kind": "NONE",
         "contextual_basis_evidence_ids": [],
-    }
+    }, "FALLBACK_ZERO", "STRUCTURED_MISLEADING_UNRESOLVED")
 
 
 def _audit_structured_misleading_signal(
@@ -4800,7 +4803,7 @@ def _audit_structured_misleading_signal(
                 raise ValueError(
                     "structured misleading basis did not meet the usable quality floor"
                 )
-            return result
+            return capture_origin(result, "RULE_ASSIGNED", "STRUCTURED_MISLEADING_AUDIT")
 
         if basis_kind not in {None, "NONE"} or basis_ids:
             raise ValueError(
@@ -4808,7 +4811,7 @@ def _audit_structured_misleading_signal(
             )
 
         if relationship == "FABRICATED_CORE":
-            return {
+            return capture_origin({
                 "reasoning": reasoning or (
                     "The persisted evidence establishes that the core asserted "
                     "quotation, action, event, policy, or attribution itself was "
@@ -4824,10 +4827,10 @@ def _audit_structured_misleading_signal(
                 "score_context": "Persisted evidence establishes a fabricated core assertion.",
                 "contextual_basis_kind": "NONE",
                 "contextual_basis_evidence_ids": [],
-            }
+            }, "RULE_ASSIGNED", "STRUCTURED_MISLEADING_AUDIT")
 
         if relationship == "FULLY_SUPPORTED":
-            return {
+            return capture_origin({
                 "reasoning": reasoning or (
                     "The persisted evidence supports every material assertion in "
                     "the submitted proposition."
@@ -4840,7 +4843,7 @@ def _audit_structured_misleading_signal(
                 "score_context": "Persisted evidence supports the complete proposition.",
                 "contextual_basis_kind": "NONE",
                 "contextual_basis_evidence_ids": [],
-            }
+            }, "RULE_ASSIGNED", "STRUCTURED_MISLEADING_AUDIT")
 
         return _structured_misleading_signal_unverified_result()
     except Exception as exc:
@@ -4874,7 +4877,7 @@ def evaluate_claim_with_persisted_evidence(
         "contextual_basis_evidence_ids": [],
     }
     if not isinstance(evidence_context, str) or not evidence_context.strip():
-        return unavailable_result
+        return capture_origin(unavailable_result, "FALLBACK_ZERO", "NO_PERSISTED_EVIDENCE")
 
     def persisted_prompt(context):
         return build_persisted_evidence_prompt(
@@ -4924,6 +4927,7 @@ def evaluate_claim_with_persisted_evidence(
             parsed_result["confidence_score"]
         )
 
+        capture_origin(parsed_result, "PRIMARY_EVALUATOR", "PERSISTED_EVIDENCE")
         persisted_satire_provenance = False
         if (
             official_fact_check_resolution == OFFICIAL_FACT_CHECK_RESOLUTION_NONE
@@ -5050,7 +5054,7 @@ def evaluate_claim_with_persisted_evidence(
         raise
     except Exception as exc:
         logger.error("Persisted Evidence Evaluator AI Error: %s", exc)
-        return unavailable_result
+        return capture_origin(unavailable_result, "FALLBACK_ZERO", "PERSISTED_EVALUATOR_ERROR")
 
 
 # URL PIPELINE
@@ -5239,14 +5243,14 @@ def evaluate_url_claim_with_gfc(extracted_text, gfc_data, article_stance="NEUTRA
         parsed_result["confidence_score"] = _normalize_verdict_confidence_score(
             parsed_result.get("confidence_score")
         )
-        return parsed_result
+        return capture_origin(parsed_result, "PRIMARY_EVALUATOR", "LEGACY_GFC")
     except Exception as e:
         logger.error("URL GFC AI Error: %s", e)
-        return {
+        return capture_origin({
             "verdict": "UNVERIFIED",
             "summary": "The claim could not be conclusively evaluated from the available official fact-check evidence.",
             "confidence_score": 0,
-        }
+        }, "FALLBACK_ZERO", "LEGACY_EVALUATOR_ERROR")
 
 
 def evaluate_url_claim_with_tavily(extracted_text, context, article_stance="NEUTRAL"):
@@ -5327,14 +5331,14 @@ def evaluate_url_claim_with_tavily(extracted_text, context, article_stance="NEUT
         parsed_result["confidence_score"] = _normalize_verdict_confidence_score(
             parsed_result.get("confidence_score")
         )
-        return parsed_result
+        return capture_origin(parsed_result, "PRIMARY_EVALUATOR", "LEGACY_WEB")
     except Exception as e:
         logger.error("URL Tavily Evaluator AI Error: %s", e)
-        return {
+        return capture_origin({
             "verdict": "UNVERIFIED",
             "summary": "The claim could not be conclusively evaluated because the available evidence analysis did not complete.",
             "confidence_score": 0,
-        }
+        }, "FALLBACK_ZERO", "LEGACY_EVALUATOR_ERROR")
 
 
 # SHARED UTILITIES

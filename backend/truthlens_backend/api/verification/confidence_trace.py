@@ -39,7 +39,8 @@ ORIGIN_REASONS = {
     "FORENSIC_MODEL": frozenset({"IMAGE_FORENSIC_MODEL"}),
     "FALLBACK_ZERO": frozenset({
         "CONTEXT_LIMITED", "MEDIA_RETRIEVAL_FAILED", "NO_PERSISTED_EVIDENCE",
-        "LEGACY_EVALUATOR_ERROR", "SATIRE_PROVENANCE_UNRESOLVED",
+        "LEGACY_EVALUATOR_ERROR", "PERSISTED_EVALUATOR_ERROR", "WEB_RETRIEVAL_FAILED",
+        "SATIRE_PROVENANCE_UNRESOLVED",
         "MISLEADING_MATERIALITY_UNRESOLVED", "FAKE_NONCONFIRMATION_UNRESOLVED",
         "FALSE_CONTEXT_UNRESOLVED", "NONMEDIA_RELATIONSHIP_UNRESOLVED",
         "STRUCTURED_MISLEADING_UNRESOLVED",
@@ -298,6 +299,9 @@ def _validate_step(raw, previous_score, previous_verdict):
                 _require(verdict in {"FACT", "FAKE"})
             if status == "PASSED":
                 _require(verdict in DECISIVE)
+    elif code == "NORMALIZE_FRACTIONAL_SCORE":
+        _require(status == "NORMALIZED" and limit is None and next_verdict == verdict
+                 and 0 < before < 1 and after == round(before * 100, 6))
     else:
         _choice(code, ZERO_SET_CODES)
         _require(type(status) is str and status == "DOWNGRADED")

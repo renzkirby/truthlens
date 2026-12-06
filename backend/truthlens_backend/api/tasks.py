@@ -63,6 +63,9 @@ from .verification.evidence_dossier import (
     render_compact_reasoning_evidence_dossier,
     render_shared_metadata_reasoning_evidence_dossier,
 )
+from .verification.confidence_capture import (
+    confidence_capture_scope, capture_origin, capture_guard, finalize_result_trace,
+)
 from .verification.confidence_policy import (
     calibrate_verdict_confidence,
     enforce_decisive_evidence_support,
@@ -724,7 +727,7 @@ def _save_context_limited_unverified(claim_id, source_text, *, source_kind):
     )
     _save_claim(
         claim_id,
-        {
+        capture_origin({
             "reasoning": (
                 "The submitted content contains an in-scope factual assertion, "
                 "but a source-bounded claim/query could not be formed without "
@@ -739,7 +742,7 @@ def _save_context_limited_unverified(claim_id, source_text, *, source_kind):
             "score_context": (
                 "No safe source-bounded retrieval query was available for verification."
             ),
-        },
+        }, "FALLBACK_ZERO", "CONTEXT_LIMITED"),
         "Context-Limited Verification",
         excerpt or f"{source_kind.title()} content with unresolved context",
         [],
@@ -1427,6 +1430,14 @@ def _attempt_primary_source_recovery(
             evaluation_groups,
             fail_on_completed_low_quality=True,
         )
+    elif (
+        (is_text_claim or enforce_decisive_support)
+        and gfc_evidence_assessed
+        and official_rating_policy["resolution"] == OFFICIAL_FACT_CHECK_RESOLUTION_FAKE_CONFLICT
+        and recovered.get("verdict") == "FAKE"
+    ):
+        capture_guard(recovered, recovered, code="DECISIVE_SUPPORT",
+                      status="SKIPPED_OFFICIAL_RATING")
     recovered = _apply_noneditable_fallback_verdict_policy(
         recovered,
         evaluation_groups,
@@ -1720,6 +1731,7 @@ def _attempt_satire_provenance_enrichment(
 # IMAGE PIPELINE
 @shared_task
 @verification_telemetry_scope()
+@confidence_capture_scope()
 def snippet_fact_check_process(
     image_hash,
     claim_id,
@@ -1790,11 +1802,11 @@ def snippet_fact_check_process(
                 return
             _save_claim(
                 claim_id,
-                {
+                capture_origin({
                     "verdict": "UNVERIFIED",
                     "summary": "Could not retrieve the submitted image for analysis.",
                     "confidence_score": 0,
-                },
+                }, "FALLBACK_ZERO", "MEDIA_RETRIEVAL_FAILED"),
                 "System Error",
                 "Image retrieval failed",
                 "",
@@ -1882,6 +1894,8 @@ def snippet_fact_check_process(
                 VerificationRun.ProgressStage.FINALIZING_RESULT,
             ):
                 return
+            capture_origin(ai_verdict, "FORENSIC_MODEL", "IMAGE_FORENSIC_MODEL",
+                           scope="IMAGE_FORENSIC")
             _save_claim(
                 claim_id, ai_verdict, "AI Deepfake Detector", "AI Generated Image"
             )
@@ -2060,6 +2074,7 @@ def _finalize_requested_cancellation(run):
 
 @verification_telemetry_scope()
 @llm_provider_scope()
+@confidence_capture_scope()
 def execute_core_text_pipeline(
     raw_text,
     claim_id,
@@ -2404,7 +2419,7 @@ def execute_core_text_pipeline(
             if article_stance == "SATIRE":
                 _save_claim(
                     claim_id,
-                    {
+                    capture_origin({
                         "verdict": "SATIRE",
                         "summary": (
                             "The submitted content comes from a configured satire or parody publication, "
@@ -2413,7 +2428,7 @@ def execute_core_text_pipeline(
                             "not on whether individual exaggerated details resemble real events."
                         ),
                         "confidence_score": 99,
-                    },
+                    }, "RULE_ASSIGNED", "SATIRE_TEXT_IMAGE_SHORTCUT"),
                     "Satire Detection",
                     cleaned_claim,
                     [],
@@ -2742,6 +2757,13 @@ def execute_core_text_pipeline(
                                     ai_verdict,
                                     fact_check_groups,
                                 )
+                            elif (
+                                is_text_claim
+                                and official_rating_policy["resolution"] == OFFICIAL_FACT_CHECK_RESOLUTION_FAKE_CONFLICT
+                                and ai_verdict.get("verdict") == "FAKE"
+                            ):
+                                capture_guard(ai_verdict, ai_verdict, code="DECISIVE_SUPPORT",
+                                              status="SKIPPED_OFFICIAL_RATING")
                             ai_verdict = _apply_noneditable_fallback_verdict_policy(
                                 ai_verdict,
                                 fact_check_groups,
@@ -3069,6 +3091,13 @@ def execute_core_text_pipeline(
                                 evaluation_groups,
                                 fail_on_completed_low_quality=True,
                             )
+                        elif (
+                            is_text_claim and gfc_evidence_assessed
+                            and official_rating_policy["resolution"] == OFFICIAL_FACT_CHECK_RESOLUTION_FAKE_CONFLICT
+                            and ai_verdict.get("verdict") == "FAKE"
+                        ):
+                            capture_guard(ai_verdict, ai_verdict, code="DECISIVE_SUPPORT",
+                                          status="SKIPPED_OFFICIAL_RATING")
                         ai_verdict = _apply_noneditable_fallback_verdict_policy(
                             ai_verdict,
                             evaluation_groups,
@@ -3083,7 +3112,7 @@ def execute_core_text_pipeline(
                             tavily_eval_started_at,
                             verification_run_id=run.pk,
                         )
-                        ai_verdict = {
+                        ai_verdict = capture_origin({
                             "reasoning": (
                                 "No persisted Tavily evidence was available for evaluation."
                             ),
@@ -3095,7 +3124,7 @@ def execute_core_text_pipeline(
                             "score_context": (
                                 "No persisted secondary evidence was available for verification."
                             ),
-                        }
+                        }, "FALLBACK_ZERO", "NO_PERSISTED_EVIDENCE")
 
                 if run is not None:
                     if not _verification_checkpoint(run):
@@ -3379,6 +3408,7 @@ def _validate_url_worker_safety(url, claim_id, run):
 @shared_task
 @verification_telemetry_scope()
 @llm_provider_scope()
+@confidence_capture_scope()
 def url_fact_check_process(
     url,
     claim_id,
@@ -3626,7 +3656,7 @@ def url_fact_check_process(
         if article_stance == "SATIRE":
             _save_claim(
                 claim_id,
-                {
+                capture_origin({
                     "verdict": "SATIRE",
                     "summary": (
                             "The submitted content comes from a configured satire or parody publication, "
@@ -3639,7 +3669,7 @@ def url_fact_check_process(
                         "Submitted URL matches configured satire-source provenance; "
                         "final confidence is 95%."
                     ),
-                },
+                }, "RULE_ASSIGNED", "SATIRE_URL_SHORTCUT"),
                 "Satire Detection",
                 cleaned_claim,
                 url,
@@ -4147,14 +4177,14 @@ def url_fact_check_process(
                     logger.error("Tavily search error for claim %s: %s", claim_id, e)
                     _save_claim(
                         claim_id,
-                        {
+                        capture_origin({
                             "verdict": "UNVERIFIED",
                             "summary": (
                                 "Could not retrieve relevant information "
                                 "to verify the claim."
                             ),
                             "confidence_score": 0,
-                        },
+                        }, "FALLBACK_ZERO", "WEB_RETRIEVAL_FAILED"),
                         "Live Web Search",
                         cleaned_claim,
                         [],
@@ -4278,6 +4308,9 @@ def url_fact_check_process(
                             evaluation_groups,
                             fail_on_completed_low_quality=True,
                         )
+                    else:
+                        capture_guard(ai_verdict, ai_verdict, code="DECISIVE_SUPPORT",
+                                      status="SKIPPED_OFFICIAL_RATING")
                     ai_verdict = _apply_noneditable_fallback_verdict_policy(
                         ai_verdict,
                         evaluation_groups,
@@ -4292,7 +4325,7 @@ def url_fact_check_process(
                         tavily_eval_started_at,
                         verification_run_id=run.pk,
                     )
-                    ai_verdict = {
+                    ai_verdict = capture_origin({
                         "reasoning": (
                             "No persisted Tavily evidence was available for evaluation."
                         ),
@@ -4304,7 +4337,7 @@ def url_fact_check_process(
                         "score_context": (
                             "No persisted secondary evidence was available for verification."
                         ),
-                    }
+                    }, "FALLBACK_ZERO", "NO_PERSISTED_EVIDENCE")
 
             if run is not None:
                 if not _verification_checkpoint(run):
@@ -4533,6 +4566,11 @@ def _save_claim(claim_id, verdict, source_type, context_text, source_urls=None, 
                 "Automated verdicts never represent absolute certainty; "
                 "final confidence is 99%."
             )
+
+        # Validate against the actual save-time score. Phase 2C will persist
+        # this optional snapshot with the primary result; no schema change yet.
+        finalize_result_trace(verdict, expected_score=confidence,
+                              expected_verdict=ai_verdict_value)
 
         if score_context is not None:
             score_context = str(score_context)
