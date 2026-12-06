@@ -42,6 +42,18 @@ class TruthLensSimpleRateThrottle(FailSoftThrottleMixin, SimpleRateThrottle):
     pass
 
 
+class PublicLandingPageRateThrottle(TruthLensSimpleRateThrottle):
+    """Keep anonymous landing reads independent of other public APIs."""
+    scope = "public_landing_page"
+    rate = "60/minute"
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {
+            "scope": self.scope,
+            "ident": self.get_ident(request),
+        }
+
+
 class PublicPolicyRateThrottle(TruthLensSimpleRateThrottle):
     """Bound public document reads independently of authentication and verification."""
     scope = "public_policy"

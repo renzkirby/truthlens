@@ -108,6 +108,8 @@ export const MANAGEMENT_PARTNER_STATUSES = [
 ];
 
 export const MANAGEMENT_GOVERNANCE_ACTIONS = [
+   ["LANDING_PAGE_DRAFT_UPDATED", "Landing Page Draft Updated"],
+   ["LANDING_PAGE_PUBLISHED", "Landing Page Published"],
    ["PARTNERSHIP_APPLICATION_SUBMITTED", "Partnership Application Submitted"],
    ["PARTNERSHIP_APPLICATION_REVIEW_STARTED", "Partnership Application Review Started"],
    ["PARTNERSHIP_APPLICATION_APPROVED", "Partnership Application Approved"],
@@ -185,5 +187,6 @@ export function formatManagementCapability(value) {
    if (value === "MANAGE_VERIFICATION_SPECIALIZATIONS") return "Manage Verification Specializations";
    if (value === "PROVISION_PARTNER_ORGANIZATION") return "Provision Partner Organization";
    if (value === "MANAGE_PLATFORM_STAFF") return "Manage Platform Staff";
+   if (value === "MANAGE_PLATFORM_CONTENT") return "Manage Platform Content";
    return value || "Not recorded";
 }

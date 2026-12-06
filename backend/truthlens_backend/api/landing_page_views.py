@@ -11,6 +11,7 @@ from .landing_page_service import (
     publish_landing_page, save_landing_page_draft,
 )
 from .management_permissions import IsPlatformManagementAdmin
+from .throttles import PublicLandingPageRateThrottle
 
 
 def _response(payload, response_status=status.HTTP_200_OK):
@@ -41,6 +42,7 @@ def _mutation(operation, **kwargs):
 class PublicLandingPageView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [PublicLandingPageRateThrottle]
 
     def get(self, request):
         return _response(get_public_landing_page())

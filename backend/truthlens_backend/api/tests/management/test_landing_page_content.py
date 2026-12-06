@@ -2,16 +2,27 @@ from copy import deepcopy
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.core.cache import cache
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework.test import APITestCase, APIClient
 
 from api.accountability_query_service import list_management_governance_accountability_events
 from api.landing_page_schema import default_landing_page_content, normalize_landing_page_content
-from api.models import AccountabilityEvent, LandingPageRevision, LandingPageState, UserProfile
+from api.models import (
+    AccountabilityEvent, LandingPageRevision, LandingPageState,
+    Organization, OrganizationMembership, UserProfile,
+)
 
 
+@override_settings(CACHES={"default": {
+    "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+    "LOCATION": "landing-page-content-tests",
+}})
 class LandingPageContentTests(APITestCase):
     def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
         self.admin = User.objects.create_superuser("content-admin", "content@example.com", "test-password")
         self.admin_client = APIClient()
         self.admin_client.force_authenticate(self.admin)
@@ -85,7 +96,19 @@ class LandingPageContentTests(APITestCase):
         safety.profile.role = UserProfile.Role.MOD
         safety.profile.save(update_fields=["role"])
         inactive = User.objects.create_superuser("inactive", "inactive@example.com", "test-password", is_active=False)
-        for actor in (regular, staff, safety, inactive):
+        partner_admin = User.objects.create_user("partner-admin")
+        organization = Organization.objects.create(
+            name="CMS Test Partner", slug="cms-test-partner",
+            organization_type=Organization.OrganizationType.FACT_CHECKING,
+            verification_status=Organization.VerificationStatus.VERIFIED,
+            partner_status=Organization.PartnerStatus.ACTIVE,
+        )
+        OrganizationMembership.objects.create(
+            organization=organization, user=partner_admin,
+            role=OrganizationMembership.Role.ADMIN,
+            status=OrganizationMembership.Status.ACTIVE,
+        )
+        for actor in (regular, staff, safety, inactive, partner_admin):
             client = APIClient()
             client.force_authenticate(actor)
             self.assertEqual(client.get(self.management).status_code, 403)
@@ -130,6 +153,10 @@ class LandingPageContentTests(APITestCase):
             self.assertEqual(event["authority"]["capability"], "MANAGE_PLATFORM_CONTENT")
             self.assertEqual(event["resource"]["type"], "LANDING_PAGE")
             self.assertIsNone(event["subject_organization"])
+
+    def test_public_read_has_its_own_throttle_budget(self):
+        for _ in range(8):
+            self.assertEqual(self.client.get(self.public).status_code, 200)
 
     def test_default_schema_round_trip(self):
         self.assertEqual(normalize_landing_page_content(default_landing_page_content()), default_landing_page_content())
