@@ -2896,6 +2896,20 @@ class PublishedResolutionPollingTests(PublicationResolutionFixture):
         self.assertEqual(response.status_code, 200)
         return response.json()
 
+    def assert_pending(self):
+        # Pending polling includes public progress metadata, but must not expose
+        # an institutional result, AI verdict, or related reading as completed.
+        self.assertEqual(self.poll(), {
+            "id": str(self.target.pk),
+            "verdict": "PENDING",
+            "run_status": "PENDING",
+            "cancel_requested": False,
+            "progress": {
+                "phase": "UNDERSTAND", "label": "Starting verification",
+                "step": 1, "total_steps": 4,
+            },
+        })
+
     def test_exact_reference_with_null_ai_verdict_returns_completed_institutional_result(
         self,
     ):
@@ -2950,7 +2964,7 @@ class PublishedResolutionPollingTests(PublicationResolutionFixture):
         self.assertIsNone(result["final_verdict"])
 
     def test_unresolved_claim_with_null_ai_verdict_remains_pending(self):
-        self.assertEqual(self.poll(), {"verdict": "PENDING"})
+        self.assert_pending()
 
     def test_direct_publication_with_null_ai_verdict_is_completed(self):
         with patch("api.views.get_match_result", wraps=get_match_result) as match_result:
@@ -2968,8 +2982,10 @@ class PublishedResolutionPollingTests(PublicationResolutionFixture):
         ):
             with self.subTest(overrides=overrides):
                 reference = self.raw_reference(**overrides)
-                self.assertEqual(self.poll(), {"verdict": "PENDING"})
-                reference.delete()
+                try:
+                    self.assert_pending()
+                finally:
+                    reference.delete()
 
     def test_non_published_publication_does_not_bypass_pending(self):
         self.record()
@@ -2978,7 +2994,7 @@ class PublishedResolutionPollingTests(PublicationResolutionFixture):
                 OfficialFactCheck.objects.filter(pk=self.publication.pk).update(
                     publication_status=publication_status
                 )
-                self.assertEqual(self.poll(), {"verdict": "PENDING"})
+                self.assert_pending()
 
     def test_thread_and_reuse_event_do_not_bypass_pending(self):
         actor = User.objects.create_user(username="resolution-thread-user")
@@ -2990,7 +3006,7 @@ class PublishedResolutionPollingTests(PublicationResolutionFixture):
             match_method=KnowledgeReuseEvent.MatchMethod.EXACT_TEXT,
             query_text=self.canonical,
         )
-        self.assertEqual(self.poll(), {"verdict": "PENDING"})
+        self.assert_pending()
 
     def test_existing_ai_polling_result_is_preserved(self):
         self.target.ai_verdict = "MISLEADING"
@@ -3049,7 +3065,7 @@ class PublishedResolutionPollingTests(PublicationResolutionFixture):
         ):
             # A raw legacy relationship must be invisible without validation.
             self.assertEqual(get_related_published_fact_check_payloads(self.target), [])
-            self.assertEqual(self.poll(), {"verdict": "PENDING"})
+            self.assert_pending()
             # Isolate the polling contract: even an accepted RELATED reading
             # must never make a claim with no verdict appear completed.
             with patch(
@@ -3060,4 +3076,4 @@ class PublishedResolutionPollingTests(PublicationResolutionFixture):
                     len(get_related_published_fact_check_payloads(self.target)),
                     1,
                 )
-                self.assertEqual(self.poll(), {"verdict": "PENDING"})
+                self.assert_pending()

@@ -768,7 +768,8 @@ class EvidenceCaseApiTests(APITestCase):
             ).exists()
         )
         immediate_recompute.assert_called_once_with(self.contributor.id)
-        async_recompute.assert_called_once_with(self.contributor.id)
+        # The post-commit recomputation is synchronous; do not enqueue a duplicate.
+        async_recompute.assert_not_called()
 
     def test_rejected_action_requires_valid_reason_and_records_audit(self):
         self._authenticate(self.partner_moderator)
@@ -894,7 +895,7 @@ class EvidenceCaseApiTests(APITestCase):
         with patch(
             "api.trust_service.recompute_user_trust_score",
             side_effect=RuntimeError("trust unavailable"),
-        ), patch(
+        ) as immediate_recompute, patch(
             "api.tasks.recompute_user_trust_score_task.delay",
             side_effect=RuntimeError("broker unavailable"),
         ) as async_recompute:
@@ -910,7 +911,8 @@ class EvidenceCaseApiTests(APITestCase):
         self.case.refresh_from_db()
         self.assertEqual(self.evidence.evidence_status, "VERIFIED")
         self.assertEqual(self.case.status, ModerationCase.Status.RESOLVED)
-        async_recompute.assert_called_once_with(self.contributor.id)
+        immediate_recompute.assert_called_once_with(self.contributor.id)
+        async_recompute.assert_not_called()
 
     def test_methods_are_read_or_action_only(self):
         self._authenticate(self.lead)

@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import override_settings
 from rest_framework.test import APITestCase
 
@@ -8,9 +9,14 @@ from api.legal_policy import expected_agreement, preview_documents
 from api.models import LegalPolicyPreviewAcceptance
 
 
-@override_settings(APP_ENV="development", DEBUG=True)
+@override_settings(APP_ENV="development", DEBUG=True, CACHES={
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                "LOCATION": "legal-policy-preview-tests"},
+})
 class LegalPolicyPreviewTests(APITestCase):
     def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
         self.user = get_user_model().objects.create_user(
             username="preview-owner", email="preview-owner@example.test", password="StrongPassword123!",
         )
