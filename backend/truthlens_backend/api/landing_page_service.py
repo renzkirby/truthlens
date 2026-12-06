@@ -1,0 +1,147 @@
+"""Platform-owned Landing Page draft and publication lifecycle."""
+from django.contrib.auth import get_user_model
+from django.db import transaction
+
+from .accountability_service import record_accountability_event
+from .landing_page_schema import (
+    SCHEMA_VERSION, default_landing_page_content, normalize_landing_page_content,
+)
+from .management_permissions import can_access_management_console
+from .models import AccountabilityEvent, LandingPageRevision, LandingPageState
+
+MANAGE_PLATFORM_CONTENT = "MANAGE_PLATFORM_CONTENT"
+
+
+class LandingPageConflict(Exception):
+    pass
+
+
+class LandingPageAuthorizationError(Exception):
+    pass
+
+
+def _require_admin(actor):
+    if not can_access_management_console(actor):
+        raise LandingPageAuthorizationError("Platform management administrator access is required.")
+
+
+def _locked_admin(actor):
+    _require_admin(actor)
+    current = get_user_model().objects.select_for_update().filter(pk=actor.pk).first()
+    _require_admin(current)
+    return current
+
+
+def _public_payload(revision):
+    if revision is None:
+        return {
+            "version": 0, "schema_version": SCHEMA_VERSION,
+            "content": default_landing_page_content(), "published_at": None,
+        }
+    return {
+        "version": revision.version, "schema_version": revision.schema_version,
+        "content": revision.content, "published_at": revision.published_at,
+    }
+
+
+def get_public_landing_page():
+    state = LandingPageState.objects.select_related("published_revision").filter(pk=1).first()
+    return _public_payload(state.published_revision if state else None)
+
+
+def _management_payload(state):
+    revision = state.published_revision if state else None
+    published = _public_payload(revision)
+    content = state.draft_content if state else default_landing_page_content()
+    return {
+        "generation": state.generation if state else 0,
+        "schema_version": state.schema_version if state else SCHEMA_VERSION,
+        "draft": content,
+        "has_unpublished_changes": content != published["content"],
+        "updated_at": state.updated_at if state else None,
+        "updated_by": state.updated_by_username if state else "",
+        "published": {
+            **published,
+            "published_by": revision.published_by_username if revision else "",
+        },
+    }
+
+
+def get_landing_page_management(*, actor):
+    _require_admin(actor)
+    state = LandingPageState.objects.select_related("published_revision").filter(pk=1).first()
+    return _management_payload(state)
+
+
+def _locked_state(expected_generation):
+    # The singleton PK also serializes concurrent initial draft creation.
+    LandingPageState.objects.get_or_create(
+        pk=1, defaults={"draft_content": default_landing_page_content()},
+    )
+    state = LandingPageState.objects.select_for_update().get(pk=1)
+    if state.generation != expected_generation:
+        raise LandingPageConflict("Landing Page content has changed. Reload it before trying again.")
+    if state.schema_version != SCHEMA_VERSION:
+        raise LandingPageConflict("The draft uses an unsupported content schema.")
+    return state
+
+
+def _record(actor, action, previous, current):
+    record_accountability_event(
+        action_type=action,
+        resource_type=AccountabilityEvent.ResourceType.LANDING_PAGE,
+        resource_id="landing-page",
+        authority_scope=AccountabilityEvent.AuthorityScope.PLATFORM,
+        actor=actor,
+        capability=MANAGE_PLATFORM_CONTENT,
+        previous_state=previous,
+        new_state=current,
+    )
+
+
+@transaction.atomic
+def save_landing_page_draft(*, actor, expected_generation, content):
+    actor = _locked_admin(actor)
+    content = normalize_landing_page_content(content)
+    state = _locked_state(expected_generation)
+    if state.draft_content == content:
+        return _management_payload(state)
+    previous_generation = state.generation
+    changed_sections = [key for key in content if state.draft_content.get(key) != content[key]]
+    state.draft_content = content
+    state.generation += 1
+    state.updated_by = actor
+    state.updated_by_username = actor.username
+    state.save(update_fields=[
+        "draft_content", "generation", "updated_by", "updated_by_username", "updated_at",
+    ])
+    _record(
+        actor, AccountabilityEvent.ActionType.LANDING_PAGE_DRAFT_UPDATED,
+        {"generation": previous_generation},
+        {"generation": state.generation, "changed_sections": changed_sections},
+    )
+    return _management_payload(state)
+
+
+@transaction.atomic
+def publish_landing_page(*, actor, expected_generation):
+    actor = _locked_admin(actor)
+    state = _locked_state(expected_generation)
+    previous = state.published_revision
+    content = normalize_landing_page_content(state.draft_content)
+    if previous and previous.content == content:
+        return _management_payload(state)
+    previous_version = previous.version if previous else 0
+    revision = LandingPageRevision.objects.create(
+        version=previous_version + 1, schema_version=SCHEMA_VERSION, content=content,
+        published_by=actor, published_by_username=actor.username,
+    )
+    state.published_revision = revision
+    state.generation += 1
+    state.save(update_fields=["published_revision", "generation"])
+    _record(
+        actor, AccountabilityEvent.ActionType.LANDING_PAGE_PUBLISHED,
+        {"version": previous_version},
+        {"version": revision.version, "generation": state.generation},
+    )
+    return _management_payload(state)

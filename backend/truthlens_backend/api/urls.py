@@ -4,6 +4,7 @@ from . import views
 from .auth_tokens import SessionTokenRefreshView
 from .notification_stream import notification_stream
 from . import management_views
+from . import landing_page_views
 from . import organization_governance_notice_views
 from . import partnership_application_views
 from . import community_account_enforcement_views
@@ -13,6 +14,9 @@ from . import legal_policy_views
 from . import organization_post_views, mixed_community_feed_views
 
 urlpatterns = [
+    path("landing-page/", landing_page_views.PublicLandingPageView.as_view(), name="public_landing_page"),
+    path("management/content/landing-page/", landing_page_views.ManagementLandingPageView.as_view(), name="management_landing_page"),
+    path("management/content/landing-page/publish/", landing_page_views.ManagementLandingPagePublishView.as_view(), name="management_landing_page_publish"),
     path("community-feed/", mixed_community_feed_views.community_feed, name="mixed_community_feed"),
     path("organizations/<uuid:organization_id>/posts/", organization_post_views.manage_posts, name="manage_partner_posts"),
     path("organizations/<uuid:organization_id>/posts/<uuid:post_id>/", organization_post_views.manage_post, name="manage_partner_post"),

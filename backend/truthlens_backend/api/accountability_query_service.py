@@ -103,6 +103,8 @@ DOMAIN_ACTIONS = {
         AccountabilityEvent.ActionType.FACTUAL_CORRECTION_PUBLISHED,
     ),
     AccountabilityDomain.PLATFORM_GOVERNANCE: (
+        AccountabilityEvent.ActionType.LANDING_PAGE_DRAFT_UPDATED,
+        AccountabilityEvent.ActionType.LANDING_PAGE_PUBLISHED,
         AccountabilityEvent.ActionType.PARTNERSHIP_APPLICATION_SUBMITTED,
         AccountabilityEvent.ActionType.PARTNERSHIP_APPLICATION_REVIEW_STARTED,
         AccountabilityEvent.ActionType.PARTNERSHIP_APPLICATION_APPROVED,
@@ -213,6 +215,7 @@ DOMAIN_RESOURCES = {
         AccountabilityEvent.ResourceType.OFFICIAL_FACT_CHECK,
     },
     AccountabilityDomain.PLATFORM_GOVERNANCE: {
+        AccountabilityEvent.ResourceType.LANDING_PAGE,
         AccountabilityEvent.ResourceType.CLAIM,
         AccountabilityEvent.ResourceType.ORGANIZATION,
         AccountabilityEvent.ResourceType.PARTNERSHIP_APPLICATION,
@@ -232,6 +235,8 @@ MANAGEMENT_GOVERNANCE_ACTIONS = DOMAIN_ACTIONS[
     AccountabilityDomain.PLATFORM_GOVERNANCE
 ]
 MANAGEMENT_GOVERNANCE_ACTION_CAPABILITIES = {
+    AccountabilityEvent.ActionType.LANDING_PAGE_DRAFT_UPDATED: "MANAGE_PLATFORM_CONTENT",
+    AccountabilityEvent.ActionType.LANDING_PAGE_PUBLISHED: "MANAGE_PLATFORM_CONTENT",
     AccountabilityEvent.ActionType.PARTNERSHIP_APPLICATION_REVIEW_STARTED: (
         MANAGE_PARTNER_ORGANIZATION
     ),
@@ -561,6 +566,11 @@ def _management_governance_queryset():
     governance_pairs = Q()
     for action_type, capability in MANAGEMENT_GOVERNANCE_ACTION_CAPABILITIES.items():
         if action_type in {
+            AccountabilityEvent.ActionType.LANDING_PAGE_DRAFT_UPDATED,
+            AccountabilityEvent.ActionType.LANDING_PAGE_PUBLISHED,
+        }:
+            resource_type = AccountabilityEvent.ResourceType.LANDING_PAGE
+        elif action_type in {
             AccountabilityEvent.ActionType.ORGANIZATION_INVITATION_CREATED,
             AccountabilityEvent.ActionType.ORGANIZATION_INVITATION_RESENT,
             AccountabilityEvent.ActionType.ORGANIZATION_INVITATION_CANCELLED,
