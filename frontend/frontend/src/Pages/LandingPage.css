@@ -2854,3 +2854,21 @@
    }
 }
 
+
+/* Managed copy may contain longer words than the built-in content. */
+:where(.landing-page) {
+   overflow-wrap: anywhere;
+}
+
+:where(.landing-page) .hero-buttons,
+:where(.landing-page) .final-cta-actions,
+:where(.landing-page) .hero-capabilities,
+:where(.landing-page) .feature-meta {
+   flex-wrap: wrap;
+}
+
+:where(.landing-page) .hero-buttons > *,
+:where(.landing-page) .final-cta-actions > * {
+   max-width: 100%;
+   white-space: normal;
+}

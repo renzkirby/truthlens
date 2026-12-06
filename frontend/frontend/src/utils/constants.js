@@ -85,6 +85,9 @@ export const NOTIFICATION_SSE_ENABLED =
 
 // Common API endpoints (relative paths)
 export const API_ENDPOINTS = {
+   PUBLIC_LANDING_PAGE: "landing-page/",
+   MANAGEMENT_LANDING_PAGE: "management/content/landing-page/",
+   MANAGEMENT_LANDING_PAGE_PUBLISH: "management/content/landing-page/publish/",
    // Management Console governance
    MANAGEMENT_OVERVIEW: "management/overview/",
    MANAGEMENT_PLATFORM_STAFF: "management/platform-staff/",
