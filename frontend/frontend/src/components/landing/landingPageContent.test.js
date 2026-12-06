@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { LANDING_PAGE_DEFAULTS } from "./landingPageDefaults.js";
 import {
    landingPageFieldLimit, landingPageFieldPath, readLandingPageContent,
-   readLandingPageManagement, replaceLandingPageField, validateLandingPageDraft,
+   landingPageContentMatches, readLandingPageManagement, replaceLandingPageField,
+   restoreLandingPageDefaults, validateLandingPageDraft,
 } from "./landingPageContent.js";
 
 test("frontend fallback mirrors the backend's existing content", () => {
@@ -50,4 +51,32 @@ test("management payload requires both a complete draft and public snapshot", ()
    assert.deepEqual(readLandingPageManagement(payload), payload);
    assert.equal(readLandingPageManagement({ ...payload, generation: -1 }), null);
    assert.equal(readLandingPageManagement({ ...payload, published: {} }), null);
+});
+
+test("restoring one section keeps other edits and does not mutate the saved draft", () => {
+   const saved = replaceLandingPageField(LANDING_PAGE_DEFAULTS, ["hero", "title"], "Published heading");
+   const draft = replaceLandingPageField(saved, ["features", "cards", 0, "title"], "Edited feature");
+   const restored = restoreLandingPageDefaults(draft, "hero");
+   assert.deepEqual(restored.hero, LANDING_PAGE_DEFAULTS.hero);
+   assert.notEqual(restored.hero, LANDING_PAGE_DEFAULTS.hero);
+   assert.equal(restored.features.cards[0].title, "Edited feature");
+   assert.equal(saved.hero.title, "Published heading");
+   assert.equal(draft.hero.title, "Published heading");
+   assert.equal(landingPageContentMatches(restored, LANDING_PAGE_DEFAULTS), false);
+   assert.equal(validateLandingPageDraft(restored).valid, true);
+});
+
+test("restoring all sections returns an independent valid copy of the defaults", () => {
+   const draft = replaceLandingPageField(LANDING_PAGE_DEFAULTS, ["hero", "title"], "Edited headline");
+   const restored = restoreLandingPageDefaults(draft);
+   assert.equal(landingPageContentMatches(restored, LANDING_PAGE_DEFAULTS), true);
+   assert.equal(validateLandingPageDraft(restored).valid, true);
+   assert.equal(draft.hero.title, "Edited headline");
+   restored.features.cards[0].tags[0] = "Changed only in restored copy";
+   assert.notEqual(LANDING_PAGE_DEFAULTS.features.cards[0].tags[0], restored.features.cards[0].tags[0]);
+});
+
+test("restoring an unknown section is rejected instead of resetting the page", () => {
+   assert.throws(() => restoreLandingPageDefaults(LANDING_PAGE_DEFAULTS, "unknown"), RangeError);
+   assert.throws(() => restoreLandingPageDefaults(LANDING_PAGE_DEFAULTS, "__proto__"), RangeError);
 });

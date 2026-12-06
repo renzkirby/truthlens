@@ -231,3 +231,17 @@
       grid-template-columns: 1fr;
    }
 }
+
+.landing-content-editor__header-actions,
+.landing-content-editor__section-heading {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: space-between;
+   gap: var(--tl-space-3);
+}
+
+.landing-content-editor__section-heading > div {
+   flex: 1 1 250px;
+   min-width: 0;
+}

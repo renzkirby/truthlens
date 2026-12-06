@@ -20,6 +20,7 @@ import {
    landingPageFieldPath,
    readLandingPageManagement,
    replaceLandingPageField,
+   restoreLandingPageDefaults,
    validateLandingPageDraft,
 } from "../components/landing/landingPageContent";
 import "./ManagementLandingPage.css";
@@ -92,6 +93,23 @@ function ContentFields({ template, value, path, errors, onChange }) {
    );
 }
 
+function ContentPageHeader({ restoreAction }) {
+   return (
+      <ManagementPageHeader
+         title="Landing Page"
+         subtitle="Manage the text and publishing lifecycle of the public Landing Page."
+         actions={
+            <div className="landing-content-editor__header-actions">
+               <Link className="management-inline-link" to="/landing" target="_blank" rel="noopener noreferrer">
+                  View public page <Icons name="external-link" size={16} />
+               </Link>
+               {restoreAction}
+            </div>
+         }
+      />
+   );
+}
+
 function LandingPageEditor({ initialState, onReload }) {
    const { authFetch } = useAuth();
    const [server, setServer] = useState(initialState);
@@ -105,6 +123,8 @@ function LandingPageEditor({ initialState, onReload }) {
    const [confirm, setConfirm] = useState("");
    const dirty = !landingPageContentMatches(draft, server.draft);
    const publishable = server.has_unpublished_changes || server.published.version === 0;
+   const allDefaults = landingPageContentMatches(draft, LANDING_PAGE_DEFAULTS);
+   const sectionDefaults = landingPageContentMatches(draft[section], LANDING_PAGE_DEFAULTS[section]);
 
    useEffect(() => {
       if (!dirty && !busy) return undefined;
@@ -186,7 +206,62 @@ function LandingPageEditor({ initialState, onReload }) {
    };
 
    const sectionLabel = LANDING_PAGE_SECTIONS.find(([key]) => key === section)?.[1];
+   const restoreDefaults = (targetSection = null) => {
+      if (busy || conflict) return;
+      const next = restoreLandingPageDefaults(draft, targetSection);
+      const nextErrors = targetSection === null ? {} : Object.fromEntries(
+         Object.entries(errors).filter(([field]) =>
+            field !== "content." + targetSection && !field.startsWith("content." + targetSection + ".")),
+      );
+      setDraft(next);
+      setErrors(nextErrors);
+      setError(Object.keys(nextErrors).length ? "Review the highlighted fields before saving the draft." : "");
+      const scope = targetSection === null ? "All Landing Page defaults" : sectionLabel + " defaults";
+      setFeedback(scope + " restored." + (
+         landingPageContentMatches(next, server.draft)
+            ? " The editor now matches the saved draft."
+            : " Save your draft to keep these changes."
+      ) + " Public content has not changed.");
+      setConfirm("");
+   };
+
+   const dialogCopy = {
+      publish: {
+         title: "Publish Landing Page?",
+         description: "The saved draft will become the public Landing Page. The previous published version will remain in the revision history.",
+         label: "Publish Landing Page",
+      },
+      reload: {
+         title: "Reload the server draft?",
+         description: "Unsaved local changes will be lost. The latest saved draft will be loaded from the server.",
+         label: "Reload draft",
+      },
+      discard: {
+         title: "Discard unsaved edits?",
+         description: "Your unsaved edits will be lost. The last saved draft will remain unchanged.",
+         label: "Discard edits",
+      },
+      "restore-all": {
+         title: "Restore all Landing Page defaults?",
+         description: "All editable sections will be replaced with their original TruthLens content. This affects the editor only; your saved draft and public page remain unchanged until you save and publish.",
+         label: "Restore all defaults",
+      },
+      "restore-section": {
+         title: "Restore " + sectionLabel + " defaults?",
+         description: "This section will be replaced with its original TruthLens content. Other sections will remain unchanged. Your saved draft and public page remain unchanged until you save and publish.",
+         label: "Restore section defaults",
+      },
+   }[confirm];
+
    return (
+      <>
+      <ContentPageHeader restoreAction={
+         <Button variant="secondary" leadingIcon={<Icons name="refresh-cw" size={17} />}
+            disabled={allDefaults || Boolean(busy) || conflict}
+            onClick={() => setConfirm("restore-all")}>
+            Restore all defaults
+         </Button>
+      } />
       <div className="landing-content-editor">
          <div className="landing-content-editor__status" aria-label="Content status">
             <article>
@@ -235,9 +310,16 @@ function LandingPageEditor({ initialState, onReload }) {
                })}
             </nav>
             <section className="landing-content-editor__section" aria-labelledby="landing-content-section-heading">
-               <div className="management-section__heading">
-                  <h2 id="landing-content-section-heading">{sectionLabel}</h2>
-                  <p>{SECTION_DESCRIPTIONS[section]}</p>
+               <div className="management-section__heading landing-content-editor__section-heading">
+                  <div>
+                     <h2 id="landing-content-section-heading">{sectionLabel}</h2>
+                     <p>{SECTION_DESCRIPTIONS[section]}</p>
+                  </div>
+                  <Button variant="secondary" density="compact" leadingIcon={<Icons name="refresh-cw" size={16} />}
+                     disabled={sectionDefaults || Boolean(busy) || conflict}
+                     onClick={() => setConfirm("restore-section")}>
+                     Restore section defaults
+                  </Button>
                </div>
                <fieldset className="landing-content-editor__fieldset" disabled={Boolean(busy) || conflict}>
                   <ContentFields template={LANDING_PAGE_DEFAULTS[section]} value={draft[section]}
@@ -265,21 +347,21 @@ function LandingPageEditor({ initialState, onReload }) {
          </div>
          <ManagementConfirmDialog
             open={Boolean(confirm)}
-            title={confirm === "publish" ? "Publish Landing Page?" : confirm === "reload" ? "Reload the server draft?" : "Discard unsaved edits?"}
-            description={confirm === "publish"
-               ? "The saved draft will become the public Landing Page. The previous published version will remain in the revision history."
-               : confirm === "reload" ? "Unsaved local changes will be lost. The latest saved draft will be loaded from the server."
-                  : "Your unsaved edits will be lost. The last saved draft will remain unchanged."}
-            confirmLabel={confirm === "publish" ? "Publish Landing Page" : confirm === "reload" ? "Reload draft" : "Discard edits"}
-            confirmVariant={confirm === "publish" ? "primary" : "destructive"}
+            title={dialogCopy?.title}
+            description={dialogCopy?.description}
+            confirmLabel={dialogCopy?.label}
+            confirmVariant={["publish", "restore-all", "restore-section"].includes(confirm) ? "primary" : "destructive"}
             onClose={() => setConfirm("")}
             onConfirm={() => {
                if (confirm === "publish") mutate("publish");
                else if (confirm === "reload") onReload();
-               else discard();
+               else if (confirm === "restore-all") restoreDefaults();
+               else if (confirm === "restore-section") restoreDefaults(section);
+               else if (confirm === "discard") discard();
             }}
          />
       </div>
+      </>
    );
 }
 
@@ -289,8 +371,7 @@ export default function ManagementLandingPage() {
    const error = request.error || (!request.loading && !payload ? "The Landing Page content format is not supported. Reload or contact the platform operator." : "");
    return (
       <div className="management-page">
-         <ManagementPageHeader title="Landing Page" subtitle="Manage the text and publishing lifecycle of the public Landing Page."
-            actions={<Link className="management-inline-link" to="/landing" target="_blank" rel="noopener noreferrer">View public page <Icons name="external-link" size={16} /></Link>} />
+         {(request.loading || error || !payload) && <ContentPageHeader />}
          <ManagementRequestState loading={request.loading} error={error} onRetry={request.retry}>
             {payload && <LandingPageEditor initialState={payload} onReload={request.retry} />}
          </ManagementRequestState>

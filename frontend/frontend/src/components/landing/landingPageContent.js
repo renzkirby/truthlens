@@ -120,3 +120,15 @@ export function replaceLandingPageField(content, path, value) {
 export function landingPageContentMatches(left, right) {
    return JSON.stringify(left) === JSON.stringify(right);
 }
+
+/** Restore built-in defaults without modifying the saved draft or default template. */
+export function restoreLandingPageDefaults(content, section = null) {
+   if (section === null) return structuredClone(LANDING_PAGE_DEFAULTS);
+   if (!LANDING_PAGE_SECTIONS.some(([key]) => key === section)) {
+      throw new RangeError("Unknown Landing Page section.");
+   }
+   return {
+      ...content,
+      [section]: structuredClone(LANDING_PAGE_DEFAULTS[section]),
+   };
+}
