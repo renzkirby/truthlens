@@ -1,6 +1,6 @@
 # AI Confidence Score Breakdown — Phase 1 design contract
 
-Status: Phase 2A trace primitives implemented; runtime integration pending (Final Defense Revision 2).
+Status: Phase 2B scoring-path instrumentation implemented; persistence and API integration pending (Final Defense Revision 2).
 Audit baseline: `5eba3849505ea5ce73ee9951587fff200dd59352`.
 This document does not change the running system, scoring rules, prompts, dependencies, or pipeline version.
 
@@ -96,3 +96,7 @@ Phase 1 acceptance: document reviewed and contract agreed; no runtime changes. P
 ## Phase 2A implementation notes
 
 The standalone `api/verification/confidence_trace.py` defines immutable trace, factor and step records, explicit origin_reason and step status codes, strict snapshot validation and detached reuse. evaluated_verdict identifies the verdict to which the recorded metrics belong even if a later guard downgrades it. The allowlisted enums in the module are the v1 contract; future instrumentation may refine them before public exposure. Validation checks observed cap values against recorded metrics and rejects stale/malformed snapshots. It does not perform the actual verification or modify confidence_policy.py. The trace starts with an already-normalized selected score; no second normalization. The future call sites must explicitly catch optional metadata errors and keep primary analysis unaffected. Phase 2B must confirm all enumerated code paths and ensure trace capture is server-owned (not provider JSON). Phase 2A introduces no migration or runtime import. Run the focused tests using the dedicated test settings and --keepdb.
+
+## Phase 2B instrumentation
+
+The selected result dictionary remains unchanged. A bounded task-local ContextVar sidecar retains strong references to actual server-created result objects and immutable traces; copies transfer metadata only at audited boundaries, and scopes reset even after errors. Provider-supplied keys cannot authorize a trace. Each selected evaluation (including recovery) starts an independent trace. The policy records its actual group quality aggregates, contextual basis status, limits and safeguard outcomes; service boundaries distinguish model outputs, secondary audits, fixed-rule scores and explicit zero fallbacks. The existing double fractional normalization on the two upstream 85-cap paths is preserved and recorded if it changes the already-normalized score; this is compatibility documentation, not a methodology change. The final save boundary validates the selected trace against the existing final stored values; it currently discards the return value until Phase 2C adds the nullable snapshot field. No historical data, cache logic, API contract, provider calls or database schema changes in Phase 2B. A missing or malformed trace never blocks ordinary verification. Focused tests exercise actual evaluator paths using mocked providers, cap boundaries, guard outcomes, scope isolation, and output parity. Full end-to-end persistence, cache, cancellation and query-count tests remain Phase 2C/4 work.
