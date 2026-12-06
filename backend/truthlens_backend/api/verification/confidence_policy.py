@@ -191,7 +191,7 @@ def _contextual_basis_score_context(
     )
 
 
-def _contextual_basis_qualities(verdict_result, verdict, evidence_groups):
+def _contextual_basis_qualities(verdict_result, verdict, evidence_groups, *, selections=None):
     basis_kind = verdict_result.get("contextual_basis_kind")
     basis_ids = verdict_result.get("contextual_basis_evidence_ids")
 
@@ -218,6 +218,7 @@ def _contextual_basis_qualities(verdict_result, verdict, evidence_groups):
 
     for group in evidence_groups:
         best_quality = None
+        best_item = None
         for item in group.evidence:
             evidence_link_id = str(item.evidence_link_id)
             if evidence_link_id not in requested_ids:
@@ -231,12 +232,16 @@ def _contextual_basis_qualities(verdict_result, verdict, evidence_groups):
                 or item.stance not in _CONTEXTUAL_BASIS_STANCES
             ):
                 return None
+            if best_quality is None or quality > best_quality:
+                best_item = item
             best_quality = (
                 quality if best_quality is None else max(best_quality, quality)
             )
 
         if best_quality is not None:
             basis_qualities.append(best_quality)
+            if selections is not None:
+                selections.append((group, best_item, best_quality))
 
     if matched_ids != requested_ids or not basis_qualities:
         return None
@@ -326,10 +331,12 @@ def has_claim_scoped_misleading_support(
 
 
 def _calibrate_contextual_verdict(verdict_result, verdict, confidence, evidence_groups):
+    selections = []
     basis_qualities = _contextual_basis_qualities(
         verdict_result,
         verdict,
         evidence_groups,
+        selections=selections,
     )
     if basis_qualities is None:
         final_score = min(
@@ -350,6 +357,7 @@ def _calibrate_contextual_verdict(verdict_result, verdict, confidence, evidence_
             caps=(("ABSOLUTE_AI_LIMIT", _ABSOLUTE_AI_MAX),
                   ("CONTEXTUAL_BASIS_LIMIT", _CONTEXTUAL_INCOMPLETE_MAX)),
             qualities=(), contextual=True, basis_complete=False,
+            contributors=(), conflicts=(),
         )
 
     source_identity_count = len(basis_qualities)
@@ -371,6 +379,7 @@ def _calibrate_contextual_verdict(verdict_result, verdict, confidence, evidence_
               ("SOURCE_IDENTITY_LIMIT", topology_limit),
               ("EVIDENCE_QUALITY_LIMIT", quality_limit)),
         qualities=basis_qualities, contextual=True, basis_complete=True,
+        contributors=selections, conflicts=(),
     )
 
 
@@ -639,26 +648,37 @@ def calibrate_verdict_confidence(
     opposing_stances = _OPPOSING_STANCES.get(verdict, frozenset())
     supporting_qualities = []
     conflict_qualities = []
+    contributors = []
+    conflicts = []
 
     for group in evidence_groups:
         best_support = None
         best_conflict = None
+        support_item = None
+        conflict_item = None
         for item in group.evidence:
             quality = _item_quality(item)
             if quality is None or quality < _USABLE_SCORE_FLOOR:
                 continue
             if item.stance in consistent_stances:
+                if best_support is None or quality > best_support:
+                    support_item = item
                 best_support = (
                     quality if best_support is None else max(best_support, quality)
                 )
             if item.stance in opposing_stances:
+                if best_conflict is None or quality > best_conflict:
+                    conflict_item = item
                 best_conflict = (
                     quality if best_conflict is None else max(best_conflict, quality)
                 )
         if best_support is not None:
             supporting_qualities.append(best_support)
+            contributors.append((group, support_item, best_support))
         if best_conflict is not None:
             conflict_qualities.append(best_conflict)
+            if best_conflict >= _MODERATE_CONFLICT_FLOOR:
+                conflicts.append((group, conflict_item, best_conflict))
 
     supporting_group_count = len(supporting_qualities)
     topology_limit = _topology_cap(supporting_group_count)
@@ -688,5 +708,5 @@ def calibrate_verdict_confidence(
     )
     return capture_calibration(
         verdict_result, result, caps=caps, qualities=supporting_qualities,
-        conflict_level=conflict_level,
+        conflict_level=conflict_level, contributors=contributors, conflicts=conflicts,
     )

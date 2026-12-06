@@ -8,9 +8,11 @@ closed without influencing the primary decision.
 """
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import asdict, replace
 import logging
 
 from .confidence_trace import BASIS_KINDS, ConfidenceFactors, start_trace
+from .confidence_attribution import capture_attribution
 
 logger = logging.getLogger(__name__)
 _MAX_RESULTS = 128
@@ -114,7 +116,8 @@ def capture_prepolicy_cap(previous, result, *, normalized, code, limit):
 
 
 def capture_calibration(previous, result, *, caps, qualities=None,
-                        conflict_level=None, contextual=False, basis_complete=None):
+                        conflict_level=None, contextual=False, basis_complete=None,
+                        contributors=None, conflicts=None):
     """Use the existing policy's selected qualities and actual applied limits."""
     def transform(trace):
         if qualities is not None:
@@ -136,6 +139,10 @@ def capture_calibration(previous, result, *, caps, qualities=None,
                 ),
             )
             trace = trace.with_factors(factors)
+            # Attribution is optional even when the aggregate trace is valid.
+            attribution = capture_attribution(contributors, conflicts, asdict(factors))
+            if attribution is not None:
+                trace = replace(trace, attribution=attribution)
         for code, limit in caps:
             trace = _cap(trace, code, limit)
         return trace

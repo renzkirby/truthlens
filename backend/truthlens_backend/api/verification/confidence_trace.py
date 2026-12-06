@@ -7,6 +7,8 @@ A malformed trace is optional metadata, never a reason to alter a verdict.
 from dataclasses import asdict, dataclass, replace
 import math
 
+from .confidence_attribution import EvidenceAttribution, validate_attribution
+
 
 SCHEMA_VERSION = 1
 POLICY_VERSION = "evidence-ceilings-v1"
@@ -140,6 +142,7 @@ class ConfidenceTrace:
     factors: ConfidenceFactors = ConfidenceFactors()
     steps: tuple[ConfidenceStep, ...] = ()
     reused: bool = False
+    attribution: tuple[EvidenceAttribution, ...] | None = None
 
     @property
     def final_score(self):
@@ -188,6 +191,9 @@ class ConfidenceTrace:
             "factors": asdict(self.factors),
             "steps": [asdict(step) for step in self.steps],
         }
+        if self.attribution is not None:
+            raw["schema_version"] = 2
+            raw["attribution"] = [asdict(row) for row in self.attribution]
         return validate_snapshot(raw, expected_score=expected_score,
                                  expected_verdict=expected_verdict)
 
@@ -363,13 +369,15 @@ def validate_snapshot(raw, *, expected_score, expected_verdict):
     try:
         expected_score = _number(expected_score)
         expected_verdict = _choice(expected_verdict, VERDICTS)
-        _keys(raw, {
+        _require(type(raw) is dict)
+        version = raw.get("schema_version")
+        _require(type(version) is int and version in (SCHEMA_VERSION, 2))
+        keys = {
             "schema_version", "policy_version", "scope", "origin",
             "origin_reason", "reused", "base_verdict", "base_score",
             "final_verdict", "final_score", "factors", "steps",
-        })
-        _require(type(raw["schema_version"]) is int
-                 and raw["schema_version"] == SCHEMA_VERSION)
+        }
+        _keys(raw, keys | ({"attribution"} if version == 2 else set()))
         _require(type(raw["policy_version"]) is str
                  and raw["policy_version"] == POLICY_VERSION)
         _require(type(raw["reused"]) is bool)
@@ -393,8 +401,10 @@ def validate_snapshot(raw, *, expected_score, expected_verdict):
         if raw["scope"] == "IMAGE_FORENSIC":
             _require(verdict == "MISLEADING")
             _require(all(step["code"] == "PERSISTENCE_AI_LIMIT" for step in steps))
+        attribution = validate_attribution(raw["attribution"], factors) if version == 2 else None
         return {
-            "schema_version": SCHEMA_VERSION, "policy_version": POLICY_VERSION,
+            "schema_version": version, "policy_version": POLICY_VERSION,
+            **({"attribution": attribution} if version == 2 else {}),
             "scope": raw["scope"], "origin": raw["origin"],
             "origin_reason": raw["origin_reason"], "reused": raw["reused"],
             "base_verdict": base_verdict, "base_score": base_score,
