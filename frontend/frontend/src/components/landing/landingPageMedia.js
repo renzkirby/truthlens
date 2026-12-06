@@ -38,7 +38,7 @@ export function readLandingPageMedia(value, draft = false) {
          output[slot] = null;
          continue;
       }
-      if (!item || !UUID.test(item.id) || typeof item.alt !== "string" || !item.alt.trim()
+      if (!item || typeof item.id !== "string" || !UUID.test(item.id) || typeof item.alt !== "string" || !item.alt.trim()
           || !positiveInt(item.width) || !positiveInt(item.height) || !Array.isArray(item.variants)
           || !item.variants.length || item.variants.length > 3) return null;
       const [rw, rh] = SLOT_RATIOS[slot];

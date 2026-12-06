@@ -10,7 +10,7 @@ export function useLandingPageImage(endpoint, file = null) {
       const load = async () => {
          if (!endpoint && !file) return;
          try {
-            const blob = file || await authFetch(endpoint, { responseType: "blob" });
+            const blob = file ? await Promise.resolve(file) : await authFetch(endpoint, { responseType: "blob" });
             if (!active) return;
             objectUrl = URL.createObjectURL(blob);
             setResult({ endpoint, file, url: objectUrl, error: "" });

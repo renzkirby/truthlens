@@ -33,4 +33,12 @@ The maximum incoming image size is 10 MiB. Ensure the reverse proxy and any appl
 python manage.py test api.tests.management.test_landing_page_content api.tests.management.test_landing_page_media api.tests.management.test_setup_landing_page_media api.tests.management.test_management_governance_audit --keepdb --settings=truthlens_backend.test_settings
 ```
 
-The tests mock storage; the live Supabase bucket is not required. The crop editor and public image rendering are subsequent frontend integration work.
+The tests mock storage; the live Supabase bucket is not required. The crop editor and public image rendering are integrated. Apply migration 0126_landing_page_showcase as well; it upgrades the editable draft schema to version 2 without modifying previous published snapshots. The data migration is intentionally irreversible; back up the application database before upgrading.
+
+## Editor workflow
+
+- Save or discard unsaved text edits before uploading or re-cropping an image. Applying a crop saves it to the private draft. Removing images and restoring section/page defaults are staged until Save draft; the text and requested removals commit together.
+- The Hero falls back to its built-in extension illustration when no image is attached.
+- Showcase is hidden by default. Enable it and provide an image before publication. Disabling the Showcase hides its media without removing the draft asset.
+- Desktop/mobile preview uses the same renderer in a protected same-origin frame. Mobile preview is capped at 390 CSS pixels; desktop uses the available browser width. Verify the application's deployment frame policy allows same-origin embedding.
+- New file previews use browser-decoded dimensions and approximate the server's normalized source geometry; the saved draft preview displays actual server-generated derivatives. Touch drag and slider controls are supported; pinch zoom is not implemented.

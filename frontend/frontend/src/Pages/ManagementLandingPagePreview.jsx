@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { LandingPageContent } from "./LandingPage";
 import { ManagementRequestState } from "../components/management/ManagementUi";
@@ -8,13 +9,12 @@ import { readLandingPageManagement } from "../components/landing/landingPageCont
 import "../components/public/PublicShell.css";
 import "./ManagementLandingPage.css";
 
-export default function ManagementLandingPagePreview() {
-   useDocumentTitle("Landing Page draft preview — TruthLens");
-   const [params] = useSearchParams();
+const EDITOR_PATH = "/management/content/landing-page";
+
+function SavedDraftFrame({ generation }) {
    const request = useManagementRequest(resolveApiEndpoint("MANAGEMENT_LANDING_PAGE"));
    const payload = readLandingPageManagement(request.data);
-   const expectedGeneration = params.get("generation");
-   const stale = payload && expectedGeneration !== String(payload.generation);
+   const stale = payload && generation !== String(payload.generation);
    const error = request.error || (!request.loading && !payload ? "The saved draft could not be loaded." : "");
 
    const preventNavigation = (event) => {
@@ -24,22 +24,50 @@ export default function ManagementLandingPagePreview() {
 
    return (
       <div className="public-shell landing-content-preview">
-         <header className="landing-content-preview__bar">
-            <div>
-               <strong>Draft preview</strong>
-               <span>This content is not public. Resize the browser to inspect the responsive layout.</span>
-            </div>
-            <Link to="/management/content/landing-page">Back to content editor</Link>
-         </header>
          <main className="public-shell__main" onClickCapture={preventNavigation} onAuxClickCapture={preventNavigation}>
             <ManagementRequestState loading={request.loading} error={error} onRetry={request.retry}>
                {stale ? (
                   <div className="landing-content-preview__notice" role="alert">
                      This draft changed since you opened the preview. Return to the editor to review the latest saved version.
                   </div>
-               ) : payload ? <LandingPageContent content={payload.draft} /> : null}
+               ) : payload ? <LandingPageContent content={payload.draft} media={payload.draft_media} draft /> : null}
             </ManagementRequestState>
          </main>
+      </div>
+   );
+}
+
+export default function ManagementLandingPagePreview() {
+   useDocumentTitle("Landing Page draft preview — TruthLens");
+   const [params] = useSearchParams();
+   const [viewport, setViewport] = useState("desktop");
+   const generation = params.get("generation") || "";
+   if (params.get("frame") === "1") return <SavedDraftFrame generation={generation} />;
+
+   // The same-origin, protected frame has its own actual viewport, so the
+   // public renderer's responsive media queries run at the selected width.
+   const frameQuery = new URLSearchParams({ generation, frame: "1" });
+
+   return (
+      <div className="landing-content-preview landing-content-preview__shell">
+         <header className="landing-content-preview__bar">
+            <div>
+               <strong>Draft preview</strong>
+               <span>Private saved draft · {viewport === "mobile" ? "390px mobile viewport (or available width)" : "Available desktop viewport"}</span>
+            </div>
+            <div className="landing-content-preview__controls" role="group" aria-label="Preview viewport">
+               {["desktop", "mobile"].map((mode) => (
+                  <button key={mode} type="button" aria-pressed={viewport === mode} onClick={() => setViewport(mode)}>
+                     {mode === "desktop" ? "Desktop" : "Mobile"}
+                  </button>
+               ))}
+            </div>
+            <Link to={EDITOR_PATH}>Back to content editor</Link>
+         </header>
+         <div className="landing-content-preview__stage">
+            <iframe title="Private Landing Page draft" className={"landing-content-preview__frame landing-content-preview__frame--" + viewport}
+               src={EDITOR_PATH + "/preview?" + frameQuery.toString()} />
+         </div>
       </div>
    );
 }

@@ -285,7 +285,6 @@ function LandingPageEditor({ initialState, onReload }) {
 
    const stageRemoval = (slot) => {
       setRemovedMedia((current) => [...new Set([...current, slot])]);
-      if (slot === "showcase") setDraft((current) => replaceLandingPageField(current, ["showcase", "enabled"], false));
       setFeedback("Image removal is staged. Save the draft to keep this change; public content is unchanged.");
    };
 
