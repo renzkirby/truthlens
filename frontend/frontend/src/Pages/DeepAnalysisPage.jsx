@@ -728,38 +728,38 @@ function DeepAnalysisPage() {
                         {aiSources.map((source, index) => {
                            const relationships = sourceRelationships(confidenceReport, index);
                            return (
-                           <li className={"deep-analysis-source" + (relationships.length ? " deep-analysis-source--attributed" : "")}
-                              key={sourceCardId(index)} id={sourceCardId(index)} tabIndex={-1}
-                              aria-label={"Source " + (index + 1) + ": " + source.title}>
-                              <div className="deep-analysis-source-number" aria-hidden="true">
-                                 {String(index + 1).padStart(2, "0")}
-                              </div>
-                              <div className="deep-analysis-source-body">
-                                 <span className="deep-analysis-source-domain">{source.domain}</span>
-                                 <h3>{source.title}</h3>
-                                 {relationships.length > 0 && (
-                                    <ul className="report-confidence-source-labels" aria-label="Recorded evidence relationships">
-                                       {relationships.map((relationship) => (
-                                          <li key={relationship.relationship} className={relationship.contributes ? "report-confidence-status--success" : "report-confidence-status--warning"}>
-                                             <Icons name={relationship.contributes ? "check-circle" : "alert-triangle"} size={14} />
-                                             <span>{relationship.relationship}{relationship.count > 1 ? " · " + relationship.count + " source entries" : ""}</span>
-                                          </li>
-                                       ))}
-                                    </ul>
-                                 )}
-                                 {source.snippet && <p>{source.snippet}</p>}
-                                 {source.url ? (
-                                    <a href={source.url} target="_blank" rel="noopener noreferrer">
-                                       Open source
-                                       <Icons name="external-link" size={14} aria-hidden="true" />
-                                    </a>
-                                 ) : (
-                                    <span className="deep-analysis-source-unavailable">
-                                       No safe web link is available.
-                                    </span>
-                                 )}
-                              </div>
-                           </li>
+                              <li className={"deep-analysis-source" + (relationships.length ? " deep-analysis-source--attributed" : "")}
+                                 key={sourceCardId(index)} id={sourceCardId(index)} tabIndex={-1}
+                                 aria-label={"Source " + (index + 1) + ": " + source.title}>
+                                 <div className="deep-analysis-source-number" aria-hidden="true">
+                                    {String(index + 1).padStart(2, "0")}
+                                 </div>
+                                 <div className="deep-analysis-source-body">
+                                    <span className="deep-analysis-source-domain">{source.domain}</span>
+                                    <h3>{source.title}</h3>
+                                    {relationships.length > 0 && (
+                                       <ul className="report-confidence-source-labels" aria-label="Recorded evidence relationships">
+                                          {relationships.map((relationship) => (
+                                             <li key={relationship.relationship} className={relationship.contributes ? "report-confidence-status--success" : "report-confidence-status--warning"}>
+                                                <Icons name={relationship.contributes ? "check-circle" : "alert-triangle"} size={14} />
+                                                <span>{relationship.relationship}{relationship.count > 1 ? " · " + relationship.count + " source entries" : ""}</span>
+                                             </li>
+                                          ))}
+                                       </ul>
+                                    )}
+                                    {source.snippet && <p>{source.snippet}</p>}
+                                    {source.url ? (
+                                       <a href={source.url} target="_blank" rel="noopener noreferrer">
+                                          Open source
+                                          <Icons name="external-link" size={14} aria-hidden="true" />
+                                       </a>
+                                    ) : (
+                                       <span className="deep-analysis-source-unavailable">
+                                          No safe web link is available.
+                                       </span>
+                                    )}
+                                 </div>
+                              </li>
                            );
                         })}
                      </ol>

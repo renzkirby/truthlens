@@ -13,7 +13,7 @@ const WHY_IT_MATTERS = {
 };
 
 function SourceReferences({ rows, sources, title, emptyMessage }) {
-   if (rows === null) return <p className="report-confidence-note">Individual source contributions were not recorded for this analysis.</p>;
+   if (rows === null) return <p className="report-confidence-note">Individual source references are unavailable for this analysis.</p>;
    if (!rows.length) return emptyMessage ? <p className="report-confidence-note">{emptyMessage}</p> : null;
 
    const focusSource = (index) => {
@@ -22,7 +22,7 @@ function SourceReferences({ rows, sources, title, emptyMessage }) {
       target.focus({ preventScroll: true });
       target.scrollIntoView({
          block: "center",
-         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
       });
    };
 
@@ -128,7 +128,7 @@ export default function ConfidenceAnalysis({ report, sources }) {
                         <span className={"report-confidence-status--" + criterion.tone}>{criterion.status}</span>
                      </div>
                      {criterion.key === "sources" && (
-                        <strong className="report-confidence-metric">{report.contributingSourceCount} {report.contributingSourceCount === 1 ? "source" : "sources"}</strong>
+                        <strong className="report-confidence-metric">{report.contributingSourceCount} distinct {report.contributingSourceCount === 1 ? "source" : "sources"}</strong>
                      )}
                      {criterion.key === "quality" && report.averageEvidenceQuality !== null && (
                         <strong className="report-confidence-metric">{formatQuality(report.averageEvidenceQuality)}</strong>
