@@ -63,6 +63,7 @@ from .verification.evidence_dossier import (
     render_compact_reasoning_evidence_dossier,
     render_shared_metadata_reasoning_evidence_dossier,
 )
+from .verification.confidence_trace import reuse_snapshot
 from .verification.confidence_capture import (
     confidence_capture_scope, capture_origin, capture_guard, finalize_result_trace,
 )
@@ -641,6 +642,11 @@ def _reuse_second_chance_ai_analysis(
         current_claim.ai_verdict = matched_claim.ai_verdict
         current_claim.ai_summary = matched_claim.ai_summary
         current_claim.consensus_score = matched_claim.consensus_score
+        current_claim.confidence_breakdown = reuse_snapshot(
+            matched_claim.confidence_breakdown,
+            expected_score=matched_claim.consensus_score,
+            expected_verdict=matched_claim.ai_verdict,
+        )
         current_claim.source_type = matched_claim.source_type
         current_claim.source_link = matched_claim.source_link
         current_claim.top_verdict_source = matched_claim.top_verdict_source
@@ -662,6 +668,7 @@ def _reuse_second_chance_ai_analysis(
                 "ai_verdict",
                 "ai_summary",
                 "consensus_score",
+                "confidence_breakdown",
                 "source_type",
                 "source_link",
                 "top_verdict_source",
@@ -4567,10 +4574,10 @@ def _save_claim(claim_id, verdict, source_type, context_text, source_urls=None, 
                 "final confidence is 99%."
             )
 
-        # Validate against the actual save-time score. Phase 2C will persist
-        # this optional snapshot with the primary result; no schema change yet.
-        finalize_result_trace(verdict, expected_score=confidence,
-                              expected_verdict=ai_verdict_value)
+        # Replace or clear the private trace atomically with the primary result.
+        confidence_breakdown = finalize_result_trace(
+            verdict, expected_score=confidence, expected_verdict=ai_verdict_value,
+        )
 
         if score_context is not None:
             score_context = str(score_context)
@@ -4592,6 +4599,7 @@ def _save_claim(claim_id, verdict, source_type, context_text, source_urls=None, 
         claim.ai_reasoning = verdict.get("reasoning")
         claim.score_context = score_context
         claim.consensus_score = confidence
+        claim.confidence_breakdown = confidence_breakdown
         claim.source_type = source_type
         claim.context_text = context_text
         # A new primary analysis invalidates all earlier optional bindings.
@@ -4636,6 +4644,7 @@ def _save_claim(claim_id, verdict, source_type, context_text, source_urls=None, 
                 "ai_reasoning",
                 "score_context",
                 "consensus_score",
+                "confidence_breakdown",
                 "source_type",
                 "context_text",
                 "source_link",

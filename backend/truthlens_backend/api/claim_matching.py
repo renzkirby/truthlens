@@ -31,6 +31,7 @@ from .knowledge_reuse_service import (
     record_knowledge_reuse,
 )
 from .adjudication_provenance import get_claim_adjudication_provenance
+from .verification.confidence_explanation import build_confidence_explanation
 from .organization_public_presence_service import is_public_partner_eligible
 
 logger = logging.getLogger(__name__)
@@ -514,7 +515,18 @@ def get_match_result(
     if effective_verdict and resolution_source != "OFFICIAL_FACT_CHECK":
         related_fact_checks = get_related_published_fact_check_payloads(matched_claim)
 
+    explanation = None
+    if (resolution_source in {"AI", "COMMUNITY_THREAD"}
+            and not adjudication_provenance["verdict"]
+            and effective_verdict == matched_claim.ai_verdict):
+        explanation = build_confidence_explanation(
+            matched_claim.confidence_breakdown,
+            expected_score=matched_claim.consensus_score,
+            expected_verdict=matched_claim.ai_verdict,
+        )
+
     return {
+        **({"confidence_explanation": explanation} if explanation is not None else {}),
         "match_type": match_type,
         "claim_id": str(matched_claim.id),
         "claim_type": (matched_claim.claim_type),

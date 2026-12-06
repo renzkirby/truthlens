@@ -5296,6 +5296,7 @@ class ClaimMatchSerializer(serializers.Serializer):
     thread_status = serializers.CharField(allow_null=True)
     moderator_notes = serializers.CharField(allow_null=True)
     score_context = serializers.CharField(allow_null=True, required=False)
+    confidence_explanation = serializers.JSONField(required=False, allow_null=True)
     sources = serializers.JSONField(
         required=False,
     )

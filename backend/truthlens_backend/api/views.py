@@ -1055,6 +1055,8 @@ def claim_polling_endpoint(request, claim_id):
                     "ADJUDICATION",
                 }
             ),
+            **({"confidence_explanation": match_result["confidence_explanation"]}
+               if match_result.get("confidence_explanation") is not None else {}),
             "score_context": (match_result["score_context"]),
             "resolution_source": (match_result["resolution_source"]),
             "adjudication_review": match_result["adjudication_review"],
