@@ -335,7 +335,9 @@ def resolve_reconsideration(
     _require_platform_admin(actor)
     reconsideration = (
         OrganizationGovernanceReconsideration.objects.select_for_update()
-        .select_related("organization", "suspension_event", "reviewer")
+        # Keep the required organization/event locks; reviewer is nullable and
+        # PostgreSQL cannot lock the nullable side of an outer join.
+        .select_related("organization", "suspension_event")
         .get(pk=reconsideration_id, organization_id=organization_id)
     )
 
